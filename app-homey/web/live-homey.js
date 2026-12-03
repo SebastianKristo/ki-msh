@@ -1,0 +1,800 @@
+// KI MSH for Homey: samme hass-objekt som Home Assistant gir kortene (states, register, user, config, services,
+// callService/callWS/callApi, connection), men bygget fra Homey Pro sitt lokale Web API. src/ kjører uendret.
+// Bygges til www/demo/ki/live-homey.js (esbuild, IIFE, global kiLiveHomey) – runtime.html?homey bruker den.
+//
+// Homey → HA:
+//   enheter × capabilities → light/switch/climate/cover/lock/media_player/vacuum/alarm_control_panel/fan/button
+//                            + sensor.* (measure_*, meter_*) og binary_sensor.* (alarm_*)
+//   soner                  → områder (areas) og etasjer (floors: soner rett under Hjem som har undersoner)
+//   flows (kan startes)    → script.* (mappe «Scener»/«Scenes» → scene.*)
+//   brukere                → person.* (hjemme/borte)
+//   logikk-variabler       → input_boolean / input_number / input_text
+//   Insights               → history/history_during_period og recorder/statistics_during_period
+//   sanntid (socket.io)    → live tilstand; faller tilbake til jevnlig henting
+//   met.no                 → weather.home (med prognose), sun.sun regnes ut fra Homeys posisjon
+// «Tilpass»-valg (frontend/*_user_data) lagres lokalt i appen.
+
+const AUTH_KEY = 'ki-homey-auth';
+const IDS_KEY = 'ki-homey-ids';
+const UD_KEY = 'ki-homey-userdata';
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } };
+
+export class InvalidAuth extends Error {}
+export const hasAuth = () => { const a = lsGet(AUTH_KEY, null); return !!(a && a.url && a.token); };
+export const clearAuth = () => { try { localStorage.removeItem(AUTH_KEY); } catch (e) { /* */ } };
+export const savedAuth = () => lsGet(AUTH_KEY, null);
+
+export const normUrl = (u) => {
+  u = String(u || '').trim().replace(/\/+$/, '');
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = (/\.homeylocal\.com$|\.homey\.app$/i.test(u) ? 'https://' : 'http://') + u;
+  return u;
+};
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg || 'timeout')), ms))]);
+
+// REST mot Homey (fetch går via CapacitorHttp i appen, så CORS og http-adresser er ikke et problem)
+export async function api(url, token, method, path, body) {
+  const r = await withTimeout(fetch(url + '/api/' + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(body != null ? { 'Content-Type': 'application/json' } : {}) },
+    body: body != null ? JSON.stringify(body) : undefined,
+  }), 15000, 'Homey svarer ikke');
+  if (r.status === 401) throw new InvalidAuth('API-nøkkelen ble ikke godtatt');
+  if (r.status === 403) { const e = new Error('Mangler tilgang: ' + path); e.code = 403; throw e; }
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + path);
+  const t = await r.text();
+  try { return t ? JSON.parse(t) : null; } catch (e) { return t; }
+}
+
+// Er dette en Homey? /api/manager/system/ping svarer uten nøkkel med X-Homey-ID.
+export async function probe(url) {
+  const r = await withTimeout(fetch(url + '/api/manager/system/ping'), 5000);
+  const id = r.headers && r.headers.get && r.headers.get('X-Homey-ID');
+  if (!id && !r.ok) throw new Error('HTTP ' + r.status);
+  return { url, homeyId: id || '', version: (r.headers && r.headers.get && r.headers.get('X-Homey-Version')) || '' };
+}
+
+// Logg inn med adresse + API-nøkkel (Homey → Innstillinger → API-nøkler). Sjekker nøkkelen mot enhetslisten.
+export async function login(url, token) {
+  url = normUrl(url);
+  let p = { url, homeyId: '', version: '' };
+  try { p = await probe(url); } catch (e) { /* noen oppsett svarer ikke på ping – nøkkelsjekken under avgjør */ }
+  await api(url, token, 'GET', 'manager/devices/device/');
+  let name = 'Homey';
+  try { const s = await api(url, token, 'GET', 'manager/system/'); name = (s && (s.homeyName || s.name)) || name; } catch (e) { /* valgfritt */ }
+  const a = { url, token, homeyId: p.homeyId, version: p.version, name };
+  lsSet(AUTH_KEY, a);
+  return a;
+}
+
+/* ───────────── Oversettelse Homey → HA ───────────── */
+
+const slug = (s) => String(s || '').toLowerCase().replace(/æ/g, 'ae').replace(/[øö]/g, 'o').replace(/[åä]/g, 'a').normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'x';
+const vals = (o) => (Array.isArray(o) ? o : Object.values(o || {}));
+const iso = (t) => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toISOString() : new Date(0).toISOString(); };
+
+const ZONE_ICON = {
+  home: 'mdi:home', livingRoom: 'mdi:sofa', kitchen: 'mdi:stove', diningRoom: 'mdi:silverware-fork-knife', bedroomSingle: 'mdi:bed-single',
+  bedroomDouble: 'mdi:bed-king', bedroomKids: 'mdi:teddy-bear', bedroom: 'mdi:bed', bathroom: 'mdi:shower', toilet: 'mdi:toilet',
+  garden: 'mdi:flower', garage: 'mdi:garage', office: 'mdi:desk', hallway: 'mdi:door-open', stairs: 'mdi:stairs', laundryRoom: 'mdi:washing-machine',
+  attic: 'mdi:home-roof', basement: 'mdi:home-floor-negative-1', groundFloor: 'mdi:home-floor-g', firstFloor: 'mdi:home-floor-1',
+  secondFloor: 'mdi:home-floor-2', topFloor: 'mdi:home-floor-3', gym: 'mdi:dumbbell', pool: 'mdi:pool', terrace: 'mdi:deck', shed: 'mdi:barn',
+  entrance: 'mdi:door', door: 'mdi:door', closet: 'mdi:wardrobe', cinema: 'mdi:theater', gameRoom: 'mdi:controller', bar: 'mdi:glass-cocktail',
+  studio: 'mdi:palette', workshop: 'mdi:tools', driveway: 'mdi:road-variant', frontyard: 'mdi:tree', backyard: 'mdi:tree',
+};
+
+// measure_*/meter_* → sensor, alarm_* → binary_sensor (device_class, enhet, kategori)
+const SENSOR = {
+  measure_temperature: ['temperature', '°C'], measure_humidity: ['humidity', '%'], measure_power: ['power', 'W'], measure_voltage: ['voltage', 'V'],
+  measure_current: ['current', 'A'], measure_battery: ['battery', '%', 'diagnostic'], measure_luminance: ['illuminance', 'lx'], measure_co2: ['carbon_dioxide', 'ppm'],
+  measure_co: ['carbon_monoxide', 'ppm'], measure_pressure: ['pressure', 'hPa'], measure_noise: ['sound_pressure', 'dB'], measure_pm25: ['pm25', 'µg/m³'],
+  measure_pm10: ['pm10', 'µg/m³'], measure_pm1: ['pm1', 'µg/m³'], measure_rain: ['precipitation_intensity', 'mm/h'], measure_ultraviolet: ['', 'UV'],
+  measure_wind_strength: ['wind_speed', 'km/h'], measure_gust_strength: ['wind_speed', 'km/h'], measure_wind_angle: ['', '°'], measure_gust_angle: ['', '°'],
+  measure_water: ['volume_flow_rate', 'L/min'], measure_tvoc: ['volatile_organic_compounds', 'ppb'], measure_signal_strength: ['signal_strength', 'dBm', 'diagnostic'],
+  meter_power: ['energy', 'kWh', null, 'total_increasing'], meter_gas: ['gas', 'm³', null, 'total_increasing'], meter_water: ['water', 'm³', null, 'total_increasing'],
+  meter_rain: ['precipitation', 'mm', null, 'total_increasing'],
+};
+const BINARY = {
+  alarm_motion: 'motion', alarm_contact: 'door', alarm_smoke: 'smoke', alarm_water: 'moisture', alarm_tamper: 'tamper', alarm_battery: 'battery',
+  alarm_co: 'carbon_monoxide', alarm_co2: 'gas', alarm_heat: 'heat', alarm_fire: 'smoke', alarm_gas: 'gas', alarm_pm25: 'problem', alarm_generic: 'problem',
+  alarm_vibration: 'vibration', alarm_occupancy: 'occupancy', alarm_presence: 'presence', alarm_night: 'light', alarm_connectivity: 'connectivity',
+};
+const DIAG = new Set(['alarm_battery', 'alarm_tamper', 'measure_battery', 'measure_signal_strength', 'alarm_connectivity']);
+// HA-navn på sensorene (entity_id-endelse), så autokonfigen finner f.eks. sensor.<rom>_temperature
+const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measure_noise: 'noise', alarm_contact: 'contact' };
+
+const COVER_CLASS = { curtain: 'curtain', blinds: 'blind', sunshade: 'awning', windowcoverings: 'shade', garagedoor: 'garage', door: 'door', gate: 'gate', shutterblinds: 'shutter' };
+
+// Hoved-domenet til en enhet (én hovedentitet per enhet, resten blir sensorer/ekstra brytere)
+export function primaryDomain(d) {
+  const caps = d.capabilities || [], c = d.class, has = (x) => caps.includes(x);
+  if (has('windowcoverings_set') || has('windowcoverings_state') || has('garagedoor_closed') || has('windowcoverings_closed')) return 'cover';
+  if (has('locked')) return 'lock';
+  if (has('homealarm_state')) return 'alarm_control_panel';
+  if (has('vacuumcleaner_state') || c === 'vacuumcleaner') return 'vacuum';
+  if (has('speaker_playing') || ((c === 'speaker' || c === 'tv' || c === 'amplifier' || c === 'mediaplayer') && (has('onoff') || has('volume_set')))) return 'media_player';
+  if (has('target_temperature')) return 'climate';
+  if (c === 'light' && (has('onoff') || has('dim'))) return 'light';
+  if (has('light_hue') || has('light_temperature')) return 'light';
+  if (c === 'fan' && has('onoff')) return 'fan';
+  if (has('onoff')) return 'switch';
+  if (has('button') && !caps.some((x) => /^(measure|meter|alarm)_/.test(x))) return 'button';
+  return null;
+}
+
+// ID-ene skal være stabile (oppsett i ki-store peker på dem), selv om navn endres: lagres per Homey-ID
+function allocator(saved) {
+  const taken = new Set();
+  return {
+    taken,
+    get(key, wanted) {
+      const prev = saved[key];
+      if (prev && !taken.has(prev)) { taken.add(prev); return prev; }
+      let id = wanted, n = 2;
+      while (taken.has(id)) id = wanted + '_' + n++;
+      taken.add(id); saved[key] = id;
+      return id;
+    },
+  };
+}
+
+const kelvinOf = (t) => Math.round(6500 - Math.max(0, Math.min(1, t)) * 4300); // Homey: 0 = kald, 1 = varm
+const tempOf = (k) => Math.max(0, Math.min(1, (6500 - k) / 4300));
+function hsToRgb(h, s) { s /= 100; const f = (n) => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)]; }
+function rgbToHs(r, g, b) {
+  r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round(((h * 60) + 360) % 360), Math.round(mx ? (d / mx) * 100 : 0)];
+}
+
+// met.no symbolkoder → HA-værtilstander (samme som HAs met-integrasjon)
+export function metCondition(sym) {
+  const s = String(sym || '').replace(/_(day|night|polartwilight)$/, '');
+  const night = /_night$/.test(sym || '');
+  if (s === 'clearsky') return night ? 'clear-night' : 'sunny';
+  if (s === 'fair' || s === 'partlycloudy') return 'partlycloudy';
+  if (s === 'cloudy') return 'cloudy';
+  if (s === 'fog') return 'fog';
+  if (/thunder/.test(s)) return 'lightning-rainy';
+  if (/sleet/.test(s)) return 'snowy-rainy';
+  if (/snow/.test(s)) return 'snowy';
+  if (s === 'heavyrain' || s === 'heavyrainshowers') return 'pouring';
+  if (/rain/.test(s)) return 'rainy';
+  return 'cloudy';
+}
+
+// Solberegning (forenklet SunCalc): opp/ned og høyde over horisonten
+const RAD = Math.PI / 180, DAY = 864e5, J1970 = 2440588, J2000 = 2451545, OBL = RAD * 23.4397, J0 = 0.0009;
+const toDays = (d) => d.valueOf() / DAY - 0.5 + J1970 - J2000;
+const fromJ = (j) => new Date((j + 0.5 - J1970) * DAY);
+const meanAnom = (d) => RAD * (357.5291 + 0.98560028 * d);
+const eclLong = (M) => M + RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) + RAD * 102.9372 + Math.PI;
+const decl = (L) => Math.asin(Math.sin(OBL) * Math.sin(L));
+function sunTimes(date, lat, lng) {
+  const lw = RAD * -lng, phi = RAD * lat, n = Math.round(toDays(date) - J0 - lw / (2 * Math.PI)), ds = J0 + lw / (2 * Math.PI) + n;
+  const M = meanAnom(ds), L = eclLong(M), dec = decl(L), noon = J2000 + ds + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  const cw = (Math.sin(-0.833 * RAD) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec));
+  if (cw < -1 || cw > 1) return null; // midnattssol / mørketid
+  const set = J2000 + J0 + (Math.acos(cw) + lw) / (2 * Math.PI) + n + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
+  return { rise: fromJ(noon - (set - noon)), set: fromJ(set), noon: fromJ(noon) };
+}
+function sunElevation(date, lat, lng) {
+  const lw = RAD * -lng, phi = RAD * lat, d = toDays(date), L = eclLong(meanAnom(d)), dec = decl(L);
+  const ra = Math.atan2(Math.sin(L) * Math.cos(OBL), Math.cos(L)), H = RAD * (280.16 + 360.9856235 * d) - lw - ra;
+  return Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H)) / RAD;
+}
+export function sunState(now, lat, lng) {
+  if (lat == null || lng == null) return null;
+  const el = sunElevation(now, lat, lng);
+  const next = (k) => { for (let i = 0; i < 3; i++) { const t = sunTimes(new Date(now.valueOf() + i * DAY), lat, lng); if (t && t[k] > now) return t[k].toISOString(); } return null; };
+  const later = sunElevation(new Date(now.valueOf() + 6e5), lat, lng);
+  return {
+    entity_id: 'sun.sun', state: el > -0.833 ? 'above_horizon' : 'below_horizon',
+    attributes: { next_rising: next('rise'), next_setting: next('set'), next_noon: next('noon'), elevation: Math.round(el * 100) / 100, rising: later > el, friendly_name: 'Sol' },
+    last_changed: now.toISOString(), last_updated: now.toISOString(),
+  };
+}
+
+// met.no locationforecast/compact → weather.home + prognoser (timevis og daglig)
+export function metWeather(j, now) {
+  const ts = (j && j.properties && j.properties.timeseries) || [];
+  if (!ts.length) return null;
+  const at = (i) => ts[i].data || {};
+  const cur = at(0).instant && at(0).instant.details || {};
+  const sym = (d) => (d.next_1_hours || d.next_6_hours || d.next_12_hours || {}).summary;
+  const prec = (d) => ((d.next_1_hours || d.next_6_hours || {}).details || {}).precipitation_amount;
+  const kmh = (v) => (v == null ? undefined : Math.round(v * 36) / 10);
+  const hourly = ts.filter((t) => t.data.next_1_hours).slice(0, 48).map((t) => {
+    const d = t.data.instant.details || {};
+    return { datetime: t.time, condition: metCondition(sym(t.data) && sym(t.data).symbol_code), temperature: d.air_temperature, precipitation: prec(t.data) || 0,
+      wind_speed: kmh(d.wind_speed), wind_bearing: d.wind_from_direction, humidity: d.relative_humidity, cloud_coverage: d.cloud_area_fraction };
+  });
+  const days = new Map();
+  ts.forEach((t) => {
+    const dt = new Date(t.time), key = dt.toLocaleDateString('sv-SE');
+    const d = t.data.instant.details || {};
+    let o = days.get(key);
+    if (!o) { o = { datetime: t.time, temps: [], prec: 0, sym: null, wind: 0, bearing: d.wind_from_direction }; days.set(key, o); }
+    if (d.air_temperature != null) o.temps.push(d.air_temperature);
+    const h = dt.getHours();
+    if (t.data.next_1_hours) o.prec += prec(t.data) || 0;
+    else if (t.data.next_6_hours && h % 6 === 0) o.prec += prec(t.data) || 0;
+    if (!o.sym || (h >= 11 && h <= 13)) { const s = sym(t.data); if (s) o.sym = s.symbol_code; }
+    o.wind = Math.max(o.wind, d.wind_speed || 0);
+  });
+  const daily = [...days.values()].filter((o) => o.temps.length).slice(0, 10).map((o) => ({
+    datetime: o.datetime, condition: metCondition(o.sym), temperature: Math.max(...o.temps), templow: Math.min(...o.temps),
+    precipitation: Math.round(o.prec * 10) / 10, wind_speed: kmh(o.wind), wind_bearing: o.bearing,
+  }));
+  const s = sym(at(0));
+  return {
+    state: {
+      entity_id: 'weather.home', state: metCondition(s && s.symbol_code),
+      attributes: {
+        temperature: cur.air_temperature, humidity: cur.relative_humidity, pressure: cur.air_pressure_at_sea_level, wind_speed: kmh(cur.wind_speed),
+        wind_bearing: cur.wind_from_direction, cloud_coverage: cur.cloud_area_fraction, dew_point: cur.dew_point_temperature, uv_index: cur.ultraviolet_index_clear_sky,
+        temperature_unit: '°C', pressure_unit: 'hPa', wind_speed_unit: 'km/h', visibility_unit: 'km', precipitation_unit: 'mm',
+        attribution: 'Værdata fra Meteorologisk institutt (met.no)', friendly_name: 'Hjem', supported_features: 3,
+      },
+      last_changed: (now || new Date()).toISOString(), last_updated: (now || new Date()).toISOString(),
+    },
+    forecast: { hourly, daily },
+  };
+}
+
+// Hele husmodellen fra rådataene. ids = lagret ID-kart (endres på stedet når nye ting dukker opp).
+export function buildModel(raw, ids, now) {
+  now = now || new Date();
+  const A = allocator(ids || {});
+  const states = {}, entities = {}, devices = {}, areas = {}, floors = {}, index = {};
+  const zones = raw.zones || {}, zlist = vals(zones);
+  const root = zlist.find((z) => !z.parent || !zones[z.parent]) || null;
+  const kids = (id) => zlist.filter((z) => z.parent === id);
+  const devs = vals(raw.devices);
+  const devZones = new Set(devs.map((d) => d.zone));
+
+  // Etasjer: soner rett under Hjem som selv har undersoner
+  const zArea = {}, zFloor = {};
+  const lvl = (name, i) => { const m = /(-?\d+)/.exec(name || ''); return m ? Number(m[1]) : i; };
+  if (root) kids(root.id).forEach((z, i) => {
+    if (!kids(z.id).length) return;
+    const fid = A.get('f:' + z.id, slug(z.name));
+    floors[fid] = { floor_id: fid, name: z.name, level: lvl(z.name, i), icon: ZONE_ICON[z.icon] || 'mdi:home-floor-' + Math.max(0, Math.min(3, lvl(z.name, i))), aliases: [] };
+    zFloor[z.id] = fid;
+  });
+  const floorOf = (z) => { for (let n = z, k = 0; n && k < 12; n = zones[n.parent], k++) if (zFloor[n.id]) return zFloor[n.id]; return null; };
+  zlist.forEach((z) => {
+    const isRoot = root && z.id === root.id;
+    if (isRoot && !devZones.has(z.id)) return;
+    if (zFloor[z.id] && !devZones.has(z.id)) return; // ren etasje (ingen enheter rett i den)
+    const aid = A.get('z:' + z.id, slug(z.name));
+    areas[aid] = { area_id: aid, name: z.name, floor_id: isRoot ? null : floorOf(z), icon: ZONE_ICON[z.icon] || null, picture: null, aliases: [], labels: [], homey_zone: z.id };
+    zArea[z.id] = aid;
+  });
+
+  const put = (eid, st, reg, ix) => { states[eid] = { entity_id: eid, ...st }; entities[eid] = { entity_id: eid, name: null, icon: null, platform: 'homey', entity_category: null, hidden: false, labels: [], translation_key: null, ...reg }; index[eid] = ix; };
+
+  devs.forEach((d) => {
+    const co = d.capabilitiesObj || {}, caps = d.capabilities || Object.keys(co), v = (c) => (co[c] ? co[c].value : undefined);
+    const has = (c) => caps.includes(c) && co[c] !== undefined;
+    const area = zArea[d.zone] || null, dn = d.name || 'Enhet', ds = slug(d.name);
+    const unavail = d.available === false || d.ready === false;
+    const lc = (list) => iso(Math.max(0, ...list.map((c) => (co[c] && co[c].lastUpdated ? new Date(co[c].lastUpdated).valueOf() : 0))) || null);
+    devices[d.id] = { id: d.id, name: dn, name_by_user: null, area_id: area, manufacturer: (String(d.driverId || d.driverUri || '').split(':')[2] || 'Homey'), model: String(d.driverId || '').split(':').pop() || d.class, via_device_id: null, entry_type: null, labels: [], homey_class: d.class };
+    const reg = { device_id: d.id, area_id: area };
+    const dom = primaryDomain(d);
+    const S = (state) => (unavail ? 'unavailable' : state);
+    let pcaps = [];
+    if (dom) {
+      const a = { friendly_name: dn }; let st = 'unknown';
+      if (dom === 'light') {
+        const on = has('onoff') ? !!v('onoff') : (v('dim') || 0) > 0;
+        st = on ? 'on' : 'off';
+        const modes = []; if (has('light_hue') && has('light_saturation')) modes.push('hs'); if (has('light_temperature')) modes.push('color_temp');
+        if (!modes.length) modes.push(has('dim') ? 'brightness' : 'onoff');
+        a.supported_color_modes = modes; a.supported_features = 0;
+        if (has('light_temperature')) { a.min_color_temp_kelvin = 2200; a.max_color_temp_kelvin = 6500; a.min_mireds = 153; a.max_mireds = 455; }
+        if (on) {
+          a.brightness = has('dim') ? Math.round((v('dim') || 0) * 255) : 255;
+          const mode = v('light_mode') === 'temperature' && has('light_temperature') ? 'color_temp' : v('light_mode') === 'color' && modes.includes('hs') ? 'hs' : modes[0];
+          a.color_mode = mode;
+          if (mode === 'hs') { a.hs_color = [Math.round((v('light_hue') || 0) * 360), Math.round((v('light_saturation') || 0) * 100)]; a.rgb_color = hsToRgb(a.hs_color[0], a.hs_color[1]); }
+          if (mode === 'color_temp') { a.color_temp_kelvin = kelvinOf(v('light_temperature') || 0); a.color_temp = Math.round(1e6 / a.color_temp_kelvin); }
+        } else { a.brightness = null; a.color_mode = null; }
+        pcaps = ['onoff', 'dim', 'light_hue', 'light_saturation', 'light_temperature', 'light_mode'];
+      } else if (dom === 'switch' || dom === 'fan') {
+        st = v('onoff') ? 'on' : 'off';
+        if (d.class === 'socket') a.device_class = 'outlet';
+        if (dom === 'fan' && has('dim')) { a.percentage = Math.round((v('dim') || 0) * 100); a.percentage_step = 1; a.supported_features = 1 | 16 | 32; }
+        pcaps = ['onoff', 'dim'];
+      } else if (dom === 'climate') {
+        const tm = co.thermostat_mode, modes = tm && Array.isArray(tm.values) ? tm.values.map((x) => x.id) : ['heat'];
+        if (has('onoff') && !modes.includes('off')) modes.push('off');
+        st = has('onoff') && v('onoff') === false ? 'off' : (has('thermostat_mode') && v('thermostat_mode')) || 'heat';
+        const tt = co.target_temperature || {};
+        Object.assign(a, { hvac_modes: modes, temperature: v('target_temperature'), current_temperature: v('measure_temperature'), current_humidity: v('measure_humidity'),
+          min_temp: tt.min != null ? tt.min : 5, max_temp: tt.max != null ? tt.max : 35, target_temp_step: tt.step || 0.5, supported_features: 1 | (has('onoff') ? 384 : 0) });
+        pcaps = ['target_temperature', 'thermostat_mode', 'onoff'];
+      } else if (dom === 'cover') {
+        a.device_class = COVER_CLASS[d.class] || (has('garagedoor_closed') ? 'garage' : 'shade');
+        if (has('windowcoverings_set')) { const p = Math.round((v('windowcoverings_set') || 0) * 100); a.current_position = p; st = p > 0 ? 'open' : 'closed'; }
+        else if (has('garagedoor_closed')) st = v('garagedoor_closed') ? 'closed' : 'open';
+        else if (has('windowcoverings_closed')) st = v('windowcoverings_closed') ? 'closed' : 'open';
+        else st = v('windowcoverings_state') === 'down' ? 'closed' : 'open';
+        if (v('windowcoverings_state') === 'up' && st !== 'open') st = 'opening';
+        if (has('windowcoverings_tilt_set')) a.current_tilt_position = Math.round((v('windowcoverings_tilt_set') || 0) * 100);
+        a.supported_features = 1 | 2 | (has('windowcoverings_set') ? 4 : 0) | (has('windowcoverings_state') ? 8 : 0) | (has('windowcoverings_tilt_set') ? 128 : 0);
+        pcaps = ['windowcoverings_set', 'windowcoverings_state', 'garagedoor_closed', 'windowcoverings_closed', 'windowcoverings_tilt_set'];
+      } else if (dom === 'lock') {
+        st = v('locked') ? 'locked' : 'unlocked'; a.supported_features = 0; pcaps = ['locked'];
+      } else if (dom === 'alarm_control_panel') {
+        st = { armed: 'armed_away', partially_armed: 'armed_home', disarmed: 'disarmed' }[v('homealarm_state')] || 'disarmed';
+        if (v('alarm_generic') === true) st = 'triggered';
+        Object.assign(a, { code_arm_required: false, code_format: null, supported_features: 1 | 2 | 4 }); pcaps = ['homealarm_state'];
+      } else if (dom === 'vacuum') {
+        const vs = v('vacuumcleaner_state');
+        st = { cleaning: 'cleaning', spot_cleaning: 'cleaning', docked: 'docked', charging: 'docked', stopped: 'idle' }[vs] || (v('onoff') ? 'cleaning' : 'docked');
+        Object.assign(a, { battery_level: v('measure_battery'), status: vs, supported_features: 1 | 4 | 8 | 16 | 8192 | 4096 }); pcaps = ['vacuumcleaner_state', 'onoff'];
+      } else if (dom === 'media_player') {
+        st = has('onoff') && v('onoff') === false ? 'off' : has('speaker_playing') ? (v('speaker_playing') ? 'playing' : 'paused') : 'on';
+        Object.assign(a, {
+          device_class: d.class === 'tv' ? 'tv' : 'speaker', volume_level: v('volume_set'), is_volume_muted: v('volume_mute'),
+          media_title: v('speaker_track') || undefined, media_artist: v('speaker_artist') || undefined, media_album_name: v('speaker_album') || undefined,
+          media_duration: v('speaker_duration'), media_position: v('speaker_position'), media_position_updated_at: co.speaker_position ? iso(co.speaker_position.lastUpdated) : undefined,
+          shuffle: v('speaker_shuffle'), repeat: { none: 'off', track: 'one', playlist: 'all' }[v('speaker_repeat')],
+          supported_features: (has('speaker_playing') ? 1 | 4096 | 16384 : 0) | (has('volume_set') ? 4 : 0) | (has('volume_mute') ? 8 : 0) | (has('speaker_prev') ? 16 : 0)
+            | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
+        });
+        if (d.images && d.images[0] && d.images[0].imageObj && d.images[0].imageObj.url) a.entity_picture = d.images[0].imageObj.url;
+        pcaps = ['onoff', 'speaker_playing', 'volume_set', 'volume_mute', 'speaker_track', 'speaker_artist', 'speaker_album', 'speaker_duration', 'speaker_position', 'speaker_shuffle', 'speaker_repeat'];
+      } else if (dom === 'button') {
+        st = co.button && co.button.lastUpdated ? iso(co.button.lastUpdated) : 'unknown'; pcaps = ['button'];
+      }
+      const eid = A.get('d:' + d.id, dom + '.' + ds);
+      put(eid, { state: S(st), attributes: a, last_changed: lc(pcaps.filter(has)), last_updated: lc(pcaps.filter(has)) }, reg, { kind: 'device', id: d.id, cap: pcaps.find(has) || null, dom });
+    }
+    // Ekstra brytere/knapper (onoff.utgang2, button.x …) og alle målinger/alarmer
+    caps.forEach((c) => {
+      if (!co[c]) return;
+      const [base, sub] = c.split('.'), cap = co[c], t = cap.title || c;
+      const nm = dn + ' ' + (sub ? t : (cap.title || base.replace(/^(measure|meter|alarm)_/, '').replace(/_/g, ' ')));
+      const sfx = (SUFFIX[base] || base.replace(/^(measure|meter|alarm)_/, '')) + (sub ? '_' + slug(sub) : '');
+      const ent = { ...reg, entity_category: DIAG.has(base) ? 'diagnostic' : null };
+      const when = iso(cap.lastUpdated);
+      if (SENSOR[base] && typeof cap.value !== 'boolean') {
+        const [dc, unit0, cat, sc] = SENSOR[base];
+        const eid = A.get('d:' + d.id + ':' + c, 'sensor.' + ds + '_' + sfx);
+        const a = { friendly_name: nm, unit_of_measurement: cap.units || unit0, state_class: sc || 'measurement' };
+        if (dc) a.device_class = dc;
+        put(eid, { state: S(cap.value == null ? 'unknown' : String(cap.value)), attributes: a, last_changed: when, last_updated: when }, { ...ent, entity_category: cat || ent.entity_category }, { kind: 'device', id: d.id, cap: c });
+      } else if (BINARY[base] || (base.startsWith('alarm_') && typeof cap.value === 'boolean')) {
+        const eid = A.get('d:' + d.id + ':' + c, 'binary_sensor.' + ds + '_' + sfx);
+        put(eid, { state: S(cap.value == null ? 'unknown' : cap.value ? 'on' : 'off'), attributes: { friendly_name: nm, device_class: BINARY[base] || 'problem' }, last_changed: when, last_updated: when }, ent, { kind: 'device', id: d.id, cap: c });
+      } else if (sub && base === 'onoff' && cap.setable !== false) {
+        const eid = A.get('d:' + d.id + ':' + c, 'switch.' + ds + '_' + slug(sub));
+        put(eid, { state: S(cap.value ? 'on' : 'off'), attributes: { friendly_name: nm }, last_changed: when, last_updated: when }, ent, { kind: 'device', id: d.id, cap: c, dom: 'switch' });
+      } else if (base === 'button' && (sub || dom !== 'button') && cap.setable !== false) {
+        const eid = A.get('d:' + d.id + ':' + c, 'button.' + ds + (sub ? '_' + slug(sub) : ''));
+        put(eid, { state: S(cap.lastUpdated ? when : 'unknown'), attributes: { friendly_name: sub ? nm : dn }, last_changed: when, last_updated: when }, ent, { kind: 'device', id: d.id, cap: c, dom: 'button' });
+      }
+    });
+  });
+
+  // Flows som kan startes → skript (mappe «Scener»/«Scenes» → scene)
+  const folders = raw.folders || {};
+  const fl = [...vals(raw.flows).map((f) => ({ ...f, adv: false })), ...vals(raw.advflows).map((f) => ({ ...f, adv: true }))];
+  fl.filter((f) => f.triggerable && f.enabled !== false).forEach((f) => {
+    const fol = folders[f.folder], scene = !!(fol && /^(scen|scenes?$)/i.test(fol.name || ''));
+    const dom = scene ? 'scene' : 'script';
+    const eid = A.get('flow:' + f.id, dom + '.' + slug(f.name));
+    put(eid, { state: scene ? 'unknown' : 'off', attributes: { friendly_name: f.name, icon: scene ? 'mdi:palette' : 'mdi:play-circle-outline', homey_flow: f.id, advanced: f.adv }, last_changed: iso(), last_updated: iso() },
+      { device_id: null, area_id: null }, { kind: 'flow', id: f.id, adv: f.adv, dom });
+  });
+
+  // Brukere → personer
+  vals(raw.users).forEach((u) => {
+    if (u.enabled === false) return;
+    const eid = A.get('u:' + u.id, 'person.' + slug(u.name));
+    const pic = u.avatar ? (/^https?:/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
+    put(eid, { state: u.present === false ? 'not_home' : u.present === true ? 'home' : 'unknown', attributes: { friendly_name: u.name, user_id: u.id, entity_picture: pic, asleep: u.asleep, id: slug(u.name) }, last_changed: iso(), last_updated: iso() },
+      { device_id: null, area_id: null }, { kind: 'user', id: u.id });
+  });
+
+  // Logikk-variabler → hjelpere
+  vals(raw.variables).forEach((x) => {
+    const dom = x.type === 'boolean' ? 'input_boolean' : x.type === 'number' ? 'input_number' : 'input_text';
+    const eid = A.get('v:' + x.id, dom + '.' + slug(x.name));
+    const a = { friendly_name: x.name, editable: true };
+    if (dom === 'input_number') Object.assign(a, { min: -1e9, max: 1e9, step: 0.1, mode: 'box' });
+    if (dom === 'input_text') Object.assign(a, { min: 0, max: 255, mode: 'text' });
+    put(eid, { state: dom === 'input_boolean' ? (x.value ? 'on' : 'off') : String(x.value == null ? '' : x.value), attributes: a, last_changed: iso(), last_updated: iso() }, { device_id: null, area_id: null }, { kind: 'var', id: x.id, type: x.type });
+  });
+
+  if (raw.weather) put('weather.home', raw.weather.state, { device_id: null, area_id: null }, { kind: 'weather' });
+  const sun = raw.geo ? sunState(now, raw.geo.latitude, raw.geo.longitude) : null;
+  if (sun) put('sun.sun', sun, { device_id: null, area_id: null }, { kind: 'sun' });
+  return { states, entities, devices, areas, floors, index };
+}
+
+// Gjenbruk uendrede objekter, så kortene ikke tegnes på nytt uten grunn (som HA)
+function keepSame(prev, next) {
+  if (!prev) return next;
+  const out = {};
+  let same = Object.keys(prev).length === Object.keys(next).length;
+  for (const k in next) {
+    const p = prev[k], n = next[k];
+    if (p && JSON.stringify(p) === JSON.stringify(n)) out[k] = p;
+    else { out[k] = n; same = false; }
+  }
+  return same ? prev : out;
+}
+
+// HA-tidsstempler → Insights-oppløsning som dekker perioden
+const RES = [['lastHour', 1], ['last6Hours', 6], ['last24Hours', 24], ['last7Days', 168], ['last14Days', 336], ['last31Days', 744], ['last3Months', 2232], ['last6Months', 4464], ['last2Years', 17520]];
+export const resolutionFor = (start) => { const h = (Date.now() - start) / 36e5; return (RES.find(([, n]) => n * 1.02 >= h) || RES[RES.length - 1])[0]; }; // litt slingringsmonn: «siste 24 t» skal gi last24Hours
+const PERIOD = { '5minute': 3e5, hour: 36e5, day: 864e5, week: 6048e5, month: 2592e6 };
+
+/* ───────────── Tilkobling ───────────── */
+
+export async function connect(onChange, opts) {
+  opts = opts || {};
+  const auth = lsGet(AUTH_KEY, null);
+  if (!auth || !auth.url || !auth.token) throw new InvalidAuth('Ikke koblet til Homey');
+  const url = auth.url, token = auth.token;
+  const call = (m, p, b) => api(url, token, m, p, b);
+  const ids = lsGet(IDS_KEY, {});
+  const raw = { url, devices: {}, zones: {}, flows: {}, advflows: {}, folders: {}, users: {}, variables: {}, weather: null, geo: null };
+  const forecast = { hourly: [], daily: [] };
+  const opt = (p) => call('GET', p).catch((e) => { if (e instanceof InvalidAuth) throw e; return null; });
+
+  let model = { states: {}, entities: {}, devices: {}, areas: {}, floors: {}, index: {} };
+  let user = { id: '', name: auth.name || 'Homey', is_admin: true, is_owner: true };
+  let config = null;
+
+  const rebuild = () => {
+    const before = JSON.stringify(ids);
+    const m = buildModel(raw, ids);
+    if (JSON.stringify(ids) !== before) lsSet(IDS_KEY, ids);
+    model = { states: keepSame(model.states, m.states), entities: keepSame(model.entities, m.entities), devices: keepSame(model.devices, m.devices),
+      areas: keepSame(model.areas, m.areas), floors: keepSame(model.floors, m.floors), index: m.index };
+  };
+  let pending = 0;
+  const changed = () => { if (pending) return; pending = setTimeout(() => { pending = 0; rebuild(); onChange && onChange(); }, 30); };
+
+  // Første lasting: enhetene må lykkes (ellers er nøkkelen/adressen feil), resten er valgfritt
+  try { raw.devices = await call('GET', 'manager/devices/device/') || {}; }
+  catch (e) { if (e instanceof InvalidAuth) throw e; throw new Error('Fikk ikke kontakt med Homey (' + (e.message || e) + ')'); }
+  const [zones, flows, adv, folders, users, vars, me, sys, geo] = await Promise.all([
+    opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/flow/flowfolder/'),
+    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'),
+  ]);
+  Object.assign(raw, { zones: zones || {}, flows: flows || {}, advflows: adv || {}, folders: folders || {}, users: users || {}, variables: vars || {} });
+  if (geo && geo.latitude != null) raw.geo = { latitude: Number(geo.latitude), longitude: Number(geo.longitude) };
+  if (me && me.id) user = { id: me.id, name: me.name || user.name, is_admin: me.role === 'owner' || me.role === 'manager', is_owner: me.role === 'owner', homey_role: me.role };
+  const homeyName = (sys && (sys.homeyName || sys.name)) || auth.name || 'Homey';
+  config = {
+    location_name: homeyName, latitude: raw.geo ? raw.geo.latitude : null, longitude: raw.geo ? raw.geo.longitude : null, elevation: 0,
+    unit_system: { length: 'km', mass: 'kg', temperature: '°C', volume: 'L', pressure: 'hPa', wind_speed: 'm/s', accumulated_precipitation: 'mm' },
+    time_zone: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Europe/Oslo', currency: 'NOK', country: 'NO', language: 'nb',
+    version: 'homey-' + (auth.version || (sys && sys.homeyVersion) || ''), components: ['homey', 'person', 'sun', 'weather', 'frontend', 'input_boolean', 'input_number', 'input_text', 'script', 'scene'],
+    state: 'RUNNING', external_url: null, internal_url: url, platform: 'homey',
+  };
+  rebuild();
+
+  // Vær fra met.no (Homeys posisjon), hver 30. min
+  const loadWeather = async () => {
+    if (!raw.geo) return;
+    const la = raw.geo.latitude.toFixed(4), lo = raw.geo.longitude.toFixed(4);
+    try {
+      const r = await withTimeout(fetch('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=' + la + '&lon=' + lo, { headers: { Accept: 'application/json', 'User-Agent': 'ki-msh-homey/1.0 github.com/SebastianKristo/ki-msh' } }), 15000);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const w = metWeather(await r.json(), new Date());
+      if (w) { raw.weather = w; forecast.hourly = w.forecast.hourly; forecast.daily = w.forecast.daily; fcSubs.forEach((f) => f()); changed(); }
+    } catch (e) { /* uten nett: ingen værentitet */ }
+  };
+  const fcSubs = new Set();
+
+  // ki-store og andre brukerdata lagres lokalt i appen (samme svar som frontend/get_user_data)
+  const ud = lsGet(UD_KEY, {});
+  const udSubs = new Map();
+  const udSet = (key, value) => { ud[key] = value; lsSet(UD_KEY, ud); (udSubs.get(key) || new Set()).forEach((f) => f({ value })); };
+
+  // Insights → HA-historikk
+  const logFor = (eid) => { const ix = model.index[eid]; if (!ix || ix.kind !== 'device' || !ix.cap) return null; return 'homey:device:' + ix.id + ':' + ix.cap; };
+  const ICACHE = new Map();
+  const insights = async (eid, start) => {
+    const id = logFor(eid); if (!id) return [];
+    const res = resolutionFor(start), key = id + '|' + res, c = ICACHE.get(key);
+    if (c && Date.now() - c.t < 3e5) return c.v;
+    let v = [];
+    try { const r = await call('GET', 'manager/insights/log/' + encodeURIComponent(id) + '/entry?resolution=' + res); v = (r && r.values) || []; } catch (e) { v = []; }
+    ICACHE.set(key, { t: Date.now(), v });
+    return v;
+  };
+  const history = async (m) => {
+    const start = new Date(m.start_time).valueOf(), end = m.end_time ? new Date(m.end_time).valueOf() : Date.now();
+    const out = {};
+    await Promise.all((m.entity_ids || []).map(async (eid) => {
+      const s = model.states[eid]; if (!s) return;
+      const isBin = /^(binary_sensor|switch|light|input_boolean|fan)\./.test(eid);
+      const pts = (await insights(eid, start)).filter((p) => p.v != null).map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).filter((p) => p.t >= start && p.t <= end);
+      const st = (x) => (isBin ? (x ? 'on' : 'off') : String(x));
+      const list = pts.map((p) => ({ s: st(p.v), lu: p.t / 1000 }));
+      if (!list.length || list[list.length - 1].s !== s.state) list.push({ s: s.state, lu: Math.min(end, Date.now()) / 1000 });
+      if (list[0] && !m.no_attributes) list[0].a = s.attributes;
+      out[eid] = list;
+    }));
+    return out;
+  };
+  const statistics = async (m) => {
+    const start = new Date(m.start_time).valueOf(), end = m.end_time ? new Date(m.end_time).valueOf() : Date.now(), step = PERIOD[m.period] || PERIOD.hour;
+    const out = {};
+    await Promise.all((m.statistic_ids || []).map(async (eid) => {
+      const pts = (await insights(eid, start)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).filter((p) => p.t >= start && p.t <= end);
+      if (!pts.length) return;
+      const meter = (model.states[eid] && model.states[eid].attributes.state_class) === 'total_increasing';
+      const B = new Map();
+      pts.forEach((p) => { const k = Math.floor(p.t / step) * step; if (!B.has(k)) B.set(k, []); B.get(k).push(p.v); });
+      let prevLast = null;
+      out[eid] = [...B.entries()].sort((a, b) => a[0] - b[0]).map(([k, vs]) => {
+        const last = vs[vs.length - 1], first = prevLast != null ? prevLast : vs[0];
+        const r = { start: k, end: k + step, mean: vs.reduce((q, x) => q + x, 0) / vs.length, min: Math.min(...vs), max: Math.max(...vs), state: last, sum: last };
+        if (meter) r.change = Math.max(0, last - first);
+        prevLast = last;
+        return r;
+      });
+    }));
+    return out;
+  };
+
+  /* Skriving: tjenestekall → capabilities / flows / variabler */
+  const setCap = async (devId, cap, value) => {
+    const d = raw.devices[devId];
+    if (d && d.capabilitiesObj && d.capabilitiesObj[cap]) { d.capabilitiesObj[cap] = { ...d.capabilitiesObj[cap], value, lastUpdated: new Date().toISOString() }; changed(); } // optimistisk
+    await call('PUT', 'manager/devices/device/' + devId + '/capability/' + cap, { value });
+  };
+  const targets = (domain, data, target) => {
+    const pick = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
+    let list = [...pick(data && data.entity_id), ...pick(target && target.entity_id)];
+    const areasT = [...pick(data && data.area_id), ...pick(target && target.area_id)], devsT = [...pick(data && data.device_id), ...pick(target && target.device_id)];
+    if (areasT.length || devsT.length) Object.values(model.entities).forEach((e) => {
+      if ((areasT.includes(e.area_id) || devsT.includes(e.device_id)) && (domain === 'homeassistant' || e.entity_id.startsWith(domain + '.'))) list.push(e.entity_id);
+    });
+    if (list.includes('all')) list = Object.keys(model.states).filter((e) => e.startsWith(domain + '.'));
+    return [...new Set(list)];
+  };
+  const act = async (eid, dom, svc, sd) => {
+    const ix = model.index[eid], s = model.states[eid]; if (!ix || !s) return;
+    if (ix.kind === 'flow') { if (svc === 'turn_on' || svc === 'toggle' || svc === 'trigger') await call('POST', 'manager/flow/' + (ix.adv ? 'advancedflow/' : 'flow/') + ix.id + '/trigger', {}); return; }
+    if (ix.kind === 'var') {
+      const x = raw.variables[ix.id]; if (!x) return;
+      let val = x.value;
+      if (ix.type === 'boolean') val = svc === 'toggle' ? !x.value : svc === 'turn_on';
+      else if (svc === 'set_value') val = ix.type === 'number' ? Number(sd.value) : String(sd.value);
+      else if (svc === 'increment' || svc === 'decrement') val = Number(x.value || 0) + (svc === 'increment' ? 1 : -1);
+      raw.variables[ix.id] = { ...x, value: val }; changed();
+      await call('PUT', 'manager/logic/variable/' + ix.id, { variable: { value: val } });
+      return;
+    }
+    if (ix.kind !== 'device') return;
+    const d = raw.devices[ix.id]; if (!d) return;
+    const co = d.capabilitiesObj || {}, has = (c) => !!co[c], cur = (c) => (co[c] ? co[c].value : undefined);
+    const on = s.state === 'on' || s.state === 'open' || s.state === 'playing' || s.state === 'locked' || s.state === 'cleaning' || (dom === 'climate' && s.state !== 'off');
+    const W = [];
+    if (dom === 'homeassistant') dom = eid.split('.')[0];
+    if (svc === 'toggle') svc = dom === 'cover' ? (on ? 'close_cover' : 'open_cover') : dom === 'lock' ? (on ? 'unlock' : 'lock') : dom === 'media_player' && s.state !== 'off' && has('speaker_playing') ? 'media_play_pause' : on ? 'turn_off' : 'turn_on';
+    const onoff = ix.cap && /^onoff/.test(ix.cap) ? ix.cap : 'onoff';
+    if (dom === 'light') {
+      if (svc === 'turn_off') W.push(has('onoff') ? ['onoff', false] : ['dim', 0]);
+      else if (svc === 'turn_on') {
+        let dim = null;
+        if (sd.brightness_pct != null) dim = sd.brightness_pct / 100;
+        else if (sd.brightness != null) dim = sd.brightness / 255;
+        else if (sd.brightness_step_pct != null) dim = (cur('dim') || 0) + sd.brightness_step_pct / 100;
+        else if (sd.brightness_step != null) dim = (cur('dim') || 0) + sd.brightness_step / 255;
+        let hs = sd.hs_color || (sd.rgb_color ? rgbToHs(...sd.rgb_color) : null);
+        if (!hs && sd.color_name === 'white') hs = [0, 0];
+        let k = sd.color_temp_kelvin || sd.kelvin || (sd.color_temp ? 1e6 / sd.color_temp : null);
+        if (hs && has('light_hue')) { W.push(['light_hue', ((hs[0] % 360) + 360) % 360 / 360], ['light_saturation', Math.max(0, Math.min(1, hs[1] / 100))]); if (has('light_mode')) W.push(['light_mode', 'color']); }
+        if (k && has('light_temperature')) { W.push(['light_temperature', tempOf(k)]); if (has('light_mode')) W.push(['light_mode', 'temperature']); }
+        if (dim != null && has('dim')) { dim = Math.max(0, Math.min(1, dim)); if (dim <= 0 && has('onoff')) W.push(['onoff', false]); else W.push(['dim', dim]); }
+        if ((dim == null || dim > 0) && has('onoff') && cur('onoff') !== true) W.push(['onoff', true]);
+      }
+    } else if (dom === 'switch' || dom === 'fan' || dom === 'input_boolean') {
+      if (svc === 'turn_on' || svc === 'turn_off') W.push([onoff, svc === 'turn_on']);
+      if (dom === 'fan' && (svc === 'set_percentage' || (svc === 'turn_on' && sd.percentage != null)) && has('dim')) { const p = Number(sd.percentage); W.push(p > 0 ? ['dim', p / 100] : ['onoff', false]); if (p > 0 && cur('onoff') !== true) W.push(['onoff', true]); }
+    } else if (dom === 'climate') {
+      if (svc === 'set_temperature' && sd.temperature != null) W.push(['target_temperature', Number(sd.temperature)]);
+      const mode = svc === 'set_hvac_mode' ? sd.hvac_mode : svc === 'set_temperature' ? sd.hvac_mode : svc === 'turn_off' ? 'off' : svc === 'turn_on' ? 'on' : null;
+      if (mode === 'off') W.push(has('onoff') ? ['onoff', false] : ['thermostat_mode', 'off']);
+      else if (mode) { if (mode !== 'on' && has('thermostat_mode')) W.push(['thermostat_mode', mode]); if (has('onoff') && cur('onoff') === false) W.push(['onoff', true]); }
+    } else if (dom === 'cover') {
+      const pos = svc === 'open_cover' ? 1 : svc === 'close_cover' ? 0 : svc === 'set_cover_position' ? Number(sd.position) / 100 : null;
+      if (svc === 'stop_cover') { if (has('windowcoverings_state')) W.push(['windowcoverings_state', 'idle']); }
+      else if (pos != null) {
+        if (has('windowcoverings_set')) W.push(['windowcoverings_set', pos]);
+        else if (has('garagedoor_closed')) W.push(['garagedoor_closed', pos === 0]);
+        else if (has('windowcoverings_closed')) W.push(['windowcoverings_closed', pos === 0]);
+        else if (has('windowcoverings_state')) W.push(['windowcoverings_state', pos > 0 ? 'up' : 'down']);
+      }
+      if (svc === 'set_cover_tilt_position' && has('windowcoverings_tilt_set')) W.push(['windowcoverings_tilt_set', Number(sd.tilt_position) / 100]);
+      if ((svc === 'open_cover_tilt' || svc === 'close_cover_tilt') && has('windowcoverings_tilt_set')) W.push(['windowcoverings_tilt_set', svc === 'open_cover_tilt' ? 1 : 0]);
+    } else if (dom === 'lock') {
+      if (svc === 'lock' || svc === 'unlock' || svc === 'open') W.push(['locked', svc === 'lock']);
+    } else if (dom === 'alarm_control_panel') {
+      const m = { alarm_arm_away: 'armed', alarm_arm_home: 'partially_armed', alarm_arm_night: 'partially_armed', alarm_arm_vacation: 'armed', alarm_arm_custom_bypass: 'partially_armed', alarm_disarm: 'disarmed' }[svc];
+      if (m) W.push(['homealarm_state', m]);
+    } else if (dom === 'vacuum') {
+      const m = { start: 'cleaning', pause: 'stopped', stop: 'stopped', return_to_base: 'docked', clean_spot: 'spot_cleaning', turn_on: 'cleaning', turn_off: 'docked' }[svc];
+      if (m && has('vacuumcleaner_state')) W.push(['vacuumcleaner_state', m]); else if (m && has('onoff')) W.push(['onoff', m === 'cleaning' || m === 'spot_cleaning']);
+    } else if (dom === 'media_player') {
+      if (svc === 'turn_on' || svc === 'turn_off') W.push(['onoff', svc === 'turn_on']);
+      if (svc === 'media_play' || svc === 'media_pause' || svc === 'media_stop') W.push(['speaker_playing', svc === 'media_play']);
+      if (svc === 'media_play_pause') W.push(['speaker_playing', !cur('speaker_playing')]);
+      if (svc === 'media_next_track') W.push(['speaker_next', true]);
+      if (svc === 'media_previous_track') W.push(['speaker_prev', true]);
+      if (svc === 'volume_set') W.push(['volume_set', Number(sd.volume_level)]);
+      if (svc === 'volume_mute') W.push(['volume_mute', !!sd.is_volume_muted]);
+      if (svc === 'volume_up' || svc === 'volume_down') W.push(has(svc) ? [svc, true] : ['volume_set', Math.max(0, Math.min(1, (cur('volume_set') || 0) + (svc === 'volume_up' ? 0.05 : -0.05)))]);
+      if (svc === 'shuffle_set') W.push(['speaker_shuffle', !!sd.shuffle]);
+      if (svc === 'repeat_set') W.push(['speaker_repeat', { off: 'none', one: 'track', all: 'playlist' }[sd.repeat] || 'none']);
+      if (svc === 'media_seek') W.push(['speaker_position', Number(sd.seek_position)]);
+    } else if (dom === 'button') {
+      if (svc === 'press') W.push([ix.cap || 'button', true]);
+    }
+    for (const [c, val] of W.filter(([c]) => has(c))) await setCap(d.id, c, val);
+  };
+  const callService = async (domain, service, serviceData, target, notify, returnResponse) => {
+    const sd = { ...(serviceData || {}) };
+    if (domain === 'weather' && service === 'get_forecasts') {
+      const out = {}; targets(domain, sd, target).forEach((e) => { out[e] = { forecast: forecast[sd.type || 'daily'] || [] }; });
+      return returnResponse ? { response: out } : out;
+    }
+    if (domain === 'homeassistant' && (service === 'update_entity' || service === 'reload_all')) { await refreshDevices(); return {}; }
+    const ids2 = targets(domain, sd, target);
+    ['entity_id', 'area_id', 'device_id'].forEach((k) => delete sd[k]);
+    const errs = [];
+    await Promise.all(ids2.map((e) => act(e, domain, service, sd).catch((er) => errs.push(er))));
+    if (errs.length) { refreshDevices(); throw errs[0]; }
+    return { context: { id: String(Date.now()) } };
+  };
+
+  const callWS = async (m) => {
+    const t = m && m.type;
+    switch (t) {
+      case 'frontend/get_user_data': return { value: m.key in ud ? ud[m.key] : null };
+      case 'frontend/set_user_data': udSet(m.key, m.value); return null;
+      case 'history/history_during_period': return history(m);
+      case 'recorder/statistics_during_period': return statistics(m);
+      case 'config/entity_registry/list': case 'config/entity_registry/list_for_display': return Object.values(model.entities);
+      case 'config/device_registry/list': return Object.values(model.devices);
+      case 'config/area_registry/list': return Object.values(model.areas);
+      case 'config/floor_registry/list': return Object.values(model.floors);
+      case 'config/label_registry/list': return [];
+      case 'auth/current_user': return user;
+      case 'get_states': return Object.values(model.states);
+      case 'get_config': return config;
+      case 'get_services': return SERVICES;
+      case 'call_service': return callService(m.domain, m.service, m.service_data, m.target, false, m.return_response);
+      case 'persistent_notification/get': return [];
+      case 'logbook/get_events': return [];
+      case 'todo/item/list': return { items: [] };
+      default: { const e = new Error('Ikke tilgjengelig med Homey: ' + t); e.code = 'not_supported'; throw e; }
+    }
+  };
+  const callApi = async (method, path) => {
+    if (/^history\/period/.test(path)) return [];
+    const e = new Error('Ikke tilgjengelig med Homey: ' + method + ' ' + path); e.code = 'not_supported'; throw e;
+  };
+
+  const connection = {
+    haVersion: 'homey', connected: true,
+    sendMessagePromise: callWS,
+    async subscribeMessage(cb, m) {
+      const t = m && m.type;
+      if (t === 'frontend/subscribe_user_data') {
+        if (!udSubs.has(m.key)) udSubs.set(m.key, new Set());
+        udSubs.get(m.key).add(cb); setTimeout(() => cb({ value: m.key in ud ? ud[m.key] : null }), 0);
+        return async () => { udSubs.get(m.key).delete(cb); };
+      }
+      if (t === 'weather/subscribe_forecast') {
+        const f = () => cb({ type: m.forecast_type, forecast: forecast[m.forecast_type] || [] });
+        fcSubs.add(f); setTimeout(f, 0);
+        return async () => { fcSubs.delete(f); };
+      }
+      if (t === 'persistent_notification/subscribe') { setTimeout(() => cb({ type: 'current', notifications: {} }), 0); return async () => {}; }
+      const e = new Error('Ikke tilgjengelig med Homey: ' + t); e.code = 'not_supported'; throw e;
+    },
+    async subscribeEvents() { return async () => {}; },
+    addEventListener() {}, removeEventListener() {}, close() {},
+  };
+
+  /* Sanntid: Homeys socket.io (samme protokoll som Athoms homey-api), ellers jevnlig henting */
+  let live = false, pollT = 0;
+  const refreshDevices = async () => { try { const d = await call('GET', 'manager/devices/device/'); if (d) { raw.devices = d; changed(); } } catch (e) { /* prøver igjen */ } };
+  const refreshRest = async () => {
+    const [z, f, a, u, v] = await Promise.all([opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/users/user/'), opt('manager/logic/variable/')]).catch(() => []);
+    if (z) raw.zones = z; if (f) raw.flows = f; if (a) raw.advflows = a; if (u) raw.users = u; if (v) raw.variables = v;
+    changed();
+  };
+  const poll = () => { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden && !live) await refreshDevices(); poll(); }, live ? 60000 : 4000); };
+  const realtime = async () => {
+    if (opts.noSocket) return;
+    let io;
+    try { io = (await import('socket.io-client')).default; } catch (e) { return; }
+    const hosts = [url];
+    const m = /^http:\/\/(\d+\.\d+\.\d+\.\d+)(:\d+)?$/.exec(url);
+    if (m) hosts.push('https://' + m[1].replace(/\./g, '-') + '.homey.homeylocal.com'); // Homey Pro 2023 sitt lokale https-navn
+    const tryHost = (base) => new Promise((ok, no) => {
+      const sock = io(base, { transports: ['websocket'], reconnection: true, reconnectionDelay: 2000, timeout: 8000 });
+      const fail = (e) => { try { sock.close(); } catch (er) { /* */ } no(e); };
+      const t = setTimeout(() => fail(new Error('timeout')), 10000);
+      sock.once('connect_error', (e) => { clearTimeout(t); fail(e); });
+      sock.on('connect', () => {
+        sock.emit('handshakeClient', { token, homeyId: auth.homeyId }, (err, res) => {
+          if (err || !res || !res.namespace) { clearTimeout(t); return fail(err || new Error('handshake')); }
+          const ns = sock.io.socket(res.namespace);
+          const sub = (uri, fn) => { ns.emit('subscribe', uri, () => {}); ns.off && ns.off(uri); ns.on(uri, fn); };
+          const subscribeAll = () => {
+            sub('homey:manager:devices', (ev, data) => {
+              if (!data || !data.id) return;
+              if (ev === 'device.delete') delete raw.devices[data.id];
+              else if (ev === 'device.create' || ev === 'device.update') { const was = raw.devices[data.id]; raw.devices[data.id] = { ...(was || {}), ...data }; if (!was) subDev(data.id); }
+              changed();
+            });
+            const subDev = (id) => sub('homey:device:' + id, (ev, data) => {
+              if (ev !== 'capability' || !data) return;
+              const d = raw.devices[id]; if (!d || !d.capabilitiesObj || !d.capabilitiesObj[data.capabilityId]) return;
+              d.capabilitiesObj[data.capabilityId] = { ...d.capabilitiesObj[data.capabilityId], value: data.value, lastUpdated: data.transactionTime || new Date().toISOString() };
+              changed();
+            });
+            Object.keys(raw.devices).forEach(subDev);
+            sub('homey:manager:users', (ev, data) => { if (data && data.id) { raw.users[data.id] = { ...(raw.users[data.id] || {}), ...data }; changed(); } });
+            sub('homey:manager:logic', (ev, data) => { if (data && data.id && /^variable\./.test(ev)) { if (ev === 'variable.delete') delete raw.variables[data.id]; else raw.variables[data.id] = { ...(raw.variables[data.id] || {}), ...data }; changed(); } });
+            sub('homey:manager:zones', () => refreshRest());
+            sub('homey:manager:flow', (ev) => { if (/^(flow|advancedflow)\.(create|delete|update)$/.test(ev)) refreshRest(); });
+          };
+          ns.on('connect', () => { clearTimeout(t); live = true; subscribeAll(); ok(sock); });
+          ns.on('disconnect', () => { live = false; poll(); });
+          ns.on('reconnect', () => { live = true; refreshDevices(); });
+        });
+      });
+      sock.on('disconnect', () => { live = false; poll(); });
+    });
+    for (const h of hosts) { try { await tryHost(h); return; } catch (e) { /* neste */ } }
+  };
+
+  poll();
+  realtime();
+  loadWeather();
+  setInterval(loadWeather, 30 * 60000);
+  setInterval(() => { if (!document.hidden) { refreshRest(); changed(); } }, 5 * 60000); // soner/flows/brukere + solen
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDevices(); });
+
+  const formatEntityState = (s) => { const u = s.attributes && s.attributes.unit_of_measurement; return s.state + (u ? ' ' + u : ''); };
+  const lang = (navigator.language || 'nb').slice(0, 2) === 'en' ? 'en' : 'nb';
+  const current = () => ({
+    states: model.states, entities: model.entities, devices: model.devices, areas: model.areas, floors: model.floors,
+    user, config, services: SERVICES, themes: { darkMode: true, themes: {} },
+    language: lang, locale: { language: lang, number_format: 'language', time_format: '24' },
+    panelUrl: 'lovelace', connection, auth: { data: { hassUrl: url } }, homey: true,
+    callWS, callService, callApi, formatEntityState, hassUrl: (p) => (p && p[0] === '/' ? url + p : p || ''),
+  });
+  return { current, hassUrl: url, homey: true, refresh: refreshDevices, get live() { return live; } };
+}
+
+const svc = (...n) => Object.fromEntries(n.map((x) => [x, { fields: {} }]));
+const SERVICES = {
+  homeassistant: svc('turn_on', 'turn_off', 'toggle', 'update_entity'),
+  light: svc('turn_on', 'turn_off', 'toggle'), switch: svc('turn_on', 'turn_off', 'toggle'), fan: svc('turn_on', 'turn_off', 'toggle', 'set_percentage'),
+  climate: svc('set_temperature', 'set_hvac_mode', 'turn_on', 'turn_off', 'toggle'),
+  cover: svc('open_cover', 'close_cover', 'stop_cover', 'set_cover_position', 'toggle', 'set_cover_tilt_position', 'open_cover_tilt', 'close_cover_tilt'),
+  lock: svc('lock', 'unlock', 'open'), alarm_control_panel: svc('alarm_arm_away', 'alarm_arm_home', 'alarm_arm_night', 'alarm_disarm'),
+  vacuum: svc('start', 'pause', 'stop', 'return_to_base', 'clean_spot'),
+  media_player: svc('turn_on', 'turn_off', 'toggle', 'media_play', 'media_pause', 'media_stop', 'media_play_pause', 'media_next_track', 'media_previous_track', 'volume_set', 'volume_mute', 'volume_up', 'volume_down', 'shuffle_set', 'repeat_set', 'media_seek'),
+  button: svc('press'), script: svc('turn_on', 'toggle'), scene: svc('turn_on'),
+  input_boolean: svc('turn_on', 'turn_off', 'toggle'), input_number: svc('set_value', 'increment', 'decrement'), input_text: svc('set_value'),
+  weather: svc('get_forecasts'),
+};

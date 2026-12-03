@@ -1,0 +1,238 @@
+// KI MSH Homey (app-homey/): husmodellen fra Homey → HA-form, tjenestekall → capabilities/flows/variabler, historikk,
+// og (når app-homey/www er bygget) hele dashbordet ende til ende mot en falsk Homey.
+// Kjør: node test/homey-check.mjs   (ende til ende: cd app-homey && npm ci && npm run build først)
+import { existsSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { join, dirname, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as H from '../app-homey/web/live-homey.js';
+import { createRequire } from 'node:module';
+import { RAW, API, DEVICES, MET, insightValues } from './mock-homey.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+let fails = 0, n = 0;
+const ok = (c, msg, extra) => { n++; if (c) console.log('  ✓', msg); else { fails++; console.log('  ✗', msg, extra !== undefined ? JSON.stringify(extra) : ''); } };
+
+console.log('Husmodellen (buildModel)');
+const ids = {};
+const m = H.buildModel(RAW(), ids, new Date('2026-06-21T12:00:00Z'));
+const S = m.states;
+ok(Object.keys(m.floors).sort().join() === '1_etasje,2_etasje', 'etasjer fra sonene under Hjem som har undersoner', Object.keys(m.floors));
+ok(m.areas.stue && m.areas.stue.floor_id === '1_etasje' && m.areas.kjokken && m.areas.bad.floor_id === '2_etasje', 'rom → områder med riktig etasje (æøå i ID-en)', Object.keys(m.areas));
+ok(m.areas.hage && m.areas.hage.floor_id === null && m.areas.hjem, 'sone rett under Hjem og Hjem med enheter → områder uten etasje');
+ok(!m.areas['1_etasje'], 'ren etasje (uten egne enheter) er ikke et område');
+ok(m.areas.stue.icon === 'mdi:sofa' && m.areas.bad.icon === 'mdi:shower', 'soneikoner → mdi-ikoner');
+const L = S['light.taklampe'];
+ok(L && L.state === 'on' && L.attributes.brightness === 153 && L.attributes.color_mode === 'color_temp' && L.attributes.color_temp_kelvin === 3275, 'lys: på, lysstyrke 0–255, fargetemperatur i kelvin', L && L.attributes);
+ok(L.attributes.supported_color_modes.join() === 'hs,color_temp', 'lys: støttede fargemoduser');
+ok(S['light.leselampe'].state === 'off' && S['light.leselampe'].attributes.brightness === null, 'lys av: brightness null (som HA)');
+const C = S['climate.termostat'];
+ok(C && C.state === 'heat' && C.attributes.temperature === 21 && C.attributes.current_temperature === 20.6 && C.attributes.hvac_modes.join() === 'heat,auto,off', 'termostat → climate', C && C.attributes);
+ok(S['climate.varmekabel'] && S['climate.varmekabel'].attributes.hvac_modes.includes('off'), 'varmekabel med onoff → climate med «off»');
+ok(S['cover.gardin'].state === 'open' && S['cover.gardin'].attributes.current_position === 80 && S['cover.gardin'].attributes.device_class === 'curtain', 'gardin → cover med posisjon');
+ok(S['media_player.sonos'].state === 'playing' && S['media_player.sonos'].attributes.media_title === 'So What' && S['media_player.sonos'].attributes.volume_level === 0.25, 'høyttaler → media_player');
+ok(S['switch.kaffetrakter'].attributes.device_class === 'outlet' && S['sensor.kaffetrakter_power'].attributes.unit_of_measurement === 'W' && S['sensor.kaffetrakter_energy'].attributes.state_class === 'total_increasing', 'stikkontakt → switch + effekt/energi-sensorer');
+ok(S['binary_sensor.bevegelse_motion'].attributes.device_class === 'motion' && S['sensor.bevegelse_illuminance'] && m.entities['sensor.bevegelse_battery'].entity_category === 'diagnostic', 'sensor: bevegelse, lys, batteri (diagnostikk)');
+ok(S['sensor.sensor_temperature'].state === '18.2' && S['sensor.sensor_temperature'].attributes.device_class === 'temperature' && m.entities['sensor.sensor_temperature'].area_id === 'soverom', 'temperatursensor i rom (sensor.*_temperature med område)');
+ok(S['lock.ytterdor'].state === 'locked' && S['binary_sensor.ytterdor_contact'].attributes.device_class === 'door', 'lås + dørkontakt');
+ok(S['switch.vanning_sone2'] && S['switch.vanning'], 'ekstra bryter (onoff.sone2) → egen switch');
+ok(S['vacuum.stovsuger'].state === 'docked' && S['alarm_control_panel.alarm'].state === 'disarmed', 'støvsuger og alarm');
+ok(S['switch.gammel_bryter'].state === 'unavailable', 'utilgjengelig enhet → unavailable');
+ok(S['scene.god_natt'] && S['scene.kinokveld'] && S['script.morgenrutine'] && !S['script.ikke_manuell'], 'flows som kan startes → scene (mappe Scener) / script; andre utelates');
+ok(S['person.sebastian'].state === 'home' && S['person.kari'].state === 'not_home', 'brukere → personer (hjemme/borte)');
+ok(S['input_boolean.gjestemodus'].state === 'off' && S['input_number.maltemperatur'].state === '21.5' && S['input_text.hilsen'], 'logikk-variabler → hjelpere');
+ok(S['sun.sun'] && S['sun.sun'].state === 'above_horizon' && S['sun.sun'].attributes.next_setting, 'sun.sun regnes ut fra Homeys posisjon (Oslo midt på dagen = oppe)');
+ok(m.entities['light.taklampe'].device_id === 'd1' && m.devices.d1.area_id === 'stue', 'entitets- og enhetsregister kobler til rom');
+
+// Stabile ID-er: nytt navn på enheten gir samme entity_id; ny enhet med samme navn får _2
+const raw2 = RAW(); raw2.devices.d1 = { ...raw2.devices.d1, name: 'Ny lampe' };
+raw2.devices.d99 = { ...raw2.devices.d2, id: 'd99' };
+const m2 = H.buildModel(raw2, ids);
+ok(m2.states['light.taklampe'] && m2.states['light.taklampe'].attributes.friendly_name === 'Ny lampe', 'entity_id beholdes når enheten får nytt navn');
+ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
+
+console.log('Vær og sol');
+const w = H.metWeather(MET(), new Date());
+ok(w && w.state.state === 'cloudy' && w.state.attributes.temperature === 4 && w.forecast.hourly.length === 30 && w.forecast.daily.length >= 1, 'met.no → weather.home + prognoser', w && w.state.attributes);
+ok(H.metCondition('heavyrain') === 'pouring' && H.metCondition('clearsky_night') === 'clear-night' && H.metCondition('lightsnowshowers_day') === 'snowy', 'met.no-symboler → HA-tilstander');
+const polar = H.sunState(new Date('2026-06-21T23:00:00Z'), 78.2, 15.6);
+ok(polar && polar.state === 'above_horizon', 'midnattssol (Svalbard) håndteres');
+ok(H.resolutionFor(Date.now() - 20 * 36e5) === 'last24Hours' && H.resolutionFor(Date.now() - 3 * 864e5) === 'last7Days', 'Insights-oppløsning etter periode');
+
+console.log('Tilkobling og tjenestekall (falsk Homey)');
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+globalThis.document = { hidden: false, addEventListener() {} };
+const calls = [];
+const resp = (status, body, headers) => ({ ok: status < 300, status, headers: new Map(Object.entries(headers || {})), text: async () => (body == null ? '' : JSON.stringify(body)), json: async () => body });
+globalThis.fetch = async (url, init) => {
+  init = init || {};
+  const u = new URL(url);
+  if (u.hostname === 'api.met.no') return resp(200, MET());
+  const p = u.pathname.replace(/^\/api\//, '') + (u.search || '');
+  calls.push({ m: init.method || 'GET', p: decodeURIComponent(p), body: init.body ? JSON.parse(init.body) : undefined, auth: init.headers && init.headers.Authorization });
+  if (p === 'manager/system/ping') return resp(200, null, { 'X-Homey-ID': 'abc123', 'X-Homey-Version': '12.4.0' });
+  if (init.headers && init.headers.Authorization !== 'Bearer key-123') return resp(401, { error: 'unauthorized' });
+  if ((init.method || 'GET') !== 'GET') return resp(200, {});
+  if (/^manager\/insights\/log\//.test(p)) return resp(200, { values: insightValues() });
+  const f = API[u.pathname.replace(/^\/api\//, '')];
+  return f ? resp(200, f()) : resp(404, { error: 'not found' });
+};
+let bad = null;
+try { await H.login('homey.test', 'feil'); } catch (e) { bad = e; }
+ok(bad instanceof H.InvalidAuth, 'feil API-nøkkel → InvalidAuth');
+const a = await H.login('homey.test', 'key-123');
+ok(a.url === 'http://homey.test' && a.homeyId === 'abc123' && a.name === 'Homey Pro' && H.hasAuth(), 'innlogging: adresse normaliseres, Homey-ID og navn lagres');
+let changes = 0;
+const live = await H.connect(() => changes++, { noSocket: true });
+const hass = live.current();
+ok(hass.states['light.taklampe'] && hass.areas.stue && hass.user.name === 'Sebastian' && hass.user.is_owner && hass.config.location_name === 'Homey Pro', 'hass-objektet har states, områder, bruker og config');
+ok(typeof hass.callService === 'function' && typeof hass.callWS === 'function' && hass.connection && typeof hass.connection.subscribeMessage === 'function', 'callService/callWS/connection finnes');
+const last = () => calls.filter((c) => c.m === 'PUT' || c.m === 'POST');
+const reset = () => { calls.length = 0; };
+const capPut = (dev, c) => last().find((x) => x.p === 'manager/devices/device/' + dev + '/capability/' + c);
+
+reset(); await hass.callService('light', 'turn_on', { entity_id: 'light.leselampe', brightness_pct: 40 });
+ok(capPut('d2', 'dim') && capPut('d2', 'dim').body.value === 0.4 && capPut('d2', 'onoff') && capPut('d2', 'onoff').body.value === true, 'light.turn_on brightness_pct → dim 0.4 + onoff', last());
+await new Promise((r) => setTimeout(r, 60));
+ok(live.current().states['light.leselampe'].state === 'on' && live.current().states['light.leselampe'].attributes.brightness === 102, 'optimistisk oppdatering: ny tilstand vises med en gang', live.current().states['light.leselampe'].attributes);
+reset(); await hass.callService('light', 'turn_on', { entity_id: 'light.taklampe', color_temp_kelvin: 2700 });
+ok(capPut('d1', 'light_temperature') && Math.abs(capPut('d1', 'light_temperature').body.value - 0.8837) < 0.01 && capPut('d1', 'light_mode').body.value === 'temperature', 'fargetemperatur → light_temperature + light_mode', last());
+reset(); await hass.callService('light', 'turn_on', { entity_id: 'light.taklampe', hs_color: [240, 100] });
+ok(capPut('d1', 'light_hue').body.value === 240 / 360 && capPut('d1', 'light_saturation').body.value === 1, 'hs_color → light_hue/light_saturation');
+reset(); await hass.callService('homeassistant', 'toggle', { entity_id: 'switch.kaffetrakter' });
+ok(capPut('d6', 'onoff') && capPut('d6', 'onoff').body.value === true, 'homeassistant.toggle → onoff');
+reset(); await hass.callService('climate', 'set_temperature', { entity_id: 'climate.termostat', temperature: 22.5 });
+ok(capPut('d3', 'target_temperature').body.value === 22.5, 'climate.set_temperature → target_temperature');
+reset(); await hass.callService('climate', 'set_hvac_mode', { entity_id: 'climate.varmekabel', hvac_mode: 'off' });
+ok(capPut('d10', 'onoff').body.value === false, 'set_hvac_mode off → onoff false');
+reset(); await hass.callService('cover', 'set_cover_position', { entity_id: 'cover.gardin', position: 30 });
+ok(capPut('d4', 'windowcoverings_set').body.value === 0.3, 'cover.set_cover_position → windowcoverings_set');
+reset(); await hass.callService('cover', 'stop_cover', {}, { entity_id: 'cover.gardin' });
+ok(capPut('d4', 'windowcoverings_state').body.value === 'idle', 'stop_cover (target) → windowcoverings_state idle');
+reset(); await hass.callService('lock', 'unlock', { entity_id: 'lock.ytterdor' });
+ok(capPut('d8', 'locked').body.value === false, 'lock.unlock → locked false');
+reset(); await hass.callService('media_player', 'media_play_pause', { entity_id: 'media_player.sonos' });
+ok(capPut('d5', 'speaker_playing').body.value === false, 'media_play_pause → speaker_playing');
+reset(); await hass.callService('media_player', 'volume_set', { entity_id: 'media_player.sonos', volume_level: 0.5 });
+ok(capPut('d5', 'volume_set').body.value === 0.5, 'volume_set');
+reset(); await hass.callService('alarm_control_panel', 'alarm_arm_away', { entity_id: 'alarm_control_panel.alarm' });
+ok(capPut('d13', 'homealarm_state').body.value === 'armed', 'alarm_arm_away → homealarm_state armed');
+reset(); await hass.callService('vacuum', 'start', { entity_id: 'vacuum.stovsuger' });
+ok(capPut('d12', 'vacuumcleaner_state').body.value === 'cleaning', 'vacuum.start → cleaning');
+reset(); await hass.callService('scene', 'turn_on', { entity_id: 'scene.god_natt' });
+ok(last().some((c) => c.m === 'POST' && c.p === 'manager/flow/flow/fl1/trigger'), 'scene.turn_on → start flow');
+reset(); await hass.callService('script', 'turn_on', { entity_id: 'script.morgenrutine' });
+ok(last().some((c) => c.m === 'POST' && c.p === 'manager/flow/advancedflow/af1/trigger'), 'script.turn_on → start avansert flow');
+reset(); await hass.callService('input_boolean', 'toggle', { entity_id: 'input_boolean.gjestemodus' });
+ok(last().some((c) => c.m === 'PUT' && c.p === 'manager/logic/variable/v1' && c.body.variable.value === true), 'input_boolean.toggle → logikk-variabel');
+reset(); await hass.callService('light', 'turn_off', {}, { area_id: 'stue' });
+ok(capPut('d1', 'onoff') && capPut('d2', 'onoff') && !capPut('d6', 'onoff'), 'mål på område (area_id) → alle lys i rommet, ikke andre rom');
+ok(calls.every((c) => c.p === 'manager/system/ping' || c.auth === 'Bearer key-123'), 'alle kall sender API-nøkkelen');
+await new Promise((r) => setTimeout(r, 80));
+const h2 = live.current();
+ok(h2.states['sensor.bevegelse_temperature'] === hass.states['sensor.bevegelse_temperature'], 'uendrede states gjenbrukes (samme objekt → ingen unødig tegning)');
+ok(changes > 0, 'onChange kalles ved endringer');
+
+const hist = await hass.callWS({ type: 'history/history_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), entity_ids: ['sensor.termostat_temperature'], minimal_response: true, no_attributes: true });
+const hh = hist['sensor.termostat_temperature'] || [];
+ok(hh.length >= 48 && hh[0].s && hh[0].lu > 1e9 && calls.some((c) => c.p.startsWith('manager/insights/log/homey:device:d3:measure_temperature/entry?resolution=last24Hours')), 'historikk fra Insights (komprimert HA-format)', { n: hh.length, ins: calls.filter((c) => /insights/.test(c.p)).map((c) => c.p) });
+const stat = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), statistic_ids: ['sensor.termostat_temperature'], period: 'hour' });
+ok((stat['sensor.termostat_temperature'] || []).length >= 20 && stat['sensor.termostat_temperature'][0].mean != null, 'statistikk per time fra Insights');
+await hass.callWS({ type: 'frontend/set_user_data', key: 'ki_dashboard', value: { a: 1 } });
+const ud = await hass.callWS({ type: 'frontend/get_user_data', key: 'ki_dashboard' });
+let pushed = null; await hass.connection.subscribeMessage((x) => { pushed = x; }, { type: 'frontend/subscribe_user_data', key: 'ki_dashboard' });
+await new Promise((r) => setTimeout(r, 10));
+ok(ud.value.a === 1 && pushed && pushed.value.a === 1, 'ki-store (frontend/*_user_data) lagres lokalt i appen');
+let rej = null; try { await hass.callWS({ type: 'ki_msh/hus' }); } catch (e) { rej = e; }
+ok(rej && rej.code === 'not_supported', 'ukjente WS-kall avvises (som HA) – kortene faller tilbake');
+let fc = null; await hass.connection.subscribeMessage((x) => { fc = x; }, { type: 'weather/subscribe_forecast', entity_id: 'weather.home', forecast_type: 'hourly' });
+await new Promise((r) => setTimeout(r, 50));
+ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'weather.home fra met.no + timesprognose via subscribe_forecast');
+
+// Ende til ende: hele dashbordet (app-homey/www) mot den falske Homey-en
+const www = join(root, 'app-homey', 'www');
+if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
+  console.log('\nHopper over ende til ende: app-homey/www mangler (cd app-homey && npm ci && npm run build)');
+} else {
+  console.log('Dashbordet ende til ende (app-homey/www)');
+  const req = createRequire(import.meta.url);
+  let pw; try { pw = req('playwright'); } catch (e) { pw = req('/opt/node22/lib/node_modules/playwright'); }
+  const { chromium } = pw;
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.png': 'image/png' };
+  const srv = createServer(async (q, r) => {
+    try { const f = join(www, decodeURIComponent(new URL(q.url, 'http://x').pathname)); const b = await readFile(f); r.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(b); }
+    catch (e) { r.writeHead(404); r.end(); }
+  });
+  await new Promise((r) => srv.listen(0, r));
+  const port = srv.address().port;
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'nb-NO' });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  const puts = [];
+  await page.route('http://homey.test/**', async (route) => {
+    const req = route.request(), u = new URL(req.url()), p = u.pathname.replace(/^\/api\//, '');
+    if (req.headers().authorization !== 'Bearer key-123' && p !== 'manager/system/ping') return route.fulfill({ status: 401, body: '{}' });
+    if (req.method() !== 'GET') { puts.push({ m: req.method(), p, body: req.postData() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
+    if (p === 'manager/system/ping') return route.fulfill({ status: 200, headers: { 'X-Homey-ID': 'abc123' }, body: '' });
+    if (/^manager\/insights\//.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ values: insightValues() }) });
+    const f = API[p];
+    return f ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(f()) }) : route.fulfill({ status: 404, body: '{}' });
+  });
+  await page.route('https://api.met.no/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MET()) }));
+  await page.route('**/socket.io/**', (r) => r.abort());
+  // Bubble Card som i test/checklist.mjs (lokal kopi), så popupene virker uten jsdelivr
+  const BC = join(root, 'test', '.vendor', 'bubble-card.js');
+  if (!existsSync(BC)) { mkdirSync(dirname(BC), { recursive: true }); try { execFileSync('curl', ['-sSL', '-o', BC, 'https://raw.githubusercontent.com/Clooos/Bubble-Card/main/dist/bubble-card.js']); } catch (e) { /* uten nett: popupene testes ikke */ } }
+  if (existsSync(BC)) await page.context().route('https://cdn.jsdelivr.net/gh/Clooos/**', async (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: await readFile(BC) }));
+  await page.addInitScript(() => window.addEventListener('message', (e) => { if (e.data && e.data.kiReady) window.__kiPops = e.data.pops.map((x) => x.hash); }));
+  await page.goto(`http://localhost:${port}/index.html`);
+  await page.waitForSelector('[data-a="next"]');
+  ok(await page.locator('text=Velkommen hjem').count() === 1 && await page.locator('text=Prøv demo uten Homey').count() === 1, 'onboarding: velkomst');
+  await page.click('[data-a="lang"][data-l="en"]');
+  ok(await page.locator('text=Welcome home').count() === 1, 'onboarding: språkvalg (engelsk)');
+  await page.click('[data-a="lang"][data-l="no"]');
+  await page.click('[data-a="next"]');
+  await page.fill('#url', 'homey.test');
+  await page.click('[data-a="address"]');
+  await page.waitForSelector('#token');
+  await page.fill('#token', 'feil');
+  await page.click('[data-a="connect"]');
+  await page.waitForSelector('.err');
+  ok(/ikke godtatt/.test(await page.textContent('.err')), 'feil nøkkel → tydelig feilmelding');
+  await page.fill('#token', 'key-123');
+  await page.click('[data-a="connect"]');
+  await page.waitForURL(/runtime\.html\?homey/, { timeout: 15000 }).catch(async (e) => { console.log('URL', page.url(), await page.textContent('body')); throw e; });
+  await page.waitForFunction(() => window.__H && window.__H.homey && document.querySelector('msh-hjem-card'), null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const info = await page.evaluate(() => ({ areas: Object.keys(window.__H.areas), light: window.__H.states['light.taklampe'] && window.__H.states['light.taklampe'].state, pops: window.__kiPops || [] }));
+  ok(info.areas.includes('stue') && info.light === 'on', 'dashbordet kjører på Homey-data', info);
+  console.log('    popups:', info.pops.join(' '));
+  ok(['#stue', '#kjokken', '#soverom'].every((h) => info.pops.includes(h)), 'rom-popups genereres fra Homey-sonene', info.pops);
+  await page.evaluate(() => window.__H.callService('light', 'toggle', { entity_id: 'light.leselampe' }));
+  await page.waitForTimeout(300);
+  ok(puts.some((x) => x.p === 'manager/devices/device/d2/capability/onoff'), 'trykk i dashbordet → PUT capability mot Homey', puts);
+  ok(!errors.length, 'ingen JS-feil i dashbordet', errors.slice(0, 5));
+  // Demo uten Homey (samme runtime, testdataene) virker fortsatt
+  const p2 = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'nb-NO' });
+  const e2 = []; p2.on('pageerror', (e) => e2.push(String(e.message || e)));
+  await p2.goto(`http://localhost:${port}/demo/ki/runtime.html`);
+  await p2.waitForFunction(() => window.__H && !window.__H.homey && document.querySelector('msh-hjem-card'), null, { timeout: 30000 });
+  ok(!e2.length, '«Prøv demo» (uten Homey) starter uten feil', e2.slice(0, 3));
+  await p2.close();
+  await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(600);
+  await page.screenshot({ path: join(root, 'docs', 'homey-app.png') });
+  await page.evaluate(() => { location.hash = '#stue'; });
+  await page.waitForTimeout(1800);
+  const rom = await page.evaluate(() => { const deep = (n) => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(n); return t; }; const c = deep(document); return { taklampe: /Taklampe/.test(c), leselampe: /Leselampe/.test(c), gardin: /Gardin/.test(c) }; });
+  ok(rom.taklampe && rom.leselampe, 'rom-popupen (#stue) viser lysene fra Homey', rom);
+  ok(!errors.length, 'ingen JS-feil etter at rom-popupen er åpnet', errors.slice(0, 5));
+  await page.screenshot({ path: join(root, 'docs', 'homey-stue.png') });
+  await browser.close(); srv.close();
+}
+
+console.log(`\n${n - fails}/${n} OK`);
+process.exit(fails ? 1 : 0);

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>KI MSH Homey</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="vendor/mdi/css/materialdesignicons.min.css">
+<style>
+/* Samme utseende som onboarding i HA-appen (app/web/index.html) */
+:root{--bg:#232323;--surface:#2f2f2f;--surface-2:#3a3a3a;--text:#fafafa;--text-2:#afafaf;--text-3:#979797;--text-lo:#7f7f7f;--pink:#f285c9;--red:#f28073;--green:#66d19e;--on-accent:#2a1720}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+@keyframes ob-spin{to{transform:rotate(360deg)}}
+@keyframes ob-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#app{flex:1;min-height:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:14px;height:56px;flex:none}
+.ibtn{width:44px;height:44px;flex:none;border:0;border-radius:22px;background:var(--surface);color:var(--text);font-size:24px;display:flex;align-items:center;justify-content:center}
+.bar{flex:1;display:flex;gap:6px}.bar span{flex:1;height:4px;border-radius:2px;background:var(--surface-2);transition:background .3s}.bar span.on{background:var(--pink)}
+.steptxt{font-size:13px;color:var(--text-3);width:34px;text-align:right}
+.step{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:10px;padding-top:18px;animation:ob-in .35s both}
+.step::-webkit-scrollbar{display:none}
+.center{align-items:center;justify-content:center;text-align:center;gap:18px;padding:0 6px}
+h1{font-size:30px;font-weight:500;letter-spacing:-.02em;margin:0}
+.big{font-size:34px;line-height:1.15}
+.lead{font-size:15px;color:var(--text-2);line-height:1.45;margin:0 0 10px}
+.primary{height:56px;border:0;border-radius:28px;background:linear-gradient(145deg,#f285c9 -10%,#f5cdc6 100%);color:var(--on-accent);font:600 17px 'Space Grotesk',system-ui,sans-serif;flex:none;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:12px}
+.primary:disabled{background:var(--surface-2);color:var(--text-lo)}
+.ghost{height:48px;border:0;border-radius:24px;background:none;color:var(--text-2);font:500 15px 'Space Grotesk',system-ui,sans-serif;width:100%}
+.ic{width:56px;height:56px;flex:none;border-radius:50%;background:var(--surface-2);display:flex;align-items:center;justify-content:center;font-size:28px}
+.ic.hy{background:var(--text);color:#232323}
+.rt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}.rt b{font-size:16px;font-weight:500}.rt small{font-size:13px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+input{height:56px;border:0;border-radius:28px;background:var(--surface);color:var(--text);font:15px 'Space Grotesk',system-ui,sans-serif;padding:0 22px;outline:none;width:100%}
+input:focus{box-shadow:inset 0 0 0 2px var(--pink)}
+label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
+.err{font-size:13px;color:var(--red);padding:0 10px;display:flex;gap:6px;align-items:center}
+.spin{width:44px;height:44px;border-radius:50%;background:conic-gradient(from 0deg,#b23a2a,#e8794a,#7a5ad6,#3fbf9a,#b23a2a);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));animation:ob-spin 1.4s linear infinite}
+.chip{height:56px;border-radius:28px;background:var(--surface);display:flex;align-items:center;gap:12px;padding:0 8px 0 6px}
+.chip .ic{width:44px;height:44px;font-size:22px}
+.chip button{height:36px;padding:0 14px;border:0;border-radius:18px;background:var(--surface-2);color:var(--text);font:500 13px 'Space Grotesk',system-ui,sans-serif}
+.how{border-radius:24px;background:var(--surface);padding:6px 0}
+.how div{display:flex;gap:12px;align-items:flex-start;padding:10px 16px;font-size:14px;line-height:1.4;color:var(--text-2)}
+.how div+div{border-top:1px solid rgba(255,255,255,.06)}
+.how b{color:var(--text);font-weight:500}
+.how span.n{width:24px;height:24px;flex:none;border-radius:12px;background:var(--surface-2);color:var(--text);font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.seg{display:flex;gap:4px;padding:4px;border-radius:22px;background:var(--surface)}
+.seg button{height:36px;padding:0 16px;border:0;border-radius:18px;background:none;color:var(--text-2);font:500 13px 'Space Grotesk',system-ui,sans-serif}
+.seg button.on{background:var(--pink);color:var(--on-accent)}
+.foot{text-align:center;font-size:12px;color:var(--text-lo);margin-top:14px;flex:none}
+.pw{position:relative}.pw button{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;border-radius:22px;background:none;color:var(--text-2);font-size:22px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="native.js"></script>
+<script src="live-homey.js"></script>
+<script>
+(function () {
+  const LS = 'ki-homey-app';
+  const load = () => { try { return JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { return {}; } };
+  const save = (v) => { try { localStorage.setItem(LS, JSON.stringify(v)); } catch (e) { /* */ } };
+  const app = document.getElementById('app');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hap = (t) => window.kiHaptic && window.kiHaptic(t);
+  const H = window.kiLiveHomey;
+
+  // Språk: samme nøkkel som dashbordet (src/00-a-i18n.js, localStorage 'ki-lang'), så valget følger med inn
+  const lang = () => { try { const v = localStorage.getItem('ki-lang'); if (v === 'en' || v === 'no') return v; } catch (e) { /* */ } return /^en/i.test(navigator.language || '') ? 'en' : 'no'; };
+  const T = (no, en) => (lang() === 'en' ? en : no);
+  const setLang = (l) => { try { localStorage.setItem('ki-lang', l); } catch (e) { /* */ } document.documentElement.lang = l === 'en' ? 'en' : 'nb'; render(); };
+
+  const saved0 = H.savedAuth() || {};
+  const st = { step: 0, url: saved0.url || load().url || '', token: '', showKey: false, busy: false, err: '', homey: null };
+  const STEPS = ['welcome', 'address', 'key', 'done'];
+
+  async function checkAddress() {
+    const url = H.normUrl(st.url);
+    if (!url) { st.err = T('Skriv inn adressen til Homey', 'Enter the address of your Homey'); return render(); }
+    st.busy = true; st.err = ''; render();
+    try { st.homey = await H.probe(url); st.url = url; st.step = 2; hap('success'); }
+    catch (e) { st.err = T('Fant ingen Homey på ' + url + '. Sjekk adressen og at telefonen er på samme nett som Homey.', 'No Homey found at ' + url + '. Check the address and that your phone is on the same network as Homey.'); hap('failure'); }
+    st.busy = false; render();
+  }
+
+  async function connect() {
+    const key = st.token.trim();
+    if (!key) { st.err = T('Lim inn API-nøkkelen', 'Paste the API key'); return render(); }
+    st.busy = true; st.err = ''; render();
+    try {
+      const a = await H.login(st.url, key);
+      save({ url: a.url, name: a.name });
+      st.step = 3; render(); hap('success');
+      setTimeout(openDash, 700);
+    } catch (e) {
+      st.err = e instanceof H.InvalidAuth ? T('Nøkkelen ble ikke godtatt. Sjekk at den har tilgang til enheter.', 'The key was not accepted. Check that it has access to devices.')
+        : T('Kunne ikke koble til: ', 'Could not connect: ') + (e.message || e);
+      hap('failure');
+    }
+    st.busy = false; render();
+  }
+
+  const DASH = () => 'demo/ki/runtime.html?homey' + (window.kiNative.platform === 'android' ? '&android' : '');
+  function openDash() { if (H.hasAuth()) location.href = DASH(); else { st.step = 1; render(); } }
+
+  const top = () => {
+    const n = st.step;
+    return '<div class="top"><button class="ibtn" data-a="back" aria-label="' + T('Tilbake', 'Back') + '"><i class="mdi mdi-chevron-left"></i></button><div class="bar">' +
+      [1, 2, 3].map((i) => '<span class="' + (i <= n ? 'on' : '') + '"></span>').join('') + '</div><span class="steptxt">' + n + '/3</span></div>';
+  };
+  const chip = () => '<div class="chip"><span class="ic hy"><i class="mdi mdi-hexagon-outline"></i></span><span class="rt"><b style="font-size:14px">Homey Pro</b><small data-noi18n>' + esc(st.url.replace(/^https?:\/\//, '')) + '</small></span><button data-a="back">' + T('Bytt', 'Change') + '</button></div>';
+
+  function render() {
+    const s = STEPS[st.step]; let h = '';
+    if (s === 'welcome') {
+      const saved = H.savedAuth();
+      h = '<div class="step center"><img src="icon.svg" alt="KI MSH" style="width:112px;height:112px;border-radius:28px">' +
+        '<div class="big" style="font-weight:500;letter-spacing:-.02em">' + T('Velkommen hjem', 'Welcome home') + '</div>' +
+        '<div class="lead" style="max-width:300px">' + T('Koble telefonen til Homey Pro for å bruke KI MSH-dashbordet med lys, klima, alarm og resten av huset.', 'Connect your phone to Homey Pro to use the KI MSH dashboard for lights, climate, alarm and the rest of your home.') + '</div>' +
+        '<div class="seg"><button class="' + (lang() === 'no' ? 'on' : '') + '" data-a="lang" data-l="no">Norsk</button><button class="' + (lang() === 'en' ? 'on' : '') + '" data-a="lang" data-l="en">English</button></div></div>' +
+        (saved ? '<button class="primary" data-a="open"><i class="mdi mdi-hexagon-outline"></i>' + T('Åpne ', 'Open ') + '<span data-noi18n>' + esc(saved.name || 'Homey') + '</span></button><button class="ghost" data-a="next">' + T('Koble til en annen Homey', 'Connect to another Homey') + '</button>'
+          : '<button class="primary" data-a="next">' + T('Kom i gang', 'Get started') + '</button>') +
+        '<button class="ghost" data-a="demo">' + T('Prøv demo uten Homey', 'Try the demo without Homey') + '</button>' +
+        '<div class="foot">' + T('Homey Pro (2023) eller nyere · lokalt API', 'Homey Pro (2023) or newer · local API') + '</div>';
+    } else if (s === 'address') {
+      h = top() + '<div class="step"><h1>' + T('Finn Homey', 'Find your Homey') + '</h1><p class="lead">' +
+        T('Appen snakker direkte med Homey Pro på hjemmenettet. Skriv inn IP-adressen til Homey.', 'The app talks directly to Homey Pro on your home network. Enter the IP address of your Homey.') + '</p>' +
+        '<label>' + T('Adresse', 'Address') + '</label><input id="url" value="' + esc(st.url) + '" placeholder="192.168.1.50" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url">' +
+        (st.err ? '<div class="err"><i class="mdi mdi-alert-circle-outline"></i>' + esc(st.err) + '</div>' : '') +
+        '<div class="how" style="margin-top:8px"><div><span class="n">1</span><span>' + T('Åpne Homey-appen → <b>Innstillinger → Generelt</b> og finn IP-adressen (eller se i ruteren).', 'Open the Homey app → <b>Settings → General</b> and find the IP address (or check your router).') + '</span></div>' +
+        '<div><span class="n">2</span><span>' + T('Gi Homey fast IP i ruteren, så finner appen den neste gang også.', 'Give Homey a fixed IP in your router so the app finds it next time too.') + '</span></div></div>' +
+        '</div><button class="primary" data-a="address" ' + (st.busy ? 'disabled' : '') + '>' + (st.busy ? '<span class="spin" style="width:22px;height:22px"></span>' : '') + T('Fortsett', 'Continue') + '</button>';
+    } else if (s === 'key') {
+      h = top() + '<div class="step">' + chip() + '<h1 style="margin-top:14px">' + T('API-nøkkel', 'API key') + '</h1><p class="lead">' +
+        T('Appen bruker en egen nøkkel, så du kan trekke tilgangen tilbake når som helst.', 'The app uses its own key, so you can revoke access at any time.') + '</p>' +
+        '<div class="how"><div><span class="n">1</span><span>' + T('Gå til <b>my.homey.app</b> → <b>Innstillinger → API-nøkler</b> → <b>Ny API-nøkkel</b>.', 'Go to <b>my.homey.app</b> → <b>Settings → API Keys</b> → <b>New API Key</b>.') + '</span></div>' +
+        '<div><span class="n">2</span><span>' + T('Gi tilgang til enheter, soner, flows, brukere, innsikt, logikk og geolokasjon (lese, og styre der det finnes).', 'Grant access to devices, zones, flows, users, insights, logic and geolocation (read, and control where available).') + '</span></div>' +
+        '<div><span class="n">3</span><span>' + T('Kopier nøkkelen og lim den inn her.', 'Copy the key and paste it here.') + '</span></div></div>' +
+        '<label>' + T('Nøkkel', 'Key') + '</label><div class="pw"><input id="token" type="' + (st.showKey ? 'text' : 'password') + '" value="' + esc(st.token) + '" placeholder="xxxxxxxx-xxxx-…" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off" data-noi18n>' +
+        '<button data-a="show" aria-label="' + T('Vis nøkkel', 'Show key') + '"><i class="mdi ' + (st.showKey ? 'mdi-eye-off-outline' : 'mdi-eye-outline') + '"></i></button></div>' +
+        (st.err ? '<div class="err"><i class="mdi mdi-alert-circle-outline"></i>' + esc(st.err) + '</div>' : '') +
+        '</div><button class="primary" data-a="connect" ' + (st.busy ? 'disabled' : '') + '>' + (st.busy ? '<span class="spin" style="width:22px;height:22px"></span>' : '') + T('Koble til', 'Connect') + '</button>';
+    } else {
+      h = '<div class="step center"><div class="spin"></div><h1>' + T('Klar!', 'Ready!') + '</h1><p class="lead">' + T('Åpner dashbordet …', 'Opening the dashboard …') + '</p></div>';
+    }
+    app.innerHTML = h;
+  }
+
+  const sync = () => { ['url', 'token'].forEach((k) => { const el = document.getElementById(k); if (el) st[k] = el.value; }); };
+  app.addEventListener('input', sync);
+  app.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; sync(); if (STEPS[st.step] === 'address') checkAddress(); else if (STEPS[st.step] === 'key') connect(); });
+  app.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return; sync(); hap('light');
+    const a = b.dataset.a;
+    if (a === 'next') { st.step = 1; st.err = ''; render(); }
+    else if (a === 'back') { st.step = Math.max(0, st.step - 1); st.err = ''; render(); }
+    else if (a === 'open') openDash();
+    else if (a === 'demo') location.href = 'demo/ki/runtime.html' + (window.kiNative.platform === 'android' ? '?android' : '');
+    else if (a === 'lang') setLang(b.dataset.l);
+    else if (a === 'address') checkAddress();
+    else if (a === 'connect') connect();
+    else if (a === 'show') { st.showKey = !st.showKey; render(); }
+  });
+
+  document.documentElement.lang = lang() === 'en' ? 'en' : 'nb';
+  // Lagret Homey: rett inn i dashbordet, med et kort vindu for å bytte
+  if (/[?&]expired/.test(location.search)) { st.step = 2; st.err = T('Nøkkelen er ikke gyldig lenger. Lag en ny og lim den inn.', 'The key is no longer valid. Create a new one and paste it in.'); render(); }
+  else if (H.hasAuth() && !/[?&]setup/.test(location.search)) {
+    const s = H.savedAuth();
+    app.innerHTML = '<div class="step center"><div class="spin"></div><p class="lead">' + T('Kobler til ', 'Connecting to ') + '<span data-noi18n>' + esc(s.name || 'Homey') + '</span> …</p></div><button class="ghost" id="switch">' + T('Bytt Homey', 'Switch Homey') + '</button>';
+    const t = setTimeout(openDash, 1200);
+    document.getElementById('switch').onclick = () => { clearTimeout(t); render(); };
+  } else render();
+})();
+</script>
+</body>
+</html>

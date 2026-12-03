@@ -1,0 +1,128 @@
+name: App for Homey (iOS og Android)
+
+# KI MSH Homey (app-homey/): samme dashbord som HA-appen, med Homey Pro som datakilde. Egen appId (no.kristo.kimsh.homey),
+# så den kan ligge ved siden av HA-appen. android/ og ios/ lages fra app/ av app-homey/scripts/native.mjs.
+on:
+  push:
+    branches: [main]
+    paths: ['app-homey/**', 'app/prototype/**', 'app/android/**', 'app/ios/**', 'app/web/native.js', 'src/**', 'test/mock-homey.mjs', 'test/homey-check.mjs', '.github/workflows/app-homey.yml']
+  pull_request:
+    paths: ['app-homey/**', 'app/prototype/**', 'app/android/**', 'app/ios/**', 'app/web/native.js', 'src/**', 'test/mock-homey.mjs', 'test/homey-check.mjs', '.github/workflows/app-homey.yml']
+  workflow_dispatch:
+  release:
+    types: [published]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-homey/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: app-homey
+      - run: npm i --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+      - name: Husmodell, tjenestekall og dashbordet ende til ende mot en falsk Homey
+        run: node test/homey-check.mjs
+
+  android:
+    runs-on: ubuntu-latest
+    needs: test
+    permissions:
+      contents: write
+    env:
+      KI_VERSION_CODE: ${{ github.run_number }}
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    defaults:
+      run:
+        working-directory: app-homey
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-homey/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: echo "KI_VERSION_NAME=$(node -p "require('./package.json').version")-$KI_VERSION_CODE" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npm run build && npm run native && npx cap sync android
+      - name: Bygg APK (signert med samme nøkkel som HA-appen hvis den finnes)
+        working-directory: app-homey/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ki.jks"
+            KI_KEYSTORE="$RUNNER_TEMP/ki.jks" ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ki-msh-homey.apk"
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 mangler – bygger debug-APK"
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/ki-msh-homey.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ki-msh-homey-android-apk
+          path: ki-msh-homey.apk
+      - name: Legg APK ved releasen
+        if: github.event_name == 'release'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" ki-msh-homey.apk --clobber -R "$GITHUB_REPOSITORY"
+
+  ios:
+    runs-on: macos-latest
+    needs: test
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: app-homey
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app-homey/package-lock.json
+      - run: npm ci
+      - run: npm run build && npm run native && npx cap sync ios
+      - name: Bygg for simulator
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build
+          cd build/sim/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ki-msh-homey-ios-simulator.zip" App.app
+      - name: Bygg for iPhone (usignert .ipa)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dev CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload && cp -R build/dev/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/ki-msh-homey-ios-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ki-msh-homey-ios
+          path: |
+            ki-msh-homey-ios-simulator.zip
+            ki-msh-homey-ios-unsigned.ipa
+      - name: Legg iOS-filene ved releasen
+        if: github.event_name == 'release'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" ki-msh-homey-ios-unsigned.ipa ki-msh-homey-ios-simulator.zip --clobber -R "$GITHUB_REPOSITORY"
