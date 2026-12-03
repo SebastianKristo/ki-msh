@@ -2,6 +2,23 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.9.0 · KI MSH Homey – egen app for Homey Pro
+- **Ny app `app-homey/`** («KI MSH Homey», `no.kristo.kimsh.homey`): samme dashbord som HA-appen, med Homey Pro som datakilde. Den kan ligge ved siden av HA-appen.
+  - `src/` kjøres uendret. `app-homey/web/live-homey.js` lager det samme `hass`-objektet fra Homeys lokale Web API:
+    - enheter og capabilities blir entiteter
+    - soner blir områder og etasjer
+    - flows blir scener og skript, brukere blir personer, logikk-variabler blir hjelpere
+    - Insights gir historikk og statistikk
+    - met.no gir `weather.home` med prognose, og `sun.sun` regnes ut fra Homeys posisjon
+  - Live-oppdateringer går over Homeys socket.io. Uten socket hentes data hvert 4. sekund.
+  - Tjenestekall blir skriving av capabilities: lysstyrke, farge, fargetemperatur, termostat, gardiner, lås, alarm, høyttaler og støvsuger.
+  - Entitets-ID-ene huskes per Homey-ID, så oppsettet holder selv om enheter får nye navn.
+- **Onboarding** (norsk/engelsk): Velkommen → Finn Homey (IP) → API-nøkkel → Klar. «Prøv demo uten Homey» finnes også.
+- **Felles runtime:** `app/prototype/ki/runtime.html` har fått `?homey`. Uten den virker HA-appen som før.
+- **Native prosjekter:** `android/` og `ios/` lages fra HA-appens native prosjekter med eget navn og appId (`npm run native`), så de holdes like.
+- **CI:** `.github/workflows/app-homey.yml` kjører testene og bygger APK, simulator-app og usignert `.ipa`. Ved en release legges filene ved.
+- **Test:** `node test/homey-check.mjs` sjekker husmodellen, tjenestekall, historikk og hele appen ende til ende mot en falsk Homey (`test/mock-homey.mjs`). Resultat: 70 av 70 sjekker OK.
+
 ## 1.8.1 · Språkvalg i veiviseren
 - Første steg i veiviseren («Velkommen hjem») har nå valget Norsk · English. Valget gjelder med en gang og er det samme som i Tilpass → Språk og navn (CLAUDE.md: språkvalget skal ligge i onboarding).
 

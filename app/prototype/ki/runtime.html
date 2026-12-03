@@ -77,7 +77,9 @@ customElements.define('hui-card', class extends HTMLElement {
 <script>
 (async function () {
   // ?live = ekte Home Assistant (token fra onboarding), ellers demo med testdataene
-  const LIVE = /[?&]live\b/.test(location.search);
+  // ?homey = Homey Pro (app-homey/, adresse + API-nøkkel fra onboarding) – samme hass-form, se app-homey/web/live-homey.js
+  const HOMEY = /[?&]homey\b/.test(location.search);
+  const LIVE = HOMEY || /[?&]live\b/.test(location.search);
   const SRC = ["vendor/geo-no.js","00-a-i18n.js","00-a-lang-en-01.js","00-a-lang-en-02.js","00-a-lang-en-03.js","00-a-lang-en-04.js","00-a-lang-en-05.js","00-a-lang-en-06.js","00-a-lang-en-07.js","00-a-lang-en-08.js","00-a-lang-en-09.js","00-a-lang-en-10.js","00-a-lang-en-11.js","00-a-lang-en-12.js","00-a-lang-en-13.js","00-a-lang-en-14.js","00-a-lang-en-15.js","00-a-lang-en-16.js","00-a-lang-en-17.js","00-a-lang-en-18.js","00-a-theme.js","00-b-perf.js","00-base.js","00-c-tilpass-ui.js","00-c-tilpass.js","01-editor.js","01-store.js","02-popups.js","02-yaml.js","03-editors.js","03-templates.js","04-strategy.js","05-segment.js","05-start-tab.js","05-tab-bar.js","05-tab-reorder.js","06-appliance-icons.js","06-arr-media.js","06-server.js","06-station-art.js","06-varsling-kilde.js","07-sikring.js","07-universal.js","08-light-row.js","09-icon-picker.js","09-pickers.js","09-tap-picker.js","10-navbar.js","11-hurtigpanel.js","12-gjoremal.js","13-person.js","15-strompris-kilde.js","20-hjem-header.js","21-hjem-prosa.js","22-hjem-soppel.js","23-hjem-gjoremal.js","24-hjem-faner.js","25-hjem.js","26-hjem-strompris.js","27-hjem-editor.js","28-popup-editor.js","29-strompris-editor.js","30-rom-klima.js","31-rom.js","32-romkort.js","33-kombinert.js","40-basseng.js","41-vanning.js","42-klima-blokker.js","42-klima.js","43-lys.js","44-media.js","45-kamera.js","46-sikkerhet.js","47-ruter.js","48-vaer.js","49-las.js","50-ringeklokke.js","50b-ringeopptak.js","51-kart.js","52-energi-hus.js","52-energi.js","53-kiosk.js","54-onboarding.js","54b-tilpass-v2.js","55-kalender.js","56-tesla.js","57-stovsuger.js","58-server.js","58b-server-unifi.js","58c-server-cf.js","59-avfall.js","60-innstillinger.js","60-strom-regning.js","61-strom.js","61-varmepumpe.js","62-garasje.js","62-strom-kurser.js","63-strom-sider.js","64-stue.js","65-planter.js","66-sovn.js","67-printer.js","68-pc-data.js","68-pc.js","69-ha-config.js","69b-ha-blocks.js","69c-ha-auto.js","69d-ha-scene.js","69e-ha-system.js","69f-ha-ny.js","69g-ha-panels.js","69h-ha-tools.js","69i-ha-app.js","99-ui-persist.js"];
   const MOCK = ["05-registry.js","12-gjoremal.js","13-person.js","20-hjem.js","21-prosa.js","22-soppel.js","24-hjem.js","26-strompris.js","31-kirom-scener.js","31-rom-16.js","31-rom.js","35-rom-format.js","40-basseng.js","41-vanning.js","42-klima-hero.js","42-klima.js","42-klimaz-blokker.js","43-lys.js","43-utelys.js","44-media.js","45-kamera.js","46-sikkerhet.js","47-ruter.js","48-vaer.js","49-las.js","50-ringeklokke.js","51-kart.js","52-energi.js","55-kalender.js","56-tesla.js","57-stovsuger.js","58-server.js","59-avfall.js","60-innstillinger.js","61-strom.js","61-varmepumpe.js","62-garasje.js","64-stue.js","65-v4-popups.js","91-vanning-stat.js"];
   // Statuslinjen i telefonrammen får fargen til det som ligger øverst (dashbord, varselpanel, innstillinger …), så det ikke blir et skille
@@ -93,13 +95,14 @@ customElements.define('hui-card', class extends HTMLElement {
   const lc = document.createElement('link'); lc.rel = 'stylesheet'; lc.href = '../vendor/leaflet/leaflet.css'; document.head.appendChild(lc);
   await load('../vendor/leaflet/leaflet.js');
   if (LIVE) {
-    await load('live-hass.js');
-    (document.getElementById('bootT') || boot).textContent = 'Kobler til Home Assistant …';
+    await load(HOMEY ? 'live-homey.js' : 'live-hass.js');
+    const LIB = HOMEY ? window.kiLiveHomey : window.kiLiveHass;
+    (document.getElementById('bootT') || boot).textContent = HOMEY ? 'Kobler til Homey …' : 'Kobler til Home Assistant …';
     try {
-      window.__live = await window.kiLiveHass.connect(() => window.__kiPush && window.__kiPush());
+      window.__live = await LIB.connect(() => window.__kiPush && window.__kiPush());
     } catch (e) {
       // Utløpt/ugyldig innlogging → tilbake til onboarding; nettverksfeil → vis feilen med «Prøv igjen»
-      if (e instanceof window.kiLiveHass.InvalidAuth) { window.kiLiveHass.clearAuth(); location.href = '../../index.html?setup&expired'; return; }
+      if (e instanceof LIB.InvalidAuth) { LIB.clearAuth(); location.href = '../../index.html?setup&expired'; return; }
       boot.innerHTML = '<span style="max-width:300px;text-align:center;line-height:1.5">' + String(e.message || e).replace(/</g, '&lt;') + '</span><button onclick="location.reload()" style="height:48px;padding:0 24px;border:0;border-radius:24px;background:#f285c9;color:#2a1720;font:600 15px \'Space Grotesk\',sans-serif">Prøv igjen</button><button onclick="location.href=\'../../index.html?setup\'" style="height:40px;border:0;background:none;color:#afafaf;font:500 14px \'Space Grotesk\',sans-serif">Bytt server</button>';
       return;
     }
@@ -153,6 +156,7 @@ customElements.define('hui-card', class extends HTMLElement {
     const nav0 = window.MSH.navigate;
     window.MSH.navigate = (p) => {
       if (!p) return; if (p[0] === '#') return nav0(p);
+      if (HOMEY) { kiNote(window.kiT ? window.kiT('Finnes ikke i Homey-appen', 'Not available in the Homey app') : 'Finnes ikke i Homey-appen'); return; }
       if (LIVE) { location.href = window.__live.hassUrl + p; return; } // HAs egne sider (innstillinger o.l.) åpnes i HA
       if (/^\/(config|profile)/.test(p) && window.kiSettingsFor) return window.kiSettingsFor(p); kiNote('Åpner ' + p + ' i Home Assistant');
     };
@@ -331,7 +335,7 @@ customElements.define('hui-card', class extends HTMLElement {
   const S0 = customElements.get('ll-strategy-dashboard-ki-dashboard');
   // Ekte HA: bruk strategi-oppsettet fra dashbordet i HA hvis det finnes (samme valg som i nettleseren)
   let scfg = {};
-  if (LIVE) { try { const path = (JSON.parse(localStorage.getItem('ki-app')) || {}).path; const lc = await callWS({ type: 'lovelace/config', url_path: path && path !== '/' ? path.replace(/^\/+/, '').split('/')[0] : null }); if (lc && lc.strategy && /ki-dashboard/.test(lc.strategy.type)) scfg = lc.strategy; } catch (e) { /* standardoppsett */ } }
+  if (LIVE && !HOMEY) { try { const path = (JSON.parse(localStorage.getItem('ki-app')) || {}).path; const lc = await callWS({ type: 'lovelace/config', url_path: path && path !== '/' ? path.replace(/^\/+/, '').split('/')[0] : null }); if (lc && lc.strategy && /ki-dashboard/.test(lc.strategy.type)) scfg = lc.strategy; } catch (e) { /* standardoppsett */ } }
   const dash = await S0.generate(scfg, hass);
   const stack = dash.views[0].cards[0];
   const root = document.getElementById('dash');

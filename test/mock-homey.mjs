@@ -1,0 +1,89 @@
+// Testdata for KI MSH Homey (app-homey/): svar fra Homey Pro sitt lokale Web API, nøklet på stien under /api/.
+// Brukes av test/homey-check.mjs, både for husmodellen (buildModel) og for appen ende til ende (page.route).
+const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
+const cap = (value, extra) => ({ value, lastUpdated: ago(5), setable: true, getable: true, ...(extra || {}) });
+
+export const ZONES = {
+  z0: { id: 'z0', name: 'Hjem', parent: null, icon: 'home' },
+  f1: { id: 'f1', name: '1. etasje', parent: 'z0', icon: 'firstFloor' },
+  f2: { id: 'f2', name: '2. etasje', parent: 'z0', icon: 'secondFloor' },
+  stue: { id: 'stue', name: 'Stue', parent: 'f1', icon: 'livingRoom' },
+  kjokken: { id: 'kjokken', name: 'Kjøkken', parent: 'f1', icon: 'kitchen' },
+  gang: { id: 'gang', name: 'Gang', parent: 'f1', icon: 'hallway' },
+  sov: { id: 'sov', name: 'Soverom', parent: 'f2', icon: 'bedroomDouble' },
+  bad: { id: 'bad', name: 'Bad', parent: 'f2', icon: 'bathroom' },
+  hage: { id: 'hage', name: 'Hage', parent: 'z0', icon: 'garden' },
+};
+
+const dev = (id, name, zone, cls, caps, extra) => ({ id, name, zone, class: cls, driverId: 'homey:app:no.test:' + cls, available: true, ready: true, capabilities: Object.keys(caps), capabilitiesObj: caps, ...(extra || {}) });
+
+export const DEVICES = {
+  d1: dev('d1', 'Taklampe', 'stue', 'light', { onoff: cap(true), dim: cap(0.6), light_hue: cap(0.1), light_saturation: cap(0.5), light_temperature: cap(0.75), light_mode: cap('temperature') }),
+  d2: dev('d2', 'Leselampe', 'stue', 'light', { onoff: cap(false), dim: cap(0.3) }),
+  d3: dev('d3', 'Termostat', 'stue', 'thermostat', {
+    target_temperature: cap(21, { min: 5, max: 30, step: 0.5, units: '°C' }), measure_temperature: cap(20.6, { units: '°C', title: 'Temperatur' }),
+    measure_humidity: cap(41, { units: '%', title: 'Luftfuktighet' }), thermostat_mode: cap('heat', { values: [{ id: 'heat' }, { id: 'auto' }, { id: 'off' }] }),
+  }),
+  d4: dev('d4', 'Gardin', 'stue', 'curtain', { windowcoverings_set: cap(0.8), windowcoverings_state: cap('idle') }),
+  d5: dev('d5', 'Sonos', 'stue', 'speaker', { speaker_playing: cap(true), volume_set: cap(0.25), volume_mute: cap(false), speaker_track: cap('So What'), speaker_artist: cap('Miles Davis'), speaker_next: cap(null), speaker_prev: cap(null) }),
+  d6: dev('d6', 'Kaffetrakter', 'kjokken', 'socket', { onoff: cap(false), measure_power: cap(0, { units: 'W', title: 'Effekt' }), meter_power: cap(12.4, { units: 'kWh', title: 'Energi' }) }),
+  d7: dev('d7', 'Bevegelse', 'gang', 'sensor', { alarm_motion: cap(false, { title: 'Bevegelse' }), measure_luminance: cap(120, { units: 'lx', title: 'Lys' }), measure_battery: cap(88, { units: '%', title: 'Batteri' }), measure_temperature: cap(19.8, { units: '°C', title: 'Temperatur' }) }),
+  d8: dev('d8', 'Ytterdør', 'gang', 'lock', { locked: cap(true), alarm_contact: cap(false, { title: 'Kontakt' }) }),
+  d9: dev('d9', 'Sensor', 'sov', 'sensor', { measure_temperature: cap(18.2, { units: '°C', title: 'Temperatur' }), measure_humidity: cap(48, { units: '%', title: 'Luftfuktighet' }), measure_co2: cap(720, { units: 'ppm', title: 'CO2' }) }),
+  d10: dev('d10', 'Varmekabel', 'bad', 'heater', { onoff: cap(true), target_temperature: cap(24, { min: 5, max: 35 }), measure_temperature: cap(23.5, { units: '°C', title: 'Temperatur' }), measure_power: cap(450, { units: 'W', title: 'Effekt' }) }),
+  d11: dev('d11', 'Vanning', 'hage', 'socket', { onoff: cap(false), 'onoff.sone2': cap(false, { title: 'Sone 2' }) }),
+  d12: dev('d12', 'Støvsuger', 'gang', 'vacuumcleaner', { vacuumcleaner_state: cap('docked'), measure_battery: cap(100, { units: '%', title: 'Batteri' }) }),
+  d13: dev('d13', 'Alarm', 'z0', 'homealarm', { homealarm_state: cap('disarmed') }),
+  d14: dev('d14', 'Utetemperatur', 'hage', 'sensor', { measure_temperature: cap(4.1, { units: '°C', title: 'Temperatur' }) }),
+  d15: dev('d15', 'Gammel bryter', 'stue', 'socket', { onoff: cap(true) }, { available: false }),
+};
+
+export const FOLDERS = { fo1: { id: 'fo1', name: 'Scener' } };
+export const FLOWS = {
+  fl1: { id: 'fl1', name: 'God natt', enabled: true, triggerable: true, folder: 'fo1' },
+  fl2: { id: 'fl2', name: 'Ikke manuell', enabled: true, triggerable: false, folder: null },
+  fl3: { id: 'fl3', name: 'Kinokveld', enabled: true, triggerable: true, folder: 'fo1' },
+};
+export const ADVFLOWS = { af1: { id: 'af1', name: 'Morgenrutine', enabled: true, triggerable: true, folder: null } };
+export const USERS = {
+  u1: { id: 'u1', name: 'Sebastian', present: true, asleep: false, role: 'owner', enabled: true },
+  u2: { id: 'u2', name: 'Kari', present: false, asleep: false, role: 'user', enabled: true },
+};
+export const VARIABLES = {
+  v1: { id: 'v1', name: 'Gjestemodus', type: 'boolean', value: false },
+  v2: { id: 'v2', name: 'Måltemperatur', type: 'number', value: 21.5 },
+  v3: { id: 'v3', name: 'Hilsen', type: 'string', value: 'Hei' },
+};
+export const GEO = { latitude: 59.9139, longitude: 10.7522 };
+
+// Insights: temperaturen i stua siste døgn (hver halvtime)
+export const insightValues = () => Array.from({ length: 48 }, (_, i) => ({ t: new Date(Date.now() - (47 - i) * 1800000).toISOString(), v: Math.round((20 + Math.sin(i / 6)) * 10) / 10 }));
+
+export const RAW = () => ({ url: 'http://homey.test', devices: JSON.parse(JSON.stringify(DEVICES)), zones: ZONES, flows: FLOWS, advflows: ADVFLOWS, folders: FOLDERS, users: USERS, variables: VARIABLES, geo: GEO, weather: null });
+
+// API-svar per sti (GET) for page.route
+export const API = {
+  'manager/devices/device/': () => DEVICES,
+  'manager/zones/zone/': () => ZONES,
+  'manager/flow/flow/': () => FLOWS,
+  'manager/flow/advancedflow/': () => ADVFLOWS,
+  'manager/flow/flowfolder/': () => FOLDERS,
+  'manager/users/user/': () => USERS,
+  'manager/users/user/me': () => USERS.u1,
+  'manager/logic/variable/': () => VARIABLES,
+  'manager/system/': () => ({ homeyName: 'Homey Pro', homeyVersion: '12.4.0' }),
+  'manager/geolocation/': () => GEO,
+};
+
+// met.no locationforecast (kort utdrag)
+export const MET = () => ({
+  properties: {
+    timeseries: Array.from({ length: 30 }, (_, i) => ({
+      time: new Date(Math.floor(Date.now() / 36e5) * 36e5 + i * 36e5).toISOString(),
+      data: {
+        instant: { details: { air_temperature: 4 + i / 10, relative_humidity: 80, air_pressure_at_sea_level: 1012, wind_speed: 3, wind_from_direction: 200, cloud_area_fraction: 70 } },
+        next_1_hours: { summary: { symbol_code: i < 5 ? 'cloudy' : 'lightrain' }, details: { precipitation_amount: i < 5 ? 0 : 0.4 } },
+      },
+    })),
+  },
+});
