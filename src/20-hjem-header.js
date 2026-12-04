@@ -1339,14 +1339,26 @@
   };
   // Fast størrelse med to linjer: får ikke tittelen plass ved siden av bildene på to linjer (lengste ord / hele teksten)
   // → bildene på egen rad under (wrap). Aldri krymping. tw1/wl1 = tekst-/lengste ord-bredde per px skrift.
+  // Fiks 68: får ikke hilsenen plass ved siden av bildene, krymper bildene (ned til 70 %, min. 36 px) og overlapper
+  // (−28 % av bredden, med ring i bakgrunnsfargen) før de flyttes til egen rad – navnet og bildene står på samme linje.
+  const fixedSteps = (S, narrow) => {
+    const av0 = narrow ? Math.round(S.av * HIL_NARROW.av) : S.av, lo = Math.max(36, Math.round(av0 * 0.7)), out = [{ av: av0, gap: S.gap }];
+    for (let av = av0; av >= lo; av -= 4) out.push({ av, gap: -Math.round(av * 0.28) });
+    if (out[out.length - 1].av !== lo) out.push({ av: lo, gap: -Math.round(lo * 0.28) });
+    return out;
+  };
   const fitFixed = (W, tw1, wl1, arr, n, S, narrow, fs) => {
-    const av = narrow ? Math.round(S.av * HIL_NARROW.av) : S.av, gap = S.gap, bs = hilBadge(S, av, narrow), k = Math.min(n, HIL_MAX);
-    const R = (wrap) => ({ fs, av, gap, k, bs, wrap: !!wrap, cut: false, pil: true, fixed: true });
-    if (!(W > 0) || !n) return R(false);
-    const m = k < n ? k + 1 : k, row = m ? m * av + (m - 1) * gap + Math.round(bs * 0.25) : 0;
-    const avail = W - row - S.tgap - arr;
-    if (avail <= 0 || wl1 * fs > avail || tw1 * fs > avail * 1.9) return R(true);
-    return R(false);
+    const k = Math.min(n, HIL_MAX), m = k < n ? k + 1 : k, steps = fixedSteps(S, narrow);
+    const R = (st, wrap) => ({ fs, av: st.av, gap: st.gap, k, bs: hilBadge(S, st.av, narrow), wrap: !!wrap, cut: false, pil: true, fixed: true, step: steps.indexOf(st) });
+    if (!(W > 0) || !n) return R(steps[0], false);
+    const fits = (st, lines) => {
+      const bs = hilBadge(S, st.av, narrow), row = m ? m * st.av + (m - 1) * st.gap + Math.round(bs * 0.25) : 0;
+      const avail = W - row - S.tgap - arr;
+      return avail > 0 && wl1 * fs <= avail && tw1 * fs <= avail * lines;
+    };
+    // først hilsenen på én linje (bildene krymper/overlapper), så to linjer, til slutt bildene på egen rad
+    for (const lines of [1, 1.9]) for (const st of steps) if (fits(st, lines)) return R(st, false);
+    return R(steps[0], true);
   };
   // Seksjonen «Tittel per skjerm» i «Tilpass header» (pre = '') og i GUI-editoren til msh-hjem-card (pre = 'cards.header.').
   // c = configen feltene leser (header-configen), sel = valgt fane (forhåndsvisningen øverst følger den).
@@ -1678,7 +1690,7 @@
         const ini = dress && p.display !== 'icon' && !(p.pic && !(bad && bad.has(p.pic)));
         const av = ini
           ? `width:${sz};height:${sz};border-radius:50%;background:var(--ki-surface-2, var(--gray300,#404040));opacity:${p.dim ? 0.55 : 1};font-size:18px;font-weight:500;color:var(--ki-text, var(--white,#fafafa));transition:opacity .3s`
-          : `width:${sz};height:${sz};border-radius:${rad};background:${p.bg};box-shadow:${dress || hil ? 'none' : `0 0 0 3px ${C.dash}${ring}${meRing}`};opacity:${p.dim && !hil ? 0.55 : 1};font-size:${faceTxt(p, bad) ? `calc(${sz} * 0.38)` : '0'};font-weight:600;color:var(--ki-on-accent, #232323);transition:opacity .3s,box-shadow .3s`;
+          : `width:${sz};height:${sz};border-radius:${rad};background:${p.bg};box-shadow:${dress ? 'none' : hil ? (hGapN < 0 && k ? '0 0 0 3px var(--ki-bg, var(--gray000, #232323))' : 'none') : `0 0 0 3px ${C.dash}${ring}${meRing}`};opacity:${p.dim && !hil ? 0.55 : 1};font-size:${faceTxt(p, bad) ? `calc(${sz} * 0.38)` : '0'};font-weight:600;color:var(--ki-on-accent, #232323);transition:opacity .3s,box-shadow .3s`;
         let bd = '', bi = '';
         // Status-merke (profil): 21 px sirkel grå 100 øverst til høyre, ikon 12 px grønt (hjemme) / grå 700 (borte).
         // Merke = status (M.personStatus): hjemme-bryter → sone → borte. Borte uten away_marker / ukjent → ingen merke.
@@ -2041,9 +2053,15 @@
       if (cur.fixed) {
         if (cur.wrap || !this._hNum) return;
         const lh = parseFloat(getComputedStyle(sp).lineHeight) || fs * 1.15;
-        if (!(sp.scrollHeight > lh * 2 + 2 || sp.scrollWidth > sp.clientWidth + 1)) return;
+        // Fiks 68: hilsenen over flere linjer → først mindre/overlappende bilder (neste trinn) til den står på én linje;
+        // egen rad bare når alle trinn er prøvd og teksten fortsatt ikke får plass på to linjer
+        const over = sp.scrollHeight > lh * 2 + 2 || sp.scrollWidth > sp.clientWidth + 1, multi = sp.scrollHeight > lh * 1.5;
+        if (!over && !multi) return;
         if ((this._hN = (this._hN || 0) + 1) > 12) return;
-        this._hFit = { ...cur, wrap: true };
+        const steps = fixedSteps(HS, !!this._hNarrow), i = (cur.step || 0) + 1;
+        if (!over && i >= steps.length) return;
+        if (i < steps.length) { const st = steps[i]; this._hFit = { ...cur, av: st.av, gap: st.gap, bs: hilBadge(HS, st.av, !!this._hNarrow), step: i }; this.update(); return; }
+        this._hFit = { ...cur, ...steps[0], bs: hilBadge(HS, steps[0].av, !!this._hNarrow), step: 0, wrap: true };
         this.update();
         return;
       }

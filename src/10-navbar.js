@@ -331,6 +331,29 @@
   // .is-popup-opened / bubble-card-popup-open. Ingen pop-uper funnet ennå → enhver hash regnes som popup.
   // Resultatet huskes per hash (trær gås bare gjennom ved hash-bytte, ikke ved hver hass-oppdatering).
   let mPopC = null;
+  // Fiks 68: mini-spilleren vises aldri i rom-popups (Bubble-popup med hashen der første kort er msh-rom-card).
+  // mini.hide_in_rooms: false slår det av. Svaret mellomlagres per hash.
+  let mRoomC = null;
+  const mRoomOpen = () => {
+    const hh = location.hash;
+    if (!hh || hh.length < 2) return false;
+    if (mRoomC && mRoomC.h === hh) return mRoomC.v;
+    let v = false;
+    const walk = (r, d) => {
+      if (v || d > 14 || !r || !r.querySelectorAll) return;
+      r.querySelectorAll('*').forEach((e) => {
+        if (v) return;
+        if (e.localName === 'bubble-card') {
+          const c = e.config || e._config;
+          if (c && c.card_type === 'pop-up' && String(c.hash) === hh) { v = !!(c.cards && c.cards[0] && c.cards[0].type === 'custom:msh-rom-card'); if (!v) return; }
+        }
+        if (e.shadowRoot) walk(e.shadowRoot, d + 1);
+      });
+    };
+    walk(document, 0);
+    mRoomC = { h: hh, v };
+    return v;
+  };
   const mPopOpen = () => {
     const hh = location.hash;
     if (!hh || hh.length < 2) return false;
@@ -1071,7 +1094,10 @@
       if (this._portal.parentNode !== parent) parent.appendChild(this._portal);
       const fast = this.config.dock === 'fast';
       this._portal.toggleAttribute('data-dock-fast', fast);
-      const safe = fast ? '0px' : 'env(safe-area-inset-bottom, 0px)';
+      // Fiks 68: iOS – navbaren står nede ved hjem-streken som Apples flytende fanelinje (~24 pt fra kanten på iPhone,
+      // var 46 pt): bare safe area minus 14 px (min. 8 px) – iPhone SE uten hjem-strek får 8 px
+      const ios = M.deviceInfo && /^iP(hone|ad)OS$|^iOS$/.test(M.deviceInfo().os);
+      const safe = fast ? '0px' : ios ? 'max(8px, calc(env(safe-area-inset-bottom, 0px) - 14px))' : 'env(safe-area-inset-bottom, 0px)';
       if (document.documentElement.style.getPropertyValue('--ki-nav-safe') !== safe) document.documentElement.style.setProperty('--ki-nav-safe', safe);
       this._portal.toggleAttribute('data-ring', location.hash === '#ringeklokke'); // 19.17: navbar og mini-spiller skjules (#ringeklokke)
       this._syncHide(); // Fiks 57 C: glir ut mens en popup i hide_in_popups er åpen (standard #vaer)
@@ -1411,7 +1437,7 @@
     _miniHtml(geo, m) {
       const h = this.hass, glass = this.config.style === 'glass';
       let L = this._miniList(m);
-      const popHide = mHidePopOn(m) && mPopOpen(); // Fiks 20.16: dekker også Media
+      const popHide = (mHidePopOn(m) && mPopOpen()) || (m.hide_in_rooms !== false && mRoomOpen()); // Fiks 20.16: dekker også Media · Fiks 68: aldri i rom-popups
       // Bubble setter .is-popup-opened litt etter hash-byttet: én ny sjekk per hash (ingen polling)
       if (mHidePopOn(m) && !popHide && location.hash && this._mPopT !== location.hash) { this._mPopT = location.hash; setTimeout(() => this._schedule(true), 450); }
       const show = L.length > 0 && !popHide && !this._mGone && !(m.hide_in_media !== false && location.hash === '#media');
@@ -2199,7 +2225,7 @@
       this._syncNav();
       // Mini-spilleren avhenger av hashen (Media-popupen / «Skjul når en popup er åpen») → full tegning bare da
       const m = miniCfg(this.config);
-      if (m.on !== false && (this._mShow || (this._mLast && this._mLast.length)) && (mHidePopOn(m) || (m.hide_in_media !== false && (hh === '#media' || prev === '#media')))) this._schedule(true);
+      if (m.on !== false && (this._mShow || (this._mLast && this._mLast.length)) && (mHidePopOn(m) || m.hide_in_rooms !== false || (m.hide_in_media !== false && (hh === '#media' || prev === '#media')))) this._schedule(true);
     }
     // Aktiv knapp (prikk/farge) og indikatoren fra samme mal som tegningen (_navHtml) – bare attributtene kopieres.
     _syncNav() {

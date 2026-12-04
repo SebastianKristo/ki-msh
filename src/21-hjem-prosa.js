@@ -215,7 +215,7 @@
     else if (W && L) { row('p3', 'Vi bruker', 'watt', ''); row('p4', 'med', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); }
     else if (P) pr('.');
     else if (W) row('p3', 'Vi bruker', 'watt', '.');
-    else if (L) row('p4', 'Det er', 'lights', 'på.', { icon: '✨', ...nav('#lys') });
+    else if (L) row('p4', 'Vi har', 'lights', 'på.', { icon: '✨', ...nav('#lys') });
     if (S.events) row('p5', 'Vi har', 'events', 'i dag.', { icon: '⏰', ...nav('#kalender') });
     return out;
   }

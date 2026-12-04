@@ -383,7 +383,7 @@
   } catch (e) { /* */ }
   MSH.navBottomDefault = function () {
     const ua = navigator.userAgent || '', d = MSH.deviceInfo(), s = d.model + ' ' + ua;
-    if (d.os === 'iOS') return 12; // Fiks 25.2: svever 12 px over hjem-streken (safe area kommer i tillegg) – var 0 (limt til kanten)
+    if (d.os === 'iOS') return 4; // Fiks 68: 4 px over (safe area − 14 px) ≈ 24 pt fra kanten som Apples fanelinje – var 12 + hele safe area (46 pt)
     if (d.os === 'iPadOS') return 12;
     if (/OnePlus|\bCPH2\d{3}\b|\bPJ[A-Z]\d{3}\b|\bPJ[A-Z0-9]{4}\b/i.test(s)) return 20;
     if (d.os === 'Android') return 16; // Pixel 9 Pro / Pixel 9 Pro Fold lukket / annen Android
