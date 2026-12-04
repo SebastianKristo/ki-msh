@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Nytt app-ikon · Skjold Lab-merket
+- **Nytt ikon for KI MSH og KI MSH Homey** i samme formspråk som Skjold Lab: fem avrundede staver i lys (`#F2F2EE`) med gull (`#D9A441`) i midten, på `#151516`. Skjold-merket henger ned som et skjold. KI MSH står opp som en husgavl, og gull-staven er delt i en dør nede og et lys i mønet.
+- `node app/scripts/icons.mjs` lager alt fra én kilde: iOS AppIcon (uten alfa) og Splash, Android-mipmaps (vanlig, rund, adaptiv forgrunn/bakgrunn) og alle splash-størrelser, `app/assets/*`, og `app/prototype/icon.svg` (onboarding/web i begge appene). KI MSH Homey får ikonet via `native.mjs`.
+
 ## 1.10.0 · Liquid Glass med Apple-fjær · Homey-apper i KI MSH Homey
 - **Liquid Glass uten hakking** (Fiks 67, `src/00-base.js`). Animasjonene følger nå Apples egen oppskrift: SwiftUI `Spring(duration:bounce:)`, `.glassEffect(.interactive())` og `GlassEffectTransition`. Alt animeres med `transform` og `opacity` på kompositoren. Utseendet er det samme.
   - **`MSH.spring({ duration, bounce })`** er Apples fjærformel (ω0 = 2π/varighet, ζ = 1 − sprett). Den gir CSS `linear()`-easing, varighet og p(t).
