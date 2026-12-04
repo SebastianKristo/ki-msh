@@ -287,6 +287,7 @@ window.MSH.i18n.add({
   "Det er ": "There are ",
   " på i stua": " on in the living room",
   "Vi har ": "We have ",
+  "Vi har": "We have",
   "§ avtale": "§ appointment",
   " i dag": " today",
   "Regn · §": "Rain · §",

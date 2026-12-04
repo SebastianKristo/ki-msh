@@ -2,6 +2,14 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Fiks 68 · Header, navbar, popups og mini-spiller på mobil
+- **Header:** navnet og personbildene står på samme linje. Har navnet ikke plass, krymper bildene og overlapper hverandre (med ring) før de flyttes til egen rad (`src/20-hjem-header.js`, `fixedSteps`).
+- **Prosa:** «Det er 21 lys på» heter nå «Vi har 21 lys på» (engelsk «We have 21 lights on», ikke «It is …»).
+- **Glimt-boblen** på Hjem er borte. Glimt åpnes fra Innstillinger, og boblen kan slås på igjen der («Glimt-knappen på Hjem», ny nøkkel `bubble2`, av som standard).
+- **Navbaren på iPhone** står lavere, ca. 24 pt fra kanten som Apples fanelinje (var 46 pt): safe area − 14 px (min. 8) + 4 px.
+- **Mini-spilleren** vises ikke i rom-popups (`mini.hide_in_rooms: false` slår det av).
+- **Popupene** starter høyere på mobil, rett under hilsenen: `margin_top_mobile` 50 → 20 px.
+
 ## 1.11.0 · Nytt app-ikon i Skjold Lab-formspråket
 - **Nytt ikon for KI MSH og KI MSH Homey** i samme formspråk som Skjold Lab: fem avrundede staver i lys (`#F2F2EE`) med gull (`#D9A441`) i midten, på `#151516`. Skjold-merket henger ned som et skjold. KI MSH står opp som en husgavl, og gull-staven er delt i en dør nede og et lys i mønet.
 - `node app/scripts/icons.mjs` lager alt fra én kilde: iOS AppIcon (uten alfa) og Splash, Android-mipmaps (vanlig, rund, adaptiv forgrunn/bakgrunn) og alle splash-størrelser, `app/assets/*`, og `app/prototype/icon.svg` (onboarding/web i begge appene). KI MSH Homey får ikonet via `native.mjs`.

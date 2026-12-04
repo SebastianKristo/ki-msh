@@ -7,7 +7,7 @@
   const AND = /android/.test(location.search);
   const LS = 'ki-proto-glimt';
   let CFG; try { CFG = JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { CFG = {}; }
-  const DEFCFG = { provider: 'claude', ollamaUrl: 'http://homeassistant.local:11434', ollamaModel: 'qwen2.5:7b', model: 'claude-haiku-4-5', control: true, autos: true, brief: true, bubble: true };
+  const DEFCFG = { provider: 'claude', ollamaUrl: 'http://homeassistant.local:11434', ollamaModel: 'qwen2.5:7b', model: 'claude-haiku-4-5', control: true, autos: true, brief: true, bubble2: false };
   CFG = { ...DEFCFG, ...CFG };
   const reloadCfg = () => { try { CFG = { ...DEFCFG, ...(JSON.parse(localStorage.getItem(LS)) || {}) }; } catch (e) {} };
   window.addEventListener('storage', (e) => { if (e.key === LS) { reloadCfg(); if (window.kiGlimt && window.kiGlimt._vis) window.kiGlimt._vis(); } });
@@ -222,13 +222,13 @@
       this.bub.addEventListener('pointerdown', () => { this._lp = 0; clearTimeout(lpT); lpT = setTimeout(() => { this._lp = 1; haptic(12); this.setBubble(false); this.toast('Glimt skjult.', 'Slå på igjen i Innstillinger.'); }, 600); });
       ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => this.bub.addEventListener(ev, lpEnd));
       this.bub.addEventListener('contextmenu', (e) => e.preventDefault());
-      const vis = () => { const ti = this.bub.querySelector('.t i'); if (ti) ti.textContent = '· ' + (CFG.provider === 'claude' && AI() ? 'sky' : 'lokal'); const open = !!location.hash || (window.kiSettings && window.kiSettings.host.hasAttribute('open')) || this.isOpen; this.bub.classList.toggle('hid', open || CFG.bubble === false || CFG.provider === 'off'); };
+      const vis = () => { const ti = this.bub.querySelector('.t i'); if (ti) ti.textContent = '· ' + (CFG.provider === 'claude' && AI() ? 'sky' : 'lokal'); const open = !!location.hash || (window.kiSettings && window.kiSettings.host.hasAttribute('open')) || this.isOpen; this.bub.classList.toggle('hid', open || CFG.bubble2 !== true || CFG.provider === 'off'); };
       window.addEventListener('hashchange', vis); window.addEventListener('location-changed', vis); window.addEventListener('ki-sheet', vis);
       try { new MutationObserver(vis).observe(window.kiSettings ? window.kiSettings.host : document.body, { attributes: true, attributeFilter: ['open'] }); } catch (e) {}
       this._vis = vis; vis();
     },
     reloadCfg() { reloadCfg(); this._vis && this._vis(); },
-    setBubble(on) { CFG.bubble = !!on; saveCfg(); this._vis && this._vis(); },
+    setBubble(on) { CFG.bubble2 = !!on; saveCfg(); this._vis && this._vis(); },
     open(prefill) { reloadCfg(); this.isOpen = true; this._vis && this._vis(); this.render(); requestAnimationFrame(() => this.ch.classList.add('open')); if (prefill) setTimeout(() => this.send(prefill), 250); },
     close() { this.ch.classList.remove('open'); this.isOpen = false; setTimeout(() => this._vis && this._vis(), 0); if (this.pendingHash) { const h = this.pendingHash; this.pendingHash = null; setTimeout(() => { location.hash = h; }, 350); } },
     toast(title, text) { this.tst.innerHTML = `${mark(24, 'ferdig')}<span><b>${esc(title)}</b> ${esc(text)}</span>`; this.tst.classList.remove('hid'); clearTimeout(this._tt); this._tt = setTimeout(() => this.tst.classList.add('hid'), 2600); },
@@ -291,7 +291,7 @@
         <div class="lbl">Tillatelser</div>
         <div class="set">${row('control', 'Styre enheter', 'Lys, varme, låser, gardiner og media')}${row('autos', 'Lage automasjoner', 'Lagres i Innstillinger → Automasjoner')}</div>
         <div class="lbl">Visning</div>
-        <div class="set">${row('brief', 'Glimt Brief', 'Daglig oppsummering øverst i chatten')}${row('bubble', 'AI-boble på Hjem', '«Glimt · lokal» over minispilleren')}</div>
+        <div class="set">${row('brief', 'Glimt Brief', 'Daglig oppsummering øverst i chatten')}${row('bubble2', 'AI-boble på Hjem', '«Glimt · lokal» over minispilleren')}</div>
         <div class="set"><button class="row" data-clear><span class="rt"><b>Tøm samtalen</b><span>${this.msgs.length} meldinger</span></span></button></div>
         </div>`;
     },
@@ -309,7 +309,7 @@
       this.ch.querySelectorAll('[data-hash]').forEach((b) => b.addEventListener('click', () => { this.pendingHash = b.dataset.hash; this.close(); }));
       this.ch.querySelectorAll('[data-cfg]').forEach((b) => b.addEventListener('click', () => { CFG[b.dataset.cfg] = !CFG[b.dataset.cfg]; saveCfg(); this.render(); }));
       this.ch.querySelectorAll('[data-model]').forEach((b) => b.addEventListener('click', () => { CFG.model = b.dataset.model; saveCfg(); this.render(); }));
-      this.ch.querySelectorAll('[data-prov]').forEach((b) => b.addEventListener('click', () => { CFG.provider = b.dataset.prov; CFG.bubble = CFG.provider !== 'off' ? CFG.bubble : CFG.bubble; saveCfg(); this.render(); this._vis && this._vis(); }));
+      this.ch.querySelectorAll('[data-prov]').forEach((b) => b.addEventListener('click', () => { CFG.provider = b.dataset.prov; saveCfg(); this.render(); this._vis && this._vis(); }));
       this.ch.querySelectorAll('[data-omodel]').forEach((b) => b.addEventListener('click', () => { CFG.ollamaModel = b.dataset.omodel; saveCfg(); this.render(); }));
       const ou = this.ch.querySelector('[data-ourl]'); if (ou) ou.addEventListener('change', () => { CFG.ollamaUrl = ou.value.trim(); this.ollModels = null; this.ollTest = null; saveCfg(); this.render(); });
       const ot = this.ch.querySelector('[data-otest]'); if (ot) ot.addEventListener('click', async () => {

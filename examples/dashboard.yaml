@@ -92,7 +92,7 @@ views:
             bg_blur: '20'
             shadow_opacity: '20'
             bg_opacity: '88'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -126,7 +126,7 @@ views:
             bg_blur: '20'
             shadow_opacity: '20'
             bg_opacity: '88'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -171,7 +171,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -214,7 +214,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -257,7 +257,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -301,7 +301,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -344,7 +344,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -395,7 +395,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -439,7 +439,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -482,7 +482,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -525,7 +525,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -568,7 +568,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -612,7 +612,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -656,7 +656,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -699,7 +699,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -742,7 +742,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -786,7 +786,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -830,7 +830,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -875,7 +875,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -920,7 +920,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -965,7 +965,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1010,7 +1010,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1055,7 +1055,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1101,7 +1101,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1146,7 +1146,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1197,7 +1197,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1282,7 +1282,7 @@ views:
             bg_blur: '5'
             shadow_opacity: '20'
             bg_opacity: '98'
-            margin_top_mobile: 50px
+            margin_top_mobile: 20px
             margin_top_desktop: 50px
             card_layout: large
             button_type: name
@@ -1307,7 +1307,7 @@ views:
 #            is_sidebar_hidden: true
 #            bg_blur: '5'
 #            bg_opacity: '98'
-#            margin_top_mobile: 50px
+#            margin_top_mobile: 20px
 #            margin_top_desktop: 50px
 #            card_layout: large
 #            styles: |-
