@@ -1,0 +1,178 @@
+<title>KI MSH app</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday product page: the real app in your hand, with the remote beside it
+   IDEA a device on a desk with its own remote control (data source, phone, language, theme, go-to)
+   PICTURE the phone itself running the real runtime (same code as the iOS/Android build)
+   COLOUR the app's own night ground #1d1d1d, ink #fafafa, pink #f285c9 leads, blue #73b9f2 supports
+   TYPE Space Grotesk (the app's face) for everything
+   LAYOUT laptop: phone left at full height, remote right; phone: phone first, remote below */
+:root{color-scheme:light dark;--bg:light-dark(#e9e7e4,#1b1b1b);--ink:light-dark(#1c1c1c,#fafafa);--mut:light-dark(#5b5b5b,#a3a3a3);--srf:light-dark(#ffffff,#262626);--srf2:light-dark(#efedea,#303030);--line:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.08));--pk:#f285c9;--on:#2a1720;--bl:#73b9f2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk",system-ui,sans-serif;overflow-x:clip}
+.wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,4vw,56px);max-width:1240px;margin:0 auto;padding-block:clamp(16px,3vw,32px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));min-height:100%}
+.stage{position:sticky;top:16px;align-self:start;display:flex;justify-content:center}
+.dev{position:relative;transform-origin:top left}
+.bezel{width:418px;height:872px;border-radius:66px;padding:14px;background:linear-gradient(145deg,#3b3b3d,#121213 45%,#2b2b2d);box-shadow:inset 0 0 0 2px #4a4a4c,0 40px 80px -30px rgba(0,0,0,.55)}
+.android .bezel{border-radius:46px;padding:12px;background:linear-gradient(145deg,#2d3136,#0d0f11 45%,#24272b)}
+.scr{position:relative;width:390px;height:844px;border-radius:52px;overflow:hidden;background:#232323;isolation:isolate}
+.android .scr{width:394px;height:848px;border-radius:36px}
+.sb{position:absolute;inset:0 0 auto;height:50px;display:flex;align-items:center;justify-content:space-between;padding:4px 34px 0 40px;font:600 15px/1 "Space Grotesk",system-ui;color:#fafafa;z-index:2;transition:background .25s}
+.android .sb{height:36px;padding:0 22px;font-size:13px}
+.isl{position:absolute;left:50%;top:11px;width:122px;height:35px;border-radius:20px;background:#000;transform:translateX(-50%);z-index:3}
+.android .isl{top:10px;width:16px;height:16px;border-radius:50%}
+.sb .r{display:flex;gap:6px;align-items:center}
+.sb svg{width:18px;height:12px;fill:currentColor}
+iframe{position:absolute;left:0;right:0;bottom:0;top:50px;width:100%;height:calc(100% - 50px);border:0;background:#232323}
+.android iframe{top:36px;height:calc(100% - 36px)}
+.home{position:absolute;left:50%;bottom:8px;width:134px;height:5px;border-radius:3px;background:rgba(255,255,255,.75);transform:translateX(-50%);z-index:3;pointer-events:none}
+.android .home{width:108px;height:4px;bottom:7px}
+.panel{display:flex;flex-direction:column;gap:22px;padding-top:8px}
+h1{font-size:clamp(32px,4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700}
+.lead{margin:-8px 0 0;color:var(--mut);max-width:60ch}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px}
+.box{background:var(--srf);border-radius:22px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 0 0 1px var(--line)}
+.lab{font-size:13px;font-weight:600;color:var(--mut)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--srf2);border-radius:999px;padding:4px;gap:4px}
+.seg button{font:600 15px/1 inherit;font-family:inherit;color:var(--ink);background:none;border:0;border-radius:999px;min-height:40px;padding:0 12px;cursor:pointer;transition:background .2s,color .2s}
+.seg button[aria-pressed=true]{background:var(--pk);color:var(--on)}
+.seg button:focus-visible,.go:focus-visible,.act:focus-visible{outline:2px solid var(--bl);outline-offset:2px}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+.act{display:inline-flex;align-items:center;gap:8px;font:600 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 18px;border-radius:999px;border:0;cursor:pointer;background:var(--srf);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.act.pk{background:var(--pk);color:var(--on);box-shadow:none}
+.act svg,.go svg{width:20px;height:20px;fill:currentColor;flex:none}
+h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(9.5em,1fr));gap:8px}
+.go{display:flex;align-items:center;gap:10px;text-align:left;font:500 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--srf);border:0;border-radius:16px;padding:10px 12px;min-height:48px;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line);transition:transform .15s}
+.go:active{transform:scale(.97)}
+.go[aria-current=true]{background:var(--pk);color:var(--on);box-shadow:none}
+.go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{font-size:13px;color:var(--mut);max-width:62ch;margin:0}
+.wait{color:var(--mut);font-size:15px}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}.stage{position:relative;top:0}}
+@media(prefers-reduced-motion:reduce){.go,.seg button,.sb{transition:none}}
+</style>
+
+<div class="wrap">
+  <div class="stage" id="stage">
+    <div class="dev" id="dev">
+      <div class="bezel"><div class="scr">
+        <div class="sb" id="sb"><span id="clock">9:41</span><span class="r"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg><svg viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="17" height="8" rx="2"/><rect x="24" y="4" width="2" height="4" rx="1" opacity=".5"/></svg></span></div>
+        <div class="isl"></div>
+        <iframe id="app" title="KI MSH" allow="fullscreen"></iframe>
+        <div class="home"></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div>
+      <h1 id="t1">KI MSH i hånden</h1>
+      <p class="lead" id="t2">Den ekte appen, med samme kode som i iOS- og Android-appen. Trykk, dra, åpne popups og tilpass. Alt kjører på testdata, og ingenting kobles til hjemmet ditt.</p>
+    </div>
+    <div class="ctl">
+      <div class="box"><span class="lab" id="lSrc">Datakilde</span><div class="seg" data-k="src"><button data-v="ha">Home Assistant</button><button data-v="homey">Homey Pro</button></div></div>
+      <div class="box"><span class="lab" id="lDev">Telefon</span><div class="seg" data-k="dev"><button data-v="ios">iPhone</button><button data-v="android">Android</button></div></div>
+      <div class="box"><span class="lab" id="lLang">Språk</span><div class="seg" data-k="lang"><button data-v="no">Norsk</button><button data-v="en">English</button></div></div>
+      <div class="box"><span class="lab" id="lTheme">Tema</span><div class="seg" data-k="theme"><button data-v="dark" id="bDark">Mørk</button><button data-v="light" id="bLight">Lys</button></div></div>
+    </div>
+    <div class="acts">
+      <button class="act pk" id="aHome"><svg viewBox="0 0 24 24"><path id="pHome"/></svg><span id="tHome">Hjem</span></button>
+      <button class="act" id="aSet"><svg viewBox="0 0 24 24"><path id="pSet"/></svg><span id="tSet">Innstillinger</span></button>
+      <button class="act" id="aTp"><svg viewBox="0 0 24 24"><path id="pTp"/></svg><span id="tTp">Tilpass</span></button>
+    </div>
+    <div id="pops"><p class="wait" id="tWait">Starter appen …</p></div>
+    <p class="note" id="tNote">Rom, enheter, personer og priser er testdata. Valg du gjør i «Tilpass» huskes bare i denne nettleseren. Med Homey Pro som kilde svarer en simulert Homey, og under Innstillinger ligger Homey-appene med sine egne innstillingssider.</p>
+  </div>
+</div>
+
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  const TX = {
+    no: { t1: 'KI MSH i hånden', t2: 'Den ekte appen, med samme kode som i iOS- og Android-appen. Trykk, dra, åpne popups og tilpass. Alt kjører på testdata, og ingenting kobles til hjemmet ditt.', lSrc: 'Datakilde', lDev: 'Telefon', lLang: 'Språk', lTheme: 'Tema', bDark: 'Mørk', bLight: 'Lys', tHome: 'Hjem', tSet: 'Innstillinger', tSetH: 'Homey-apper', tTp: 'Tilpass', tWait: 'Starter appen …', rom: 'Rom', fn: 'Funksjoner', per: 'Personer', tNote: 'Rom, enheter, personer og priser er testdata. Valg du gjør i «Tilpass» huskes bare i denne nettleseren. Med Homey Pro som kilde svarer en simulert Homey, og under Innstillinger ligger Homey-appene med sine egne innstillingssider.' },
+    en: { t1: 'KI MSH in your hand', t2: 'The real app, with the same code as the iOS and Android builds. Tap, drag, open popups and customise. Everything runs on sample data and nothing connects to your home.', lSrc: 'Data source', lDev: 'Phone', lLang: 'Language', lTheme: 'Theme', bDark: 'Dark', bLight: 'Light', tHome: 'Home', tSet: 'Settings', tSetH: 'Homey apps', tTp: 'Customize', tWait: 'Starting the app …', rom: 'Rooms', fn: 'Features', per: 'People', tNote: 'Rooms, devices, people and prices are sample data. Choices made in “Customize” are only remembered in this browser. With Homey Pro as the source a simulated Homey answers, and Settings lists the Homey apps with their own settings pages.' },
+  };
+  let st = { src: 'ha', dev: 'ios', lang: 'no', theme: 'dark' };
+  try { st = { ...st, ...(JSON.parse(localStorage.getItem('ki-model')) || {}) }; } catch (e) { /* */ }
+  const save = () => { try { localStorage.setItem('ki-model', JSON.stringify(st)); } catch (e) { /* */ } };
+  const fr = $('app');
+  let pops = [], at = '', MDI = {};
+  const send = (m) => { try { fr.contentWindow.postMessage(m, '*'); } catch (e) { /* */ } };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ico = (n) => MDI[String(n || '').replace(/^mdi:/, '')] || MDI['circle-outline'] || '';
+
+  const url = () => 'demo/ki/runtime.html' + ([st.src === 'homey' ? 'homeydemo' : '', st.dev === 'android' ? 'android' : ''].filter(Boolean).join('&').replace(/^./, (c) => '?' + c));
+  const load = () => { pops = []; renderPops(); fr.src = url(); };
+  const texts = () => {
+    const T = TX[st.lang];
+    ['t1', 't2', 'lSrc', 'lDev', 'lLang', 'lTheme', 'bDark', 'bLight', 'tHome', 'tTp', 'tNote'].forEach((k) => { $(k).textContent = T[k]; });
+    $('tSet').textContent = st.src === 'homey' ? T.tSetH : T.tSet;
+    document.documentElement.lang = st.lang === 'en' ? 'en' : 'nb';
+  };
+  const segs = () => document.querySelectorAll('.seg').forEach((s) => s.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(st[s.dataset.k] === b.dataset.v))));
+  const renderPops = () => {
+    const T = TX[st.lang];
+    if (!pops.length) { $('pops').innerHTML = `<p class="wait">${esc(T.tWait)}</p>`; return; }
+    const g = { rom: [], per: [], fn: [] };
+    pops.forEach((p) => { (p.kind === 'msh-rom-card' ? g.rom : /^#person-/.test(p.hash) ? g.per : g.fn).push(p); });
+    const btn = (p) => `<button class="go" data-h="${esc(p.hash)}" aria-current="${p.hash === at}"><svg viewBox="0 0 24 24"><path d="${ico(p.icon)}"/></svg><span data-noi18n>${esc(p.name || p.hash)}</span></button>`;
+    $('pops').innerHTML = ['rom', 'fn', 'per'].filter((k) => g[k].length).map((k) => `<section><h2>${esc(T[k])}</h2><div class="grid">${g[k].map(btn).join('')}</div></section>`).join('<div style="height:18px"></div>');
+  };
+
+  document.querySelectorAll('.seg').forEach((s) => s.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const k = s.dataset.k, v = b.dataset.v; if (st[k] === v) return;
+    st[k] = v; save(); segs();
+    if (k === 'src' || k === 'dev') { $('dev').classList.toggle('android', st.dev === 'android'); fit(); load(); }
+    if (k === 'lang') send({ kiLang: v });
+    if (k === 'theme') send({ kiDark: v === 'dark' });
+    texts(); renderPops();
+  }));
+  $('pops').addEventListener('click', (e) => { const b = e.target.closest('.go'); if (b) send({ kiHash: b.dataset.h }); });
+  $('aHome').addEventListener('click', () => send({ kiHash: '' }));
+  $('aSet').addEventListener('click', () => { send({ kiHash: '' }); setTimeout(() => send({ kiSettings: 'root' }), 200); });
+  $('aTp').addEventListener('click', () => send({ kiTilpass: 1 }));
+
+  window.addEventListener('message', (e) => {
+    if (e.source !== fr.contentWindow) return;
+    const d = e.data || {};
+    if (d.kiReady) {
+      pops = d.pops || []; renderPops();
+      if (st.lang !== 'no') send({ kiLang: st.lang });
+      if (st.theme !== 'dark') send({ kiDark: false });
+    }
+    if (typeof d.kiTop === 'string') $('sb').style.background = d.kiTop;
+    if (typeof d.kiAt === 'string') { at = d.kiAt; document.querySelectorAll('.go').forEach((b) => b.setAttribute('aria-current', String(b.dataset.h === at))); }
+  });
+
+  // Telefonen skaleres så hele skjermen får plass (laptop: høyden, telefon: bredden)
+  const fit = () => {
+    const d = $('dev'), W = st.dev === 'android' ? 418 : 418, H = 872;
+    const narrow = innerWidth <= 860;
+    const avW = $('stage').clientWidth || innerWidth - 32, avH = narrow ? Infinity : innerHeight - 32;
+    const k = Math.min(1, avW / W, avH / H);
+    d.style.transform = `scale(${k})`;
+    d.style.width = W + 'px'; d.style.height = H + 'px';
+    $('stage').style.height = Math.round(H * k) + 'px';
+    d.style.marginRight = Math.round(W * k - W) + 'px'; d.style.marginBottom = Math.round(H * k - H) + 'px';
+  };
+  const ro = new ResizeObserver(fit); ro.observe($('stage')); addEventListener('resize', fit);
+  const tick = () => { const n = new Date(); $('clock').textContent = n.getHours() + ':' + String(n.getMinutes()).padStart(2, '0'); };
+  tick(); setInterval(tick, 15000);
+
+  // Ikonene i panelet fra samme mdi.js som appen bruker
+  fetch('demo/vendor/mdi.js').then((r) => r.text()).then((t) => {
+    for (const m of t.matchAll(/export var mdi(\w+) = "([^"]+)"/g)) MDI[m[1].replace(/([a-z0-9])([A-Z])/g, '$1-$2').replace(/([A-Za-z])([0-9])/g, '$1-$2').toLowerCase()] = m[2];
+    $('pHome').setAttribute('d', ico('home-variant')); $('pSet').setAttribute('d', ico('cog')); $('pTp').setAttribute('d', ico('tune-variant'));
+    renderPops();
+  }).catch(() => {});
+
+  $('dev').classList.toggle('android', st.dev === 'android');
+  segs(); texts(); fit(); load();
+}
+</script>
