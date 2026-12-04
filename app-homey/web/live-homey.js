@@ -661,8 +661,62 @@ export async function connect(onChange, opts) {
     return { context: { id: String(Date.now()) } };
   };
 
+  // Homey-apper (Fiks 67 B): liste, innstillinger (Web API manager/apps), appens eget API (/api/app/<id>/…) og appens
+  // egen innstillingsside. Våre egne apper (no.kristo.*) har siden med i appen (www/homey-apps/<id>/, se
+  // scripts/vendor-apps.mjs); andre apper prøver Homey sin egen kopi, ellers viser dashbordet en generell editor.
+  const enc = encodeURIComponent;
+  const MINE = /^no\.kristo\./;
+  const rel = (p) => { try { return new URL(p, location.href).href; } catch (e) { return p; } };
+  let bundled = null;
+  const bundledIndex = async () => {
+    if (bundled) return bundled;
+    try { const r = await fetch(rel('../../homey-apps/index.json')); bundled = r.ok ? await r.json() : {}; } catch (e) { bundled = {}; }
+    return bundled;
+  };
+  const appName = (n) => (n && typeof n === 'object' ? n[((typeof window !== 'undefined' && window.kiLang && window.kiLang()) || lang) === 'en' ? 'en' : 'no'] || n.nl || n.en || Object.values(n)[0] : n) || '';
+  const apps = async () => {
+    const [r, b] = await Promise.all([call('GET', 'manager/apps/app/'), bundledIndex()]);
+    return Object.values(r || {}).map((a) => ({
+      id: a.id, name: appName(a.name) || a.id, version: a.version || '', state: a.state || 'running', enabled: a.enabled !== false,
+      settings: !!a.settings || !!b[a.id], origin: a.origin || 'appstore', author: (a.author && a.author.name) || '', updateAvailable: !!a.updateAvailable,
+      color: a.color || null, mine: MINE.test(a.id), page: !!b[a.id] || !!a.settings, bundled: !!b[a.id],
+      icon: a.iconObj && a.iconObj.url ? (/^https?:/.test(a.iconObj.url) ? a.iconObj.url : url + a.iconObj.url) : null,
+      usage: a.usage || null,
+    })).sort((x, y) => (y.mine - x.mine) || x.name.localeCompare(y.name));
+  };
+  const appPage = async (id) => {
+    const b = await bundledIndex();
+    if (b[id]) {
+      try {
+        const r = await fetch(rel('../../homey-apps/' + enc(id) + '/settings/index.html'));
+        if (r.ok) { let locales = {}; try { locales = await (await fetch(rel('../../homey-apps/' + enc(id) + '/locales.json'))).json(); } catch (e) { /* uten oversettelser */ } return { html: await r.text(), locales, source: 'bundled' }; }
+      } catch (e) { /* prøv Homey */ }
+    }
+    try {
+      const base = url + '/app/' + enc(id) + '/settings/';
+      const r = await withTimeout(fetch(base + 'index.html', { headers: { Authorization: 'Bearer ' + token } }), 6000);
+      if (r.ok && /html/i.test((r.headers && r.headers.get && r.headers.get('content-type')) || '')) return { html: await r.text(), locales: {}, base, source: 'homey' };
+    } catch (e) { /* ingen side */ }
+    return null;
+  };
+  const appWS = (m) => {
+    const id = enc(m.id || '');
+    switch (m.type) {
+      case 'homey/apps': return apps();
+      case 'homey/app/settings': return call('GET', 'manager/apps/app/' + id + '/setting');
+      case 'homey/app/setting/set': return call('PUT', 'manager/apps/app/' + id + '/setting/' + enc(m.name), { value: m.value });
+      case 'homey/app/setting/unset': return call('DELETE', 'manager/apps/app/' + id + '/setting/' + enc(m.name));
+      case 'homey/app/restart': return call('POST', 'manager/apps/app/' + id + '/restart', {});
+      case 'homey/app/enable': return call('PUT', 'manager/apps/app/' + id + '/' + (m.enabled === false ? 'disable' : 'enable'), {});
+      case 'homey/app/api': { const p = String(m.path || '/'); return call(String(m.method || 'GET').toUpperCase(), 'app/' + id + (p[0] === '/' ? p : '/' + p), m.method && !/^get$/i.test(m.method) ? (m.body == null ? {} : m.body) : undefined); }
+      case 'homey/app/page': return appPage(m.id);
+      default: return undefined;
+    }
+  };
+
   const callWS = async (m) => {
     const t = m && m.type;
+    if (/^homey\/app/.test(t || '')) { const r = appWS(m); if (r !== undefined) return r; }
     switch (t) {
       case 'frontend/get_user_data': return { value: m.key in ud ? ud[m.key] : null };
       case 'frontend/set_user_data': udSet(m.key, m.value); return null;

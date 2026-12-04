@@ -9,7 +9,7 @@ siden av HA-appen.
   Homey Pro sitt lokale Web API (`http://<ip>/api/…`). Dashbordet er HA-appens runtime (`app/prototype/ki/runtime.html?homey`).
 - **Onboarding** (`web/index.html`): Velkommen (Norsk/English) → Finn Homey (IP-adresse) → API-nøkkel → Klar.
   - Nøkkelen lages på my.homey.app → Innstillinger → API-nøkler, med tilgang til enheter, soner, flows, brukere, innsikt,
-    logikk og geolokasjon. Den lagres bare i appen og kan trekkes tilbake når som helst.
+    logikk, geolokasjon og apper. Den lagres bare i appen og kan trekkes tilbake når som helst.
   - Neste oppstart går rett til dashbordet. Ugyldig nøkkel sender deg tilbake til nøkkelsteget.
 - **Demo uten Homey**: samme demo med testdataene som i HA-appen.
 
@@ -25,6 +25,17 @@ siden av HA-appen.
 | Live-oppdateringer | Homeys socket.io (samme protokoll som Athoms `homey-api`), ellers henting hvert 4. sekund |
 | Vær og sol | `weather.home` med prognoser fra met.no, `sun.sun` regnet ut fra Homeys posisjon |
 | ki-store («Tilpass»-valg) | Lagres lokalt i appen |
+
+| Innstillinger | **Homey-apper**: status, av/på, start på nytt, lagrede verdier og appens egen innstillingsside (se under) |
+
+### Homey-apper
+Innstillinger (tannhjulet) åpner «Homey-apper». Våre egne apper (`no.kristo.*`) ligger øverst.
+- **Lagrede verdier** (`manager/apps/app/<id>/setting`) kan endres direkte: av/på, tall, tekst og JSON.
+- **«Åpne innstillinger»** viser appens egen innstillingsside, den samme som i Homey-appen.
+  - Siden kjører i en sandkasse-iframe (uten tilgang til dashbordet eller API-nøkkelen) med en Homey-bro i stedet for `/homey.js`: `Homey.get/set/unset`, `Homey.api` → `/api/app/<id>/…`, `Homey.__`/`data-i18n`, alert/confirm og ready.
+  - Sidene til våre egne apper ligger i `web/homey-apps/<appId>/`. Oppdater dem når en app får ny innstillingsside:
+    `node scripts/vendor-apps.mjs <mappe med klonene av homey-*-repoene>`
+- API-nøkkelen trenger tilgangen **Apper** (i tillegg til enheter, soner, flows, brukere, innsikt, logikk og geolokasjon).
 
 - Entitets-ID-ene lages fra navnene (`light.taklampe`, `sensor.soverom_sensor_temperature`) og huskes per Homey-ID, så
   oppsettet ditt ikke brytes når du gir nytt navn til en enhet.

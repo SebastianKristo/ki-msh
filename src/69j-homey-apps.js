@@ -1,0 +1,295 @@
+/* KI MSH · Homey-apper (Fiks 67 B) – bare i KI MSH Homey (hass.config.platform === 'homey').
+ * Innstillinger-arket (MSH.ha) åpner «Homey-apper» i stedet for Home Assistant-huben:
+ *   Homey-apper (mine apper no.kristo.* øverst, søk) → appen (status, av/på, start på nytt, lagrede verdier) →
+ *   appens EGEN innstillingsside (samme side som i Homey-appen).
+ * Innstillingssiden kjører i en sandkasse-iframe (srcdoc, uten allow-same-origin – siden når aldri API-nøkkelen) med en
+ * liten Homey-bro i stedet for /homey.js: Homey.get/set/unset (appens innstillinger), Homey.api (appens eget Web API),
+ * Homey.__ + data-i18n (appens oversettelser), alert/confirm, ready, on, openURL. Hvert kall går via postMessage til
+ * dashbordet → hass.callWS('homey/app/…') i live-homey.js → Homey Web API (manager/apps, /api/app/<id>/…).
+ * Apper uten egen side får en generell editor over verdiene (av/på, tall, tekst, JSON).
+ * Krever at API-nøkkelen har tilgang til «Apper» (homey.app.control) – ellers en tydelig melding.
+ */
+(function () {
+  const M = window.MSH;
+  if (!M || !M.ha || M.ha.homeyApps) return;
+  const esc = M.esc, ui = M.ha.ui;
+  const T = (n, e) => (window.kiT ? window.kiT(n, e) : n);
+  const hassNow = () => M.lastHass || ((document.querySelector('home-assistant') || {}).hass) || null;
+  const isHomey = (h) => !!(h && h.config && h.config.platform === 'homey');
+  const STATE = { running: ['Kjører', 'Running'], starting: ['Starter', 'Starting'], stopping: ['Stopper', 'Stopping'], stopped: ['Stoppet', 'Stopped'], crashed: ['Krasjet', 'Crashed'] };
+  const stateTxt = (a) => (a.enabled === false ? T('Slått av', 'Disabled') : T(...(STATE[a.state] || [a.state, a.state])));
+  const noAccess = (e) => /403|tilgang|access/i.test(String((e && (e.message || e.code)) || e));
+  const ACCESS = () => T('API-nøkkelen mangler tilgangen «Apper». Lag en ny nøkkel på my.homey.app → Innstillinger → API-nøkler med «Apper» krysset av.', 'The API key lacks the “Apps” permission. Create a new key at my.homey.app → Settings → API keys with “Apps” ticked.');
+  const appIcon = (a, s) => (a.icon ? `<img src="${esc(a.icon)}" alt="" style="width:${s}px;height:${s}px;object-fit:contain" onerror="this.replaceWith(document.createTextNode(''))">` : ui.ic(a.mine ? 'mdi:puzzle-star' : 'mdi:puzzle', s));
+  let cache = null; // applisten (fersk ved hver åpning av lista)
+  const appOf = (id) => (cache || []).find((a) => a.id === id) || { id, name: id, enabled: true, state: 'running' };
+
+  /* ------------------------------------------------------------ lista */
+  M.ha.page('homey-apps', {
+    root: true,
+    title: () => T('Homey-apper', 'Homey apps'),
+    sub: (c) => { const h = c.h; return (h && h.config && h.config.location_name) || 'Homey'; },
+    right: () => `<button class="hb" data-a="refresh" aria-label="${esc(T('Oppdater', 'Refresh'))}" data-haptic="light">${ui.ic('mdi:refresh', 22)}</button>`,
+    reload: true,
+    async load(c) { cache = await c.ws('homey/apps'); c.state.apps = cache; },
+    render(c) {
+      const st = c.state;
+      if (st.__err) return ui.empty('mdi:alert-circle-outline', noAccess(st.__err) ? ACCESS() : st.__err, `<div class="bts">${ui.btn(T('Prøv igjen', 'Try again'), 'retry', null, 'sm')}</div>`);
+      if (!st.apps) return ui.spin();
+      const q = String(st.q || '').trim().toLowerCase();
+      const list = st.apps.filter((a) => !q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
+      const row = (a) => ui.row({
+        a: 'app', v: a.id, key: 'app-' + a.id, chev: true,
+        icon: null, titleHtml: `<span data-noi18n>${esc(a.name)}</span>`,
+        subHtml: `<span data-noi18n>v${esc(a.version)}</span> · ${esc(stateTxt(a))}${a.page ? ' · ' + esc(T('egen innstillingsside', 'own settings page')) : ''}`,
+        right: `${a.state === 'crashed' ? ui.badge('!', true) : ''}${a.updateAvailable ? `<span class="mut">${esc(T('Oppdatering', 'Update'))}</span>` : ''}`,
+      }).replace('<span class="ht">', `<span class="hi" style="${a.color ? `background:${esc(a.color)};color:var(--ki-on-accent, #2a1720)` : ''}">${appIcon(a, 22)}</span><span class="ht">`); // ki-hex-ok
+      const mine = list.filter((a) => a.mine), other = list.filter((a) => !a.mine);
+      return `${ui.field({ f: 'q', value: st.q || '', ph: T('Søk i apper', 'Search apps'), type: 'search' })}
+        ${mine.length ? ui.sec(T('Mine apper', 'My apps')) + ui.group(mine.map(row), 'g-mine') : ''}
+        ${other.length ? ui.sec(T('Andre apper', 'Other apps')) + ui.group(other.map(row), 'g-other') : ''}
+        ${!list.length ? ui.empty('mdi:puzzle-outline', q ? T('Ingen apper passer søket', 'No apps match the search') : T('Ingen apper', 'No apps')) : ''}`;
+    },
+    input(c, el, val) { if (el.dataset.f === 'q') { c.state.q = val; c.render(); } },
+    act(c, a, el) {
+      if (a === 'refresh') { c.state.apps = null; c.render(); return c.ws('homey/apps').then((r) => { cache = r; c.state.apps = r; c.render(); }); }
+      if (a === 'app') return c.push('homey-app', { id: el.dataset.v });
+    },
+  });
+
+  /* ------------------------------------------------------------ én app */
+  const kindOf = (v) => (typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'num' : typeof v === 'string' ? 'str' : 'json');
+  const valField = (k, v) => {
+    const kind = kindOf(v), f = 'set:' + k;
+    if (kind === 'bool') return ui.row({ titleHtml: `<span data-noi18n>${esc(k)}</span>`, right: ui.sw(v, 'tgl', k) + unsetBtn(k), key: 'v-' + k });
+    const body = kind === 'json'
+      ? ui.field({ f, value: JSON.stringify(v, null, 2), area: true, mono: true, rows: Math.min(10, JSON.stringify(v, null, 2).split('\n').length), t: 'json' })
+      : ui.field({ f, value: v, type: kind === 'num' ? 'number' : 'text', t: kind, mono: kind === 'num' });
+    return `<div class="hr" data-key="v-${esc(k)}" style="flex-direction:column;align-items:stretch;gap:6px"><span style="display:flex;align-items:center;gap:8px"><b data-noi18n style="flex:1;min-width:0;font-weight:600;font-size:14px;word-break:break-all">${esc(k)}</b><span class="mut">${esc({ num: T('tall', 'number'), str: T('tekst', 'text'), json: 'JSON' }[kind])}</span>${unsetBtn(k)}</span>${body}</div>`;
+  };
+  const unsetBtn = (k) => `<button class="hb" data-a="unset" data-v="${esc(k)}" aria-label="${esc(T('Fjern verdien', 'Remove the value'))}" style="width:32px;height:32px">${ui.ic('mdi:delete-outline', 18)}</button>`;
+  M.ha.page('homey-app', {
+    userTitle: true, live: false,
+    title: (c, args) => appOf(args.id).name,
+    sub: (c, args) => { const a = appOf(args.id); return [a.version && 'v' + a.version, a.author].filter(Boolean).join(' · '); },
+    async load(c, args) {
+      if (!cache) cache = await c.ws('homey/apps').catch(() => null);
+      try { c.state.vals = (await c.ws('homey/app/settings', { id: args.id })) || {}; } catch (e) { c.state.valsErr = e; }
+    },
+    render(c, args) {
+      const a = appOf(args.id), st = c.state, armed = c.armed('restart');
+      const head = ui.group([
+        ui.row({ titleHtml: `<span>${esc(T('Status', 'Status'))}</span>`, sub: stateTxt(a) + (a.updateAvailable ? ' · ' + T('oppdatering tilgjengelig', 'update available') : ''), key: 'st' }),
+        ui.row({ title: T('Appen er på', 'App enabled'), sub: T('Slått av = Homey stopper appen og enhetene dens', 'Off = Homey stops the app and its devices'), right: ui.sw(a.enabled !== false, 'enable', null, c.isBusy('enable')), key: 'en' }),
+        ui.row({ a: 'restart', title: armed ? T('Trykk igjen for å starte på nytt', 'Tap again to restart') : T('Start appen på nytt', 'Restart the app'), icon: 'mdi:restart', key: 'rs', right: c.isBusy('restart') ? '<span class="spn"></span>' : '' }),
+      ], 'g-st');
+      const page = a.page ? ui.group(ui.row({ a: 'page', title: T('Åpne innstillinger', 'Open settings'), sub: T('Appens egen innstillingsside', "The app's own settings page"), icon: 'mdi:cog', chev: true, key: 'pg' }), 'g-pg') : '';
+      let vals;
+      if (st.valsErr) vals = ui.empty('mdi:lock-outline', noAccess(st.valsErr) ? ACCESS() : c.errText(st.valsErr));
+      else if (!st.vals) vals = ui.spin();
+      else {
+        const keys = Object.keys(st.vals).sort();
+        vals = keys.length ? ui.group(keys.map((k) => valField(k, st.vals[k])), 'g-vals') : ui.empty('mdi:tune-variant', T('Appen har ingen lagrede verdier ennå', 'The app has no stored values yet'));
+        vals += `<div class="bts">${ui.btn(T('Ny verdi', 'New value'), 'add', null, 'sm', 'mdi:plus')}</div>`;
+      }
+      const store = a.origin === 'appstore' ? ui.group(ui.row({ a: 'store', title: T('Vis i Homey App Store', 'View in the Homey App Store'), icon: 'mdi:storefront-outline', ext: true, key: 'store' }), 'g-store') : '';
+      return `${head}${page}${ui.sec(T('Lagrede verdier', 'Stored values'))}<div class="mut" style="margin:-4px 4px 4px">${esc(T('Det appen har lagret (Homey.settings). Endringer lagres når du går ut av feltet.', 'What the app has stored (Homey.settings). Changes are saved when you leave the field.'))}</div>${vals}${store}`;
+    },
+    async act(c, a, el, args) {
+      const id = args.id, app = appOf(id);
+      if (a === 'page') return c.push('homey-app-page', { id });
+      if (a === 'store') { M.haptic('light'); return window.open('https://homey.app/a/' + encodeURIComponent(id), '_blank'); }
+      if (a === 'enable') {
+        const on = app.enabled === false;
+        await c.busy('enable', c.ws('homey/app/enable', { id, enabled: on }));
+        app.enabled = on; M.haptic('success'); return c.render();
+      }
+      if (a === 'restart') {
+        if (!c.confirm('restart')) return;
+        await c.busy('restart', c.ws('homey/app/restart', { id }));
+        M.haptic('success'); M.toast(T('Appen starter på nytt', 'The app is restarting'));
+        return;
+      }
+      if (a === 'tgl') { const k = el.dataset.v, v = !c.state.vals[k]; await set(c, id, k, v); return; }
+      if (a === 'unset') {
+        const k = el.dataset.v;
+        if (!c.confirm('unset:' + k)) return;
+        await c.ws('homey/app/setting/unset', { id, name: k });
+        delete c.state.vals[k]; M.haptic('success'); return c.render();
+      }
+      if (a === 'add') {
+        c.sheet({
+          title: T('Ny verdi', 'New value'),
+          html: `${ui.field({ f: 'nk', label: T('Navn', 'Name'), ph: 'config', mono: true })}${ui.field({ f: 'nv', label: T('Verdi (tekst, tall, true/false eller JSON)', 'Value (text, number, true/false or JSON)'), area: true, mono: true, rows: 3 })}<div class="bts">${ui.btn(T('Lagre', 'Save'), 'nsave', null, 'pk')}</div>`,
+          onAct: (x, b) => {
+            if (x !== 'nsave') return false;
+            const root = b.closest('.psc'), k = root.querySelector('[data-f="nk"]').value.trim(), raw = root.querySelector('[data-f="nv"]').value;
+            if (!k) { M.haptic('failure'); return false; }
+            let v = raw; try { v = JSON.parse(raw); } catch (e) { v = raw; }
+            set(c, id, k, v).catch((e) => c.err(e));
+            return true;
+          },
+        });
+      }
+    },
+    async input(c, el, val, commit, args) {
+      const f = el.dataset.f || '';
+      if (!commit || !f.startsWith('set:')) return;
+      const k = f.slice(4), kind = el.dataset.t;
+      let v = val;
+      if (kind === 'num') { v = Number(val); if (!isFinite(v)) { M.haptic('failure'); return; } }
+      if (kind === 'json') { try { v = JSON.parse(val); } catch (e) { M.haptic('failure'); M.toast(T('Ugyldig JSON', 'Invalid JSON'), { type: 'error' }); return; } }
+      if (JSON.stringify(v) === JSON.stringify(c.state.vals[k])) return;
+      try { await set(c, args.id, k, v); } catch (e) { c.err(e); }
+    },
+  });
+  async function set(c, id, k, v) {
+    await c.ws('homey/app/setting/set', { id, name: k, value: v });
+    c.state.vals = { ...(c.state.vals || {}), [k]: v };
+    M.haptic('success'); M.toast(T('Lagret', 'Saved'));
+    c.render();
+  }
+
+  /* ------------------------------------------------------------ appens egen innstillingsside (sandkasse) */
+  // Broen i iframen. Erstatter <script src="/homey.js">: samme API som Homeys settings-sider bruker.
+  const SHIM = function (LANG, LOC, DARK) {
+    var q = {}, n = 0, L = {}, ready = false;
+    var call = function (op, args) { return new Promise(function (res, rej) { var id = ++n; q[id] = { res: res, rej: rej }; parent.postMessage({ kiHomey: 1, id: id, op: op, args: args || [] }, '*'); }); };
+    window.addEventListener('message', function (e) {
+      if (e.source !== parent) return;
+      var d = e.data || {};
+      if (d.kiHomeyR && q[d.id]) { var p = q[d.id]; delete q[d.id]; if (d.err) { var er = new Error(d.err); p.rej(er); } else p.res(d.val); }
+      else if (d.kiHomeyEv) (L[d.ev] || []).forEach(function (f) { try { f(d.data); } catch (x) { console.error(x); } });
+    });
+    var cb = function (p, f) { if (typeof f === 'function') p.then(function (v) { f(null, v); }, function (e) { f(e); }); return p; };
+    var tr = function (key, tokens) {
+      var o = LOC[LANG] || LOC.en || LOC.no || {}, v = String(key).split('.').reduce(function (a, k) { return a && a[k]; }, o);
+      if (v == null) { var f = LOC.en || {}; v = String(key).split('.').reduce(function (a, k) { return a && a[k]; }, f); }
+      if (v && typeof v === 'object') v = v[LANG] || v.en;
+      v = v == null ? key : String(v);
+      if (tokens) Object.keys(tokens).forEach(function (t) { v = v.split('__' + t + '__').join(tokens[t]); });
+      return v;
+    };
+    var H = {
+      ready: function () { if (!ready) { ready = true; call('ready'); } },
+      get: function (k, f) { if (typeof k === 'function') return cb(call('getAll'), k); return cb(call('get', [k]), f); },
+      set: function (k, v, f) { return cb(call('set', [k, v]), f); },
+      unset: function (k, f) { return cb(call('unset', [k]), f); },
+      api: function (m, p, b, f) { if (typeof b === 'function') { f = b; b = undefined; } return cb(call('api', [m, p, b]), f); },
+      alert: function (m, i, f) { if (typeof i === 'function') f = i; return cb(call('alert', [String(m && m.message || m)]), f); },
+      confirm: function (m, i, f) { if (typeof i === 'function') f = i; return cb(call('confirm', [String(m)]), f); },
+      popup: function (u, o, f) { return cb(call('openURL', [u]), f); },
+      openURL: function (u, f) { return cb(call('openURL', [u]), f); },
+      setTitle: function (t) { call('title', [t]); },
+      setSubtitle: function () {},
+      getLanguage: function (f) { return cb(Promise.resolve(LANG), f); },
+      on: function (ev, f) { (L[ev] = L[ev] || []).push(f); },
+      emit: function () {},
+      __: tr,
+    };
+    window.Homey = H;
+    if (DARK) document.documentElement.classList.add('homey-dark-mode');
+    var boot = function () {
+      if (DARK && document.body) document.body.classList.add('homey-dark-mode');
+      document.querySelectorAll('[data-i18n]').forEach(function (el) { var t = tr(el.getAttribute('data-i18n')); if (t !== el.getAttribute('data-i18n')) el.innerHTML = t; });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) { el.setAttribute('placeholder', tr(el.getAttribute('data-i18n-placeholder'))); });
+      if (typeof window.onHomeyReady === 'function') { try { window.onHomeyReady(H); } catch (x) { console.error(x); } } else H.ready();
+      setTimeout(H.ready, 4000); // som Homey: siden vises uansett
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  };
+  // Homeys standardklasser (homey-form-*, homey-button-*, homey-title …) i appens farger – sidene bruker dem
+  const HOMEY_CSS = (dark) => {
+    const c = dark ? { bg: '#262626', fg: '#fafafa', s: '#3a3a3a', s2: '#404040', mut: '#979797', line: 'rgba(255,255,255,.1)' } : { bg: '#f0f0f0', fg: '#1c1c1c', s: '#ffffff', s2: '#ebebeb', mut: '#5b5b5b', line: 'rgba(0,0,0,.1)' }; // ki-hex-ok: iframe uten temavariabler
+    return `:root{--homey-color-mono-000:${c.bg};--homey-color-mono-1000:${c.fg};--homey-text-color:${c.fg};--homey-background-color:${c.bg};--homey-color-highlight:#f285c9;color-scheme:${dark ? 'dark' : 'light'}} /* ki-hex-ok */
+      html,body{margin:0;background:${c.bg};color:${c.fg};font:15px/1.45 -apple-system,BlinkMacSystemFont,"Space Grotesk","Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+      body{padding:12px 16px 40px;box-sizing:border-box}
+      .homey-title{font-size:22px;font-weight:600;margin:4px 0 6px}.homey-subtitle{color:${c.mut};margin:0 0 14px}
+      .homey-form-fieldset{border:0;margin:0 0 16px;padding:12px 14px;border-radius:20px;background:${c.s}}
+      .homey-form-legend{font-weight:600;font-size:13px;padding:0;margin-bottom:6px}
+      .homey-form-group{display:flex;flex-direction:column;gap:4px;margin:8px 0}
+      .homey-form-label{font-size:12px;color:${c.mut}}
+      .homey-form-input,.homey-form-select,.homey-form-textarea{font:inherit;color:inherit;background:${c.s2};border:0;border-radius:12px;padding:10px 12px;min-height:44px;box-sizing:border-box;width:100%}
+      .homey-form-checkbox,.homey-form-radio{accent-color:#f285c9} /* ki-hex-ok */
+      [class^="homey-button"],[class*=" homey-button"]{font:inherit;font-weight:600;border:0;border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer;background:${c.s2};color:${c.fg}}
+      .homey-button-primary,.homey-button-primary-full{background:#f285c9;color:#2a1720} /* ki-hex-ok */
+      .homey-button-danger,.homey-button-danger-full{background:#f28073;color:#2a1720} /* ki-hex-ok */
+      [class$="-full"][class^="homey-button"]{width:100%}
+      .homey-button-small{min-height:34px;padding:6px 14px;font-size:13px}`;
+  };
+  const buildDoc = (pg, lang, dark) => {
+    const shim = `<script>(${SHIM.toString()})(${JSON.stringify(lang)},${JSON.stringify(pg.locales || {})},${dark ? 'true' : 'false'});<\/script>`;
+    const style = `<style>${HOMEY_CSS(dark)}</style>`;
+    let html = String(pg.html || '');
+    const re = /<script[^>]*src=["'][^"']*homey\.js["'][^>]*>\s*<\/script>/i;
+    html = re.test(html) ? html.replace(re, shim) : shim + html;
+    const head = `${pg.base ? `<base href="${esc(pg.base)}">` : ''}<meta name="viewport" content="width=device-width,initial-scale=1">${style}`;
+    html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + head) : head + html;
+    return html;
+  };
+  M.ha.page('homey-app-page', {
+    userTitle: true, live: false, ownErr: true,
+    title: (c, args) => appOf(args.id).name,
+    sub: () => T('Innstillinger', 'Settings'),
+    async load(c, args) { c.state.pg = (await c.ws('homey/app/page', { id: args.id })) || false; },
+    render(c, args) {
+      const st = c.state;
+      if (st.__err) return ui.empty('mdi:alert-circle-outline', c.errText(st.__err));
+      if (st.pg === undefined) return ui.spin(T('Henter innstillingssiden …', 'Loading the settings page …'));
+      if (st.pg === false) return ui.empty('mdi:file-hidden', T('Fant ikke appens innstillingsside. Verdiene kan endres på forrige side.', "Couldn't find the app's settings page. The values can be changed on the previous page."), `<div class="bts">${ui.btn(T('Tilbake', 'Back'), 'back', null, 'sm')}</div>`);
+      return `<div class="hapf" data-key="hapf-${esc(args.id)}" style="position:relative;margin:0 -16px;min-height:calc(100vh - 120px)">${st.ready ? '' : `<div style="position:absolute;inset:0">${ui.spin()}</div>`}</div>`;
+    },
+    after(c, args, root) {
+      const st = c.state, box = root.querySelector('.hapf');
+      if (!box || !st.pg) return;
+      if (box.__fr && box.__fr.isConnected) return;
+      const fr = document.createElement('iframe');
+      fr.__mshKeep = true;
+      fr.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
+      fr.setAttribute('title', appOf(args.id).name);
+      fr.style.cssText = 'display:block;width:100%;height:calc(100vh - 120px);border:0;background:transparent;opacity:0;transition:opacity .25s';
+      const lang = (window.kiLang && window.kiLang()) === 'en' ? 'en' : 'no';
+      const dark = !(M.theme && M.theme.mode && M.theme.mode() === 'light');
+      fr.srcdoc = buildDoc(st.pg, lang, dark);
+      box.appendChild(fr); box.__fr = fr;
+      const id = args.id;
+      const reply = (d, val, err) => { try { fr.contentWindow.postMessage({ kiHomeyR: 1, id: d.id, val, err }, '*'); } catch (e) { /* lukket */ } };
+      const run = (op, a) => {
+        switch (op) {
+          case 'ready': st.ready = true; fr.style.opacity = '1'; { const sp = box.querySelector('.em'); if (sp && sp.parentElement) sp.parentElement.remove(); } return Promise.resolve(null);
+          case 'get': return c.ws('homey/app/settings', { id }).then((all) => (all ? all[a[0]] : undefined) ?? null);
+          case 'getAll': return c.ws('homey/app/settings', { id });
+          case 'set': return c.ws('homey/app/setting/set', { id, name: String(a[0]), value: a[1] }).then(() => { M.haptic('light'); return null; });
+          case 'unset': return c.ws('homey/app/setting/unset', { id, name: String(a[0]) }).then(() => null);
+          case 'api': return c.ws('homey/app/api', { id, method: a[0], path: a[1], body: a[2] });
+          case 'alert': M.toast(a[0]); M.haptic('light'); return Promise.resolve(null);
+          case 'confirm': M.haptic('warning'); return Promise.resolve(window.confirm(a[0]));
+          case 'openURL': if (/^https?:/i.test(String(a[0]))) window.open(String(a[0]), '_blank'); return Promise.resolve(null);
+          case 'title': return Promise.resolve(null);
+          default: return Promise.reject(new Error('ukjent: ' + op));
+        }
+      };
+      const onMsg = (e) => {
+        if (e.source !== fr.contentWindow) return; // bare vår egen iframe
+        const d = e.data;
+        if (!d || d.kiHomey !== 1 || typeof d.op !== 'string') return;
+        run(d.op, Array.isArray(d.args) ? d.args : []).then((v) => reply(d, v), (er) => reply(d, null, c.errText(er)));
+      };
+      window.addEventListener('message', onMsg);
+      const stop = new MutationObserver(() => { if (!fr.isConnected) { window.removeEventListener('message', onMsg); stop.disconnect(); } });
+      stop.observe(root, { childList: true, subtree: true });
+      // dra i siden scroller iframen, ikke arket (og sveip-tilbake fra kanten virker fortsatt)
+      ['touchstart', 'touchmove'].forEach((t) => fr.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));
+      setTimeout(() => { if (!st.ready) { st.ready = true; fr.style.opacity = '1'; const sp = box.querySelector('.em'); if (sp && sp.parentElement) sp.parentElement.remove(); } }, 4500);
+    },
+  });
+
+  /* ------------------------------------------------------------ i Homey-appen åpner Innstillinger appene */
+  const open0 = M.ha.open;
+  const HOMEY_PAGES = new Set(['homey-apps', 'homey-app', 'homey-app-page']);
+  M.ha.open = function (page, args) {
+    if (isHomey(hassNow()) && !HOMEY_PAGES.has(page)) page = 'homey-apps';
+    return open0.call(M.ha, page, args);
+  };
+  M.ha.homeyApps = { appOf, buildDoc, isHomey };
+})();

@@ -469,7 +469,7 @@
       if (h && h.user && h.user.is_admin === false) { M.toast(T('Bare administratorer kan endre Home Assistant-innstillinger', 'Only administrators can change Home Assistant settings'), { type: 'error' }); return null; }
       reg.load(h, true).then(() => { if (cur) cur.render(); });
       cur = new Ctl(page && PAGES[page] ? page : 'hub', args);
-      if (page && page !== 'hub' && PAGES[page]) { cur.stack.unshift({ id: 'hub', args: {}, st: {} }); }
+      if (page && page !== 'hub' && PAGES[page] && !PAGES[page].root) { cur.stack.unshift({ id: 'hub', args: {}, st: {} }); } // root-sider (Homey-apper) har ingen HA-hub under seg
       return cur;
     },
     get current() { return cur; },

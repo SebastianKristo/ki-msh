@@ -61,6 +61,18 @@ export const insightValues = () => Array.from({ length: 48 }, (_, i) => ({ t: ne
 
 export const RAW = () => ({ url: 'http://homey.test', devices: JSON.parse(JSON.stringify(DEVICES)), zones: ZONES, flows: FLOWS, advflows: ADVFLOWS, folders: FOLDERS, users: USERS, variables: VARIABLES, geo: GEO, weather: null });
 
+// Homey-apper (Fiks 67 B): to av våre egne (utelys har egen innstillingsside i appen) og én fra App Store
+export const APPS = {
+  'no.kristo.utelys': { id: 'no.kristo.utelys', name: { en: 'Smart Outdoor Lights', no: 'Smart utelys' }, version: '1.3.0', state: 'running', enabled: true, settings: true, origin: 'devkit_install', author: { name: 'Sebastian Kristoffersen' } },
+  'no.kristo.esphomefan': { id: 'no.kristo.esphomefan', name: { en: 'ESPHome Relay Fan', no: 'ESPHome Relévifte' }, version: '1.0.2', state: 'crashed', enabled: true, settings: false, origin: 'devkit_install', author: { name: 'Sebastian Kristoffersen' } },
+  'com.philips.hue.zigbee': { id: 'com.philips.hue.zigbee', name: { en: 'Philips Hue' }, version: '7.1.0', state: 'running', enabled: true, settings: false, origin: 'appstore', author: { name: 'Athom' }, updateAvailable: true },
+};
+export const APP_SETTINGS = {
+  'no.kristo.utelys': { config: { enabled: true, devices: ['d6'], nightBreak: { enabled: true, off: '23:30', on: '06:00' }, lux: { deviceId: null, threshold: 30 } }, lastWanted: true },
+  'no.kristo.esphomefan': { host: '192.168.1.40', port: 6053, debug: false },
+  'com.philips.hue.zigbee': {},
+};
+
 // API-svar per sti (GET) for page.route
 export const API = {
   'manager/devices/device/': () => DEVICES,
@@ -73,6 +85,22 @@ export const API = {
   'manager/logic/variable/': () => VARIABLES,
   'manager/system/': () => ({ homeyName: 'Homey Pro', homeyVersion: '12.4.0' }),
   'manager/geolocation/': () => GEO,
+  'manager/apps/app/': () => APPS,
+  ...Object.fromEntries(Object.keys(APP_SETTINGS).map((id) => ['manager/apps/app/' + id + '/setting', () => APP_SETTINGS[id]])),
+  // appens eget Web API (api.js) – det utelys-siden henter ved oppstart
+  // (samme form som getStatus/listLightDevices/listZones i homey-utelys/app.js)
+  'app/no.kristo.utelys/status': () => {
+    const now = Date.now();
+    return {
+      lat: 59.91, lng: 10.75, enabled: true, lightsOn: true, estimatedLux: 12, timezone: 'Europe/Oslo', altitude: -4.2, dark: true, lux: null,
+      wanted: true, reason: 'Etter solnedgang', pausedUntil: null, nowMinutes: 1050,
+      forecast: [{ t: now + 5 * 36e5, on: false }, { t: now + 13 * 36e5, on: true }],
+      curve: Array.from({ length: 145 }, (_, i) => +(-20 + 30 * Math.sin(Math.PI * (i - 36) / 72)).toFixed(2)),
+      log: [{ t: now - 36e5, msg: 'Utelys tent (skumring)' }],
+    };
+  },
+  'app/no.kristo.utelys/devices': () => [{ id: 'd6', name: 'Kaffetrakter', zoneId: 'z3', zone: 'Kjøkken', class: 'socket', icon: null, onoff: true, lux: false, on: false }],
+  'app/no.kristo.utelys/zones': () => Object.values(ZONES).map((z) => ({ id: z.id, name: z.name, parent: z.parent || null })),
 };
 
 // met.no locationforecast (kort utdrag)
