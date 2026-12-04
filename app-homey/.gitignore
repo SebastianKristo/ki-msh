@@ -3,3 +3,4 @@ www/
 # android/ og ios/ lages fra app/ av scripts/native.mjs (egen appId og navn), så de native prosjektene holdes like
 android/
 ios/
+model
