@@ -28,6 +28,10 @@ const FG = svg('4 4 56 56', MARK);                                              
 
 writeFileSync(join(app, 'assets', 'icon.svg'), ICON);
 writeFileSync(join(app, 'prototype', 'icon.svg'), ICON_ROUND);
+// README/HACS (docs/images/icon.svg + icon.png) og rot-ikonet bruker samme avrundede merke
+const repo = join(app, '..');
+writeFileSync(join(repo, 'docs', 'images', 'icon.svg'), ICON_ROUND.replace(/width="1024" height="1024"/, 'width="256" height="256"'));
+writeFileSync(join(repo, 'icon.svg'), ICON_ROUND);
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ deviceScaleFactor: 1 });
@@ -53,6 +57,8 @@ await render(join(app, 'assets', 'icon-foreground.png'), 1024, 1024, FG, { alpha
 await render(join(app, 'assets', 'icon-background.png'), 1024, 1024, `<div style="width:1024px;height:1024px;background:${BG}"></div>`);
 await render(join(app, 'assets', 'splash.png'), 2732, 2732, splash(2732, 2732, SPLASH_BG));
 await render(join(app, 'assets', 'splash-dark.png'), 2732, 2732, splash(2732, 2732, SPLASH_BG));
+
+await render(join(repo, 'docs', 'images', 'icon.png'), 256, 256, sized(ICON_ROUND, 256), { alpha: true });
 
 // iOS
 const ios = join(app, 'ios', 'App', 'App', 'Assets.xcassets');
