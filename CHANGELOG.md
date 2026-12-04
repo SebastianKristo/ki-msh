@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Nytt app-ikon · Skjold Lab-merket
+## 1.11.0 · Nytt app-ikon i Skjold Lab-formspråket
 - **Nytt ikon for KI MSH og KI MSH Homey** i samme formspråk som Skjold Lab: fem avrundede staver i lys (`#F2F2EE`) med gull (`#D9A441`) i midten, på `#151516`. Skjold-merket henger ned som et skjold. KI MSH står opp som en husgavl, og gull-staven er delt i en dør nede og et lys i mønet.
 - `node app/scripts/icons.mjs` lager alt fra én kilde: iOS AppIcon (uten alfa) og Splash, Android-mipmaps (vanlig, rund, adaptiv forgrunn/bakgrunn) og alle splash-størrelser, `app/assets/*`, og `app/prototype/icon.svg` (onboarding/web i begge appene). KI MSH Homey får ikonet via `native.mjs`.
 
