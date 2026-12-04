@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Fiks 68 · Header, navbar, popups og mini-spiller på mobil
+## 1.12.0 · Fiks 68: header, navbar, popups og mini-spiller på mobil
 - **Header:** navnet og personbildene står på samme linje. Har navnet ikke plass, krymper bildene og overlapper hverandre (med ring) før de flyttes til egen rad (`src/20-hjem-header.js`, `fixedSteps`).
 - **Prosa:** «Det er 21 lys på» heter nå «Vi har 21 lys på» (engelsk «We have 21 lights on», ikke «It is …»).
 - **Glimt-boblen** på Hjem er borte. Glimt åpnes fra Innstillinger, og boblen kan slås på igjen der («Glimt-knappen på Hjem», ny nøkkel `bubble2`, av som standard).
