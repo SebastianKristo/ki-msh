@@ -776,7 +776,8 @@
     .nm b{font-size:22px;font-weight:600;letter-spacing:-0.01em}
     .nm span{font-size:13px;color:var(--ki-text-3, var(--gray600,#7f7f7f))}
     .seg{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:26px;background:var(--ki-bg, var(--gray000,#232323));touch-action:none;user-select:none;cursor:pointer}
-    .seg .ind{position:absolute;top:4px;bottom:4px;width:calc((100% - 8px) / 2);border-radius:22px;pointer-events:none;transition:left .5s cubic-bezier(.34,1.4,.64,1),transform .45s cubic-bezier(.34,1.8,.64,1),background .35s}
+    .seg .ind{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 2);border-radius:22px;pointer-events:none;will-change:translate;transition:translate var(--ki-spring-bouncy-d,.5s) var(--ki-spring-bouncy,cubic-bezier(.34,1.4,.64,1)),transform .45s cubic-bezier(.34,1.8,.64,1),background .35s} /* Fiks 67: flyttes med translate (Apple-fjær) */
+    .seg.drag .ind{transition:transform .45s cubic-bezier(.34,1.8,.64,1),background .35s}
     .seg.drag .ind{background:linear-gradient(180deg,rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.3*var(--ki-wa-k,1)),var(--ki-wa-max,1))),rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.1*var(--ki-wa-k,1)),var(--ki-wa-max,1))))!important;box-shadow:inset 0 1px 0 rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.6*var(--ki-wa-k,1)),var(--ki-wa-max,1))),inset 0 0 0 .5px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.35*var(--ki-wa-k,1)),var(--ki-wa-max,1))),0 8px 20px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.35*var(--ki-ka-k,1))));transform:scale(1.08,1.12);transition:transform .25s cubic-bezier(.34,1.8,.64,1),background .2s}
     .seg .o{position:relative;z-index:1;height:48px;border-radius:22px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;color:var(--ki-text-2, #afafaf);transition:color .25s}
     .seg .o.on{color:var(--ki-on-accent, #232323)}
@@ -840,7 +841,7 @@
   M.hjemSegDrag = function (seg, e, pick) {
     const r = seg.getBoundingClientRect(), n = 2, ind = seg.querySelector('.ind');
     const xOf = (ev) => M.clamp((ev.clientX - r.left - 4) / Math.max(1, r.width - 8), 0, 1);
-    const place = (x) => { const pos = M.clamp(x, 0.5 / n, 1 - 0.5 / n); if (ind) ind.style.left = `calc(4px + (100% - 8px) * ${pos - 0.5 / n})`; };
+    const place = (x) => { const pos = M.clamp(x, 0.5 / n, 1 - 0.5 / n); if (ind) ind.style.translate = `${((pos - 0.5 / n) * n * 100).toFixed(3)}% 0`; };
     try { seg.setPointerCapture(e.pointerId); } catch (x) { /* */ }
     seg.classList.add('drag');
     let last = Math.floor(xOf(e) * n);
@@ -850,7 +851,7 @@
       seg.removeEventListener('pointermove', mv); seg.removeEventListener('pointerup', up); seg.removeEventListener('pointercancel', up);
       seg.classList.remove('drag');
       const i = Math.min(n - 1, Math.floor(xOf(ev) * n));
-      if (ind) ind.style.left = '';
+      if (ind) ind.style.translate = '';
       seg.__dragged = true; setTimeout(() => { seg.__dragged = false; }, 50);
       pick(i);
     };
@@ -1874,7 +1875,7 @@
         const q = pend[key];
         if (q && onOf(X.st) === q.want) { clearTimeout(q.timer); delete pend[key]; }
       };
-      const segH = (key, idx, opts, X) => `<div class="seg ${X.ro ? 'ro' : ''} ${X.off ? 'off' : ''}" data-seg="${key}" aria-disabled="${X.ro}"><span class="ind" style="left:calc(4px + (100% - 8px) * ${idx / 2});background:${opts[idx][3]}"></span>${opts.map(([icon, label], i) => `<span class="o ${i === idx ? 'on' : ''}" ${X.ro ? '' : `data-a="seg" data-seg="${key}" data-i="${i}" data-haptic="selection"`} role="button" aria-pressed="${i === idx}">${M.icon(icon, 20)}${esc(label)}</span>`).join('')}</div>${X.hint ? `<span class="hint">${esc(X.hint)}</span>` : ''}`;
+      const segH = (key, idx, opts, X) => `<div class="seg ${X.ro ? 'ro' : ''} ${X.off ? 'off' : ''}" data-seg="${key}" aria-disabled="${X.ro}"><span class="ind" style="translate:${idx * 100}% 0;background:${opts[idx][3]}"></span>${opts.map(([icon, label], i) => `<span class="o ${i === idx ? 'on' : ''}" ${X.ro ? '' : `data-a="seg" data-seg="${key}" data-i="${i}" data-haptic="selection"`} role="button" aria-pressed="${i === idx}">${M.icon(icon, 20)}${esc(label)}</span>`).join('')}</div>${X.hint ? `<span class="hint">${esc(X.hint)}</span>` : ''}`;
       const render = () => {
         const { p, Z, S } = info();
         settle('zone', Z); settle('sleep', S);

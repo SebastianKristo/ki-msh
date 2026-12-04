@@ -952,8 +952,47 @@
   // 300 ms, pillene skjult under morfen). Ingen animasjon: allerede aktiv fane, rett etter glass-dra/fane-dra
   // (MSH.glassDragEnd()), MSH.animOff() (Liquid Glass-animasjon av i «Tilpass Hjem» → Faner, prefers-reduced-motion).
   // Ingen haptic her – kortets egen haptic('selection') ved fanebytte er den eneste.
-  const LENS_CSS = { position: 'absolute', left: '0', top: '0', zIndex: '3', pointerEvents: 'none', borderRadius: '999px', background: 'linear-gradient(180deg, rgb(255 255 255/0.32), rgb(255 255 255/0.1))', boxShadow: 'inset 0 1px 0 rgb(255 255 255/0.65), inset 0 -1px 1px rgb(255 255 255/0.18), inset 0 0 0 0.5px rgb(255 255 255/0.4), 0 10px 24px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.35*var(--ki-ka-k,1))))', backdropFilter: 'blur(1.5px) saturate(210%) brightness(1.12) contrast(1.06)', WebkitBackdropFilter: 'blur(1.5px) saturate(210%) brightness(1.12) contrast(1.06)', opacity: '0' }; // linsen er klar: forstørrer og bryter lyset, nesten uten uskarphet
+  const LENS_CSS = { position: 'absolute', left: '0', top: '0', zIndex: '3', pointerEvents: 'none', borderRadius: '999px', background: 'linear-gradient(180deg, rgb(255 255 255/0.32), rgb(255 255 255/0.1))', boxShadow: 'inset 0 1px 0 rgb(255 255 255/0.65), inset 0 -1px 1px rgb(255 255 255/0.18), inset 0 0 0 0.5px rgb(255 255 255/0.4), 0 10px 24px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.35*var(--ki-ka-k,1))))', opacity: '0', transformOrigin: '0 0', willChange: 'transform' }; // Fiks 67: ingen backdrop-filter på linsen som beveger seg (blur må regnes om hver frame = hakking); den er plassert med transform (kompositoren) i stedet for left/top/width/height
   MSH.GLASS_LENS = LENS_CSS;
+  // Fiks 67 · Apple-fjær: SwiftUI Spring(duration:bounce:) (developer.apple.com/documentation/swiftui/spring) – den
+  // samme fjæra som Liquid Glass bruker (.smooth = 0,5 s uten sprett, .snappy = sprett 0,15, .bouncy = 0,3).
+  //   ω0 = 2π/duration, ζ = 1 − bounce (bounce < 0: ζ = 1/(1 + bounce)), p(t) = løsningen av den dempede fjæra fra 0 til 1.
+  //   MSH.spring({ duration, bounce }) → { p(u) (u = 0..1 av total tid), ms (til fjæra står stille), easing (CSS linear(),
+  //   reserve cubic-bezier), css: 'ms easing' }. Brukes av WAAPI og CSS-overganger – alt animeres med transform/opacity.
+  //   :root får --ki-spring-smooth/-snappy/-bouncy (easing) og -d (varighet) til CSS-overganger i kortene.
+  const SPRINGS = new Map();
+  let linOk = null;
+  MSH.spring = function (o = {}) {
+    const duration = o.duration || 0.5, bounce = o.bounce || 0, key = duration + '|' + bounce;
+    if (SPRINGS.has(key)) return SPRINGS.get(key);
+    const w0 = 2 * Math.PI / duration, z = bounce >= 0 ? 1 - bounce : 1 / (1 + bounce);
+    const pos = (t) => {
+      if (z < 1) { const wd = w0 * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w0 * t) * (Math.cos(wd * t) + (z * w0 / wd) * Math.sin(wd * t)); }
+      if (z === 1) return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+      const q = Math.sqrt(z * z - 1), r1 = -w0 * (z - q), r2 = -w0 * (z + q);
+      return 1 - (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r2 - r1);
+    };
+    let T = 0;
+    for (let t = 0; t < 3; t += 1 / 240) if (Math.abs(1 - pos(t)) > 0.0025) T = t; // tiden fjæra trenger for å stå stille
+    T = Math.max(duration * 0.6, T + 1 / 240);
+    const N = 48, pts = [];
+    for (let i = 0; i <= N; i++) pts.push(i === N ? 1 : +pos(T * i / N).toFixed(4));
+    if (linOk == null) { try { linOk = !!(window.CSS && CSS.supports('transition-timing-function', 'linear(0, 1)')); } catch (e) { linOk = false; } }
+    const easing = linOk ? `linear(${pts.join(', ')})` : bounce > 0.1 ? 'cubic-bezier(.34,1.4,.64,1)' : 'cubic-bezier(.2,.8,.2,1)';
+    const ms = Math.round(T * 1000);
+    const S = { duration, bounce, ms, easing, css: `${ms}ms ${easing}`, p: (u) => (u >= 1 ? 1 : u <= 0 ? 0 : pos(u * T)) };
+    SPRINGS.set(key, S);
+    return S;
+  };
+  MSH.SPRING = { smooth: { duration: 0.5, bounce: 0 }, snappy: { duration: 0.5, bounce: 0.15 }, bouncy: { duration: 0.5, bounce: 0.3 } };
+  (() => {
+    try {
+      if (document.getElementById('msh-springs')) return;
+      const st = document.createElement('style'); st.id = 'msh-springs';
+      st.textContent = ':root{' + Object.keys(MSH.SPRING).map((k) => { const S = MSH.spring(MSH.SPRING[k]); return `--ki-spring-${k}:${S.easing};--ki-spring-${k}-d:${S.ms}ms`; }).join(';') + '}';
+      (document.head || document.documentElement).appendChild(st);
+    } catch (e) { /* */ }
+  })();
   let gdEndT = 0;
   MSH.glassDragEnd = () => { gdEndT = Date.now(); }; // kalles av glass-dra og fane-dra ved slipp
   const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
@@ -1088,7 +1127,11 @@
       if (s.dead) return;
       if (!l.isConnected) c.appendChild(l);
       const op = l.offsetParent || c, r = op.getBoundingClientRect(), k = op.offsetWidth ? r.width / op.offsetWidth : 1;
-      Object.assign(l.style, { left: (x - r.left) / k - op.clientLeft + op.scrollLeft + 'px', top: (y - r.top) / k - op.clientTop + op.scrollTop + 'px', width: w / k + 'px', height: h / k + 'px' });
+      // Fiks 67: posisjon med transform (kompositoren), størrelse bare når den faktisk endres
+      const W = (w / k).toFixed(2) + 'px', H = (h / k).toFixed(2) + 'px';
+      if (l.style.width !== W) l.style.width = W;
+      if (l.style.height !== H) l.style.height = H;
+      l.style.transform = `translate3d(${((x - r.left) / k - op.clientLeft + op.scrollLeft).toFixed(2)}px,${((y - r.top) / k - op.clientTop + op.scrollTop).toFixed(2)}px,0)`;
       if (s.fw) s.fw.reset();
     };
     // Glid linsen til el (ferske mål, f.eks. aktiv fane som ble bredere ved valg: ikon → ikon + navn) og fullfør etterpå.
@@ -1098,10 +1141,10 @@
       const r = el && el.nodeType === 1 && el.isConnected ? el.getBoundingClientRect() : null;
       const cur = l.getBoundingClientRect();
       if (!r || !r.width || (Math.abs(r.left - cur.left) <= 1 && Math.abs(r.width - cur.width) <= 1 && Math.abs(r.top - cur.top) <= 1 && Math.abs(r.height - cur.height) <= 1)) { s.finish(); return; }
-      const e = `${ms}ms cubic-bezier(.3,.8,.3,1)`;
-      l.style.transition = `left ${e}, top ${e}, width ${e}, height ${e}`;
+      const S = MSH.spring({ duration: Math.max(0.2, ms / 1000 * 1.5), bounce: 0.12 }); // Apple-fjær (Fiks 67)
+      l.style.transition = `transform ${S.css}, width ${S.css}, height ${S.css}`;
       s.place(r.left, r.top, r.width, r.height);
-      s.timers.push(setTimeout(() => s.finish(), ms));
+      s.timers.push(setTimeout(() => s.finish(), Math.round(S.ms * 0.85)));
     };
     s.finish = () => {
       if (s.fin || s.dead) return;
@@ -1138,7 +1181,7 @@
     LENSES.set(c, s);
     return s;
   };
-  // Trykk: WAAPI-morf fra → til på 300 ms (cubic-bezier(.3,.8,.3,1), lett strekk midtveis), fill: forwards. Både fra- og
+  // Trykk: WAAPI-morf fra → til med Apple-fjær (Fiks 67: bare transform, se under), fill: forwards. Både fra- og
   // til-knappen er skjult under morfen, så rosa bare finnes i linsen. Til slutt vises den ekte pillen og linsen fjernes.
   // Fiks 24.2 (fasit glass-drag.js tapMorph): startfanen (from) måles FØR klikket og linsen legges der; målfanen måles
   // først i neste rAF, ETTER at fanebyttet er rendret (ikon → ikon + navn gjør den bredere), og linsen animeres dit.
@@ -1153,9 +1196,11 @@
     // klient-rect → lokale koordinater i linsens containing block (skala fra Bubble-transform + scroll)
     const loc = (el) => { const op = l.offsetParent || host, orr = op.getBoundingClientRect(), k = op.offsetWidth ? orr.width / op.offsetWidth : 1, r = el.getBoundingClientRect(); return { x: (r.left - orr.left) / k - op.clientLeft + op.scrollLeft, y: (r.top - orr.top) / k - op.clientTop + op.scrollTop, w: r.width / k, h: r.height / k }; };
     const A = loc(from);
-    const f = (x, y, w, h, t) => ({ left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', transform: t });
-    Object.assign(l.style, { transition: 'none', ...f(A.x, A.y, A.w, A.h, '') });
-    const an = l.animate([f(A.x, A.y, A.w, A.h, 'scale(1)'), f(A.x, A.y, A.w, A.h, 'scale(1)')], { duration: 460, easing: 'linear', fill: 'forwards' });
+    // Fiks 67: linsen har målfanens størrelse og flyttes/strekkes bare med transform (translate + scale, origin 0 0) –
+    // ingen left/top/width/height i animasjonen, så alt går på kompositoren uten layout eller omtegning per frame.
+    const tf = (x, y, w, h, W, H) => `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) scale(${(w / W).toFixed(4)},${(h / H).toFixed(4)})`;
+    Object.assign(l.style, { transition: 'none', width: A.w + 'px', height: A.h + 'px', transform: tf(A.x, A.y, A.w, A.h, A.w, A.h) });
+    const an = l.animate([{ transform: tf(A.x, A.y, A.w, A.h, A.w, A.h) }, { transform: tf(A.x, A.y, A.w, A.h, A.w, A.h) }], { duration: 460, easing: 'linear', fill: 'forwards' });
     an.pause();
     s.an = an;
     an.oncancel = () => s.finish(); // Fiks 20.18: avbrutt (fanen byttes midt i, siden skjult) → linsen fjernes alltid
@@ -1171,24 +1216,33 @@
       s.hide(T);
       const B = loc(T);
       const ax = opt.axis || (Math.abs(B.x + B.w / 2 - A.x - A.w / 2) >= Math.abs(B.y + B.h / 2 - A.y - A.h / 2) ? 'x' : 'y');
-      const cx = (A.x + A.w / 2 + B.x + B.w / 2) / 2, cy = (A.y + A.h / 2 + B.y + B.h / 2) / 2;
-      const W = ax === 'x' ? Math.max(A.w, B.w) * 1.15 : (A.w + B.w) / 2, H = ax === 'y' ? Math.max(A.h, B.h) * 1.15 : (A.h + B.h) / 2;
+      // Gelé-morf (Liquid Glass, glassEffectID-overgang): linsen følger en Apple-fjær (Spring(duration: .42, bounce: .2)),
+      // løftes litt mens den flyttes, strekkes i fartsretningen (farten = fjærens deriverte, mer strekk ved lengre hopp),
+      // svinger så vidt forbi målet og setter seg. Fjæra samples til keyframes – samme kurve som SwiftUI.
+      const S = MSH.spring({ duration: 0.42, bounce: 0.2 });
+      const acx = A.x + A.w / 2, acy = A.y + A.h / 2, bcx = B.x + B.w / 2, bcy = B.y + B.h / 2;
+      const dist = Math.hypot(bcx - acx, bcy - acy), reach = Math.min(1, dist / Math.max(1, ax === 'x' ? A.w : A.h));
+      const N = Math.max(12, Math.min(40, Math.round(S.ms / 16))), du = 1 / N, kf = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, p = S.p(u), v = (S.p(Math.min(1, u + du / 2)) - S.p(Math.max(0, u - du / 2))) / du; // v ≈ dp/du
+        const lift = i === N ? 0 : 0.06 * Math.sin(Math.PI * Math.min(1, Math.max(0, p)));
+        const st = i === N ? 0 : Math.min(0.28, 0.07 * Math.abs(v) * reach);
+        let w = A.w + (B.w - A.w) * p, h = A.h + (B.h - A.h) * p;
+        w *= 1 + lift + (ax === 'x' ? st : -st * 0.35); h *= 1 + lift + (ax === 'y' ? st : -st * 0.35);
+        const cx = acx + (bcx - acx) * p, cy = acy + (bcy - acy) * p;
+        kf.push({ offset: u, transform: tf(cx - w / 2, cy - h / 2, w, h, B.w, B.h) });
+      }
+      kf[N] = { offset: 1, transform: tf(B.x, B.y, B.w, B.h, B.w, B.h) };
       try {
-        an.effect.setKeyframes([
-          // Gelé-morf (Liquid Glass): løftes og vokser når den tas, strekkes i fartsretningen, svinger litt forbi målet og
-          // setter seg med fjær. Fart og strekk følger avstanden.
-          { offset: 0, easing: 'cubic-bezier(.3,0,.2,1)', ...f(A.x, A.y, A.w, A.h, 'scale(1)') },
-          { offset: 0.14, easing: 'cubic-bezier(.4,0,.2,1)', ...f(A.x - A.w * 0.04, A.y - A.h * 0.06, A.w * 1.08, A.h * 1.12, 'scale(1)') },
-          { offset: 0.5, easing: 'cubic-bezier(.2,0,.1,1)', ...f(cx - W * 0.56, cy - H / 2, W * 1.12, H, ax === 'x' ? 'scale(1.04, 0.9)' : 'scale(0.9, 1.04)') },
-          { offset: 0.78, easing: 'cubic-bezier(.3,0,.3,1)', ...(() => { const dx = Math.sign(B.x - A.x) * Math.min(6, Math.abs(B.x - A.x) * 0.04), dy = Math.sign(B.y - A.y) * Math.min(6, Math.abs(B.y - A.y) * 0.04); return f(B.x + dx, B.y + dy, B.w, B.h, ax === 'x' ? 'scale(0.97, 1.04)' : 'scale(1.04, 0.97)'); })() },
-          { offset: 1, ...f(B.x, B.y, B.w, B.h, 'scale(1)') },
-        ]);
+        l.style.width = B.w + 'px'; l.style.height = B.h + 'px';
+        an.effect.setKeyframes(kf);
+        an.effect.updateTiming({ duration: S.ms });
       } catch (e) { s.finish(); return; }
       s.fw = MSH.lensFollow(l, T); // rammene er regnet fra start – følg målet hvis raden scroller / layouten flytter seg
       an.onfinish = () => s.finish();
       an.play();
       // Fiks 20.18: onfinish som aldri kommer → sikkerhets-timeout fjerner linsen alltid
-      s.timers.push(setTimeout(() => s.finish(), 560));
+      s.timers.push(setTimeout(() => s.finish(), S.ms + 100));
     };
     requestAnimationFrame(go);
     s.timers.push(setTimeout(() => { if (!s.target) s.finish(); }, 250)); // rAF kommer aldri (skjult side) → rydd
@@ -1210,40 +1264,68 @@
     const bg = its.filter(hasBg); // fasit: aktiv knapp er den som har bakgrunn
     return bg.length === 1 ? bg[0] : null;
   };
-  // Glansen følger telefonen (deviceorientation → --ki-gl-tilt, arver inn i alle shadow roots). Grovt og dempet, ingen
-  // omtegning oftere enn hver 3. ramme. Av ved «reduser bevegelse».
+  // Glansen følger telefonen (deviceorientation → --ki-gl-tilt, arver inn i alle shadow roots). Fiks 67: en ny vinkel
+  // tegner alle glassflater på nytt, så den skrives bare når brukeren ikke rører skjermen eller scroller (300 ms stille),
+  // maks hvert 250. ms og først ved ≥ 2° endring – aldri midt i en animasjon eller et dra. Av ved «reduser bevegelse».
+  let busyT = 0;
+  const busy = () => { busyT = performance.now(); };
+  ['pointerdown', 'pointermove', 'wheel', 'touchmove'].forEach((t) => window.addEventListener(t, busy, { capture: true, passive: true }));
+  window.addEventListener('scroll', busy, { capture: true, passive: true });
   (() => {
     let last = 0, raf = 0, val = 0;
     const set = () => { raf = 0; document.documentElement.style.setProperty('--ki-gl-tilt', val.toFixed(1) + 'deg'); };
     window.addEventListener('deviceorientation', (e) => {
       // bare når glansen faktisk vises (glass-tema, ikke ytelsesmodus): ellers ville hver skriving restilt hele dokumentet for ingenting
-      if (reduced() || e.gamma == null || (MSH.perf && MSH.perf.lite) || !MSH.glassOn()) return; const now = performance.now(); if (now - last < 50) return; last = now;
-      const v = Math.max(-24, Math.min(24, e.gamma * 0.6)); if (Math.abs(v - val) < 0.8) return; val = v; if (!raf) raf = requestAnimationFrame(set);
+      if (reduced() || e.gamma == null || (MSH.perf && MSH.perf.lite) || !MSH.glassOn()) return;
+      const now = performance.now(); if (now - last < 250 || now - busyT < 300) return;
+      const v = Math.round(Math.max(-24, Math.min(24, e.gamma * 0.6))); if (Math.abs(v - val) < 2) return; last = now; val = v; if (!raf) raf = requestAnimationFrame(set);
     }, { passive: true });
   })();
-  // Trykk på glass: kontrollen løftes og vokser litt med fjær, og et lys tennes der fingeren er (Liquid Glass «interactive»).
+  // Trykk på glass (Liquid Glass «.interactive()», Fiks 67): kontrollen vokser litt med Apple-fjær (.snappy inn, .bouncy
+  // ut) og et lys tennes der fingeren er. Lyset er et eget lag (span, z-index −1 i glassflatens stablingskontekst – under
+  // innholdet, over bakgrunnen) som bare tones inn/ut med opacity: glassflaten og bluren bak tegnes aldri om.
+  // Glassflaten finnes én gang per element (WeakMap) i stedet for getComputedStyle på hele stien ved hvert trykk.
   // Gjelder knapper som ligger i en glassflate (navbar, mini-spiller, menyer, segmentrader). Én global lytter.
   (() => {
-    const isGlass = (el) => { try { const cs = getComputedStyle(el); const b = cs.backdropFilter || cs.webkitBackdropFilter; return b && b !== 'none'; } catch (e) { return false; } };
+    const GL = new WeakMap();
+    let gv = 0; // glass av/på eller tema byttet → les på nytt
+    window.addEventListener('ki-theme-change', () => { gv++; });
+    window.addEventListener('ki-glass-change', () => { gv++; });
+    const isGlass = (el) => {
+      const c = GL.get(el);
+      if (c && c.v === gv) return c.g;
+      let g = 0; // 0 = ikke glass, 1 = glass, 2 = glass som kan ha lyslaget (posisjonert)
+      try { const cs = getComputedStyle(el); const b = cs.backdropFilter || cs.webkitBackdropFilter; g = b && b !== 'none' ? (cs.position !== 'static' ? 2 : 1) : 0; } catch (e) { g = 0; }
+      GL.set(el, { v: gv, g });
+      return g;
+    };
     let cur = null;
-    const SPRING = 'cubic-bezier(.34,1.56,.64,1)';
+    const IN = () => MSH.spring(MSH.SPRING.snappy), OUT = () => MSH.spring({ duration: 0.45, bounce: 0.35 });
     const up = () => {
-      if (!cur) return; const { btn, glass, bg, an } = cur; cur = null;
-      try { if (an) an.cancel(); btn.animate([{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: 380, easing: SPRING, composite: 'add' }); } catch (e) { /* */ }
-      if (glass) setTimeout(() => { glass.style.backgroundImage = bg; }, 120);
+      if (!cur) return; const { btn, hl, an } = cur; cur = null;
+      try { if (an) an.cancel(); const S = OUT(); btn.animate([{ transform: 'scale(1.07)' }, { transform: 'scale(1)' }], { duration: S.ms, easing: S.easing, composite: 'add' }); } catch (e) { /* */ }
+      if (hl) { try { hl.animate([{ opacity: getComputedStyle(hl).opacity }, { opacity: 0 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).onfinish = () => hl.remove(); } catch (e) { hl.remove(); } setTimeout(() => hl.remove(), 600); }
     };
     window.addEventListener('pointerdown', (e) => {
       if (reduced() || MSH.animOff && MSH.animOff()) return;
       const path = e.composedPath ? e.composedPath() : [];
       const btn = path.slice(0, 6).find((n) => n && n.nodeType === 1 && n.matches && n.matches('button,[role="button"],[data-act],[data-a]'));
       if (!btn) return;
+      if (cur) up();
       const glass = path.slice(0, 9).find((n) => n && n.nodeType === 1 && n !== document.documentElement && n !== document.body && isGlass(n));
       if (!glass) return;
-      const r = glass.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      const bg = glass.style.backgroundImage, cs = getComputedStyle(glass).backgroundImage;
-      glass.style.backgroundImage = `radial-gradient(circle ${Math.max(60, Math.min(r.width, 180)) * 0.7}px at ${x}px ${y}px,rgb(255 255 255/0.2),rgb(255 255 255/0) 70%)${cs && cs !== 'none' ? ',' + cs : ''}`;
-      let an = null; try { an = btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }], { duration: 220, easing: SPRING, fill: 'forwards', composite: 'add' }); } catch (er) { /* */ }
-      cur = { btn, glass, bg, an };
+      let hl = null;
+      if (isGlass(glass) === 2) {
+      const r = glass.getBoundingClientRect(), k = glass.offsetWidth ? r.width / glass.offsetWidth : 1;
+      const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k, rad = Math.max(60, Math.min(r.width / k, 180)) * 0.7;
+      hl = document.createElement('span');
+      hl.__mshKeep = true; hl.setAttribute('aria-hidden', 'true');
+      hl.style.cssText = `position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;background:radial-gradient(circle ${rad.toFixed(0)}px at ${x.toFixed(0)}px ${y.toFixed(0)}px,rgb(255 255 255/0.2),rgb(255 255 255/0) 70%)`;
+      glass.appendChild(hl);
+      try { hl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out', fill: 'forwards' }); } catch (er) { hl.style.opacity = '1'; }
+      }
+      let an = null; try { const S = IN(); an = btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.07)' }], { duration: S.ms, easing: S.easing, fill: 'forwards', composite: 'add' }); } catch (er) { /* */ }
+      cur = { btn, hl, an };
     }, { capture: true, passive: true });
     window.addEventListener('pointerup', up, { capture: true, passive: true });
     window.addEventListener('pointercancel', up, { capture: true, passive: true });

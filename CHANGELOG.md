@@ -2,6 +2,29 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.10.0 · Liquid Glass med Apple-fjær · Homey-apper i KI MSH Homey
+- **Liquid Glass uten hakking** (Fiks 67, `src/00-base.js`). Animasjonene følger nå Apples egen oppskrift: SwiftUI `Spring(duration:bounce:)`, `.glassEffect(.interactive())` og `GlassEffectTransition`. Alt animeres med `transform` og `opacity` på kompositoren. Utseendet er det samme.
+  - **`MSH.spring({ duration, bounce })`** er Apples fjærformel (ω0 = 2π/varighet, ζ = 1 − sprett). Den gir CSS `linear()`-easing, varighet og p(t).
+    - `:root` får `--ki-spring-smooth/-snappy/-bouncy` (+ `-d`) til CSS-overganger.
+  - **Linsen** (trykk og dra mellom faner/segmenter):
+    - Den flyttes og strekkes bare med `translate`/`scale`, ikke `left/top/width/height`, så det blir ingen layout per frame.
+    - Den har ingen `backdrop-filter` mens den beveger seg.
+    - Gelé-morfen er samplet fra fjæra: den løftes, strekkes i fartsretningen og setter seg med sprett.
+  - **Trykk på glass:** lyset er et eget lag som bare tones (glassflaten tegnes ikke om). Knappen fjærer med `.snappy`/`.bouncy`. Glassflaten slås opp én gang (WeakMap), ikke med `getComputedStyle` på hele stien ved hvert trykk.
+  - **Glansen som følger telefonen** oppdateres bare når skjermen er i ro: maks hvert 250. ms, ved minst 2° endring, aldri under dra eller scroll.
+  - **Navbar-indikatoren**, Hjem-headerens segment og Media-segmentet flyttes med `transform`/`translate` og fjær. Indikatoren har ingen blur.
+  - **«Mer»-menyen** materialiseres med opasitet + skala og fjær, uten `filter: blur`-animasjon.
+  - Test: `node test/glass67-check.mjs`. Den sjekker fjærformelen, at linsen bare animeres med transform, ingen blur på linsen, og trykk-lyset.
+- **Homey-apper i KI MSH Homey** (Fiks 67 B, `src/69j-homey-apps.js`). Innstillinger i Homey-appen åpner «Homey-apper»:
+  - Mine apper (`no.kristo.*`) ligger øverst, med søk, versjon og status (krasjet, oppdatering).
+  - Hver app har status, en av/på-bryter og «Start på nytt». Under «Lagrede verdier» kan alt appen har lagret redigeres: av/på, tall, tekst og JSON. Verdier kan også legges til og fjernes.
+  - **Appens egen innstillingsside** (samme som i Homey-appen) kjører i en sandkasse-iframe som aldri når API-nøkkelen. En liten Homey-bro erstatter `/homey.js`: `Homey.get/set/unset`, `Homey.api` (appens Web API), `Homey.__` + `data-i18n`, alert/confirm og `ready`.
+    - Sidene til våre egne apper følger med appen: Smart utelys, OpenSprinkler, Squeezebox, Yale lokal Bluetooth og UniFi Access. De hentes med `app-homey/scripts/vendor-apps.mjs`.
+    - Andre apper bruker Homeys egen side om den finnes, ellers den generelle editoren.
+  - `live-homey.js` har fått `homey/apps` og `homey/app/settings|setting/set|setting/unset|restart|enable|api|page` (Homey Web API `manager/apps`, `/api/app/<id>/…`).
+  - API-nøkkelen må ha tilgangen «Apper». Mangler den, sier appen det tydelig.
+  - Test: `node test/homey-check.mjs` (87/87).
+
 ## 1.9.0 · KI MSH Homey – egen app for Homey Pro
 - **Ny app `app-homey/`** («KI MSH Homey», `no.kristo.kimsh.homey`): samme dashbord som HA-appen, med Homey Pro som datakilde. Den kan ligge ved siden av HA-appen.
   - `src/` kjøres uendret. `app-homey/web/live-homey.js` lager det samme `hass`-objektet fra Homeys lokale Web API:

@@ -1,0 +1,42 @@
+{
+  "no.kristo.opensprinkler": {
+    "name": {
+      "en": "OpenSprinkler",
+      "no": "OpenSprinkler"
+    },
+    "version": "2.2.3",
+    "repo": "sebastiankristo/homey-opensprinkler"
+  },
+  "no.kristo.squeezebox": {
+    "name": {
+      "en": "Squeezebox (Lyrion)",
+      "no": "Squeezebox (Lyrion)"
+    },
+    "version": "1.1.0",
+    "repo": "sebastiankristo/homey-squeezebox"
+  },
+  "no.kristo.utelys": {
+    "name": {
+      "en": "Smart Outdoor Lights",
+      "no": "Smart utelys"
+    },
+    "version": "1.3.0",
+    "repo": "sebastiankristo/homey-utelys"
+  },
+  "no.kristo.yaleble": {
+    "name": {
+      "en": "Yale Local Bluetooth",
+      "no": "Yale lokal Bluetooth"
+    },
+    "version": "3.3.0",
+    "repo": "sebastiankristo/homey-yale_doorman_bluetooth"
+  },
+  "no.kristo.unifiaccess": {
+    "name": {
+      "en": "UniFi Door Access",
+      "no": "UniFi dørtilgang"
+    },
+    "version": "1.1.0",
+    "repo": "homey-yale_doorman_bluetooth/unifi-door-access"
+  }
+}

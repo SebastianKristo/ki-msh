@@ -9,7 +9,7 @@ import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as H from '../app-homey/web/live-homey.js';
 import { createRequire } from 'node:module';
-import { RAW, API, DEVICES, MET, insightValues } from './mock-homey.mjs';
+import { RAW, API, DEVICES, MET, insightValues, APP_SETTINGS } from './mock-homey.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 let fails = 0, n = 0;
@@ -130,6 +130,17 @@ reset(); await hass.callService('input_boolean', 'toggle', { entity_id: 'input_b
 ok(last().some((c) => c.m === 'PUT' && c.p === 'manager/logic/variable/v1' && c.body.variable.value === true), 'input_boolean.toggle → logikk-variabel');
 reset(); await hass.callService('light', 'turn_off', {}, { area_id: 'stue' });
 ok(capPut('d1', 'onoff') && capPut('d2', 'onoff') && !capPut('d6', 'onoff'), 'mål på område (area_id) → alle lys i rommet, ikke andre rom');
+// Homey-apper (Fiks 67 B)
+const apps = await hass.callWS({ type: 'homey/apps' });
+ok(apps.length === 3 && apps[0].mine && apps[1].mine && !apps[2].mine && /^(Smart utelys|Smart Outdoor Lights)$/.test(apps.find((x) => x.id === 'no.kristo.utelys').name), 'homey/apps: liste, mine apper (no.kristo.*) først, navn på brukerens språk', apps.map((x) => [x.id, x.name, x.mine]));
+const av = await hass.callWS({ type: 'homey/app/settings', id: 'no.kristo.esphomefan' });
+ok(av.host === '192.168.1.40' && av.port === 6053, 'homey/app/settings → appens lagrede verdier');
+reset(); await hass.callWS({ type: 'homey/app/setting/set', id: 'no.kristo.esphomefan', name: 'port', value: 6054 });
+ok(last().some((c) => c.m === 'PUT' && c.p === 'manager/apps/app/no.kristo.esphomefan/setting/port' && c.body.value === 6054), 'homey/app/setting/set → PUT …/setting/<navn> { value }', last());
+reset(); await hass.callWS({ type: 'homey/app/api', id: 'no.kristo.utelys', method: 'POST', path: '/test', body: { on: true } });
+ok(last().some((c) => c.m === 'POST' && c.p === 'app/no.kristo.utelys/test' && c.body.on === true), 'homey/app/api → appens eget Web API (/api/app/<id>/…)', last());
+reset(); await hass.callWS({ type: 'homey/app/enable', id: 'com.philips.hue.zigbee', enabled: false }); await hass.callWS({ type: 'homey/app/restart', id: 'no.kristo.esphomefan' });
+ok(last().some((c) => c.m === 'PUT' && c.p === 'manager/apps/app/com.philips.hue.zigbee/disable') && last().some((c) => c.m === 'POST' && c.p === 'manager/apps/app/no.kristo.esphomefan/restart'), 'slå av app / start app på nytt', last());
 ok(calls.every((c) => c.p === 'manager/system/ping' || c.auth === 'Bearer key-123'), 'alle kall sender API-nøkkelen');
 await new Promise((r) => setTimeout(r, 80));
 const h2 = live.current();
@@ -231,6 +242,47 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   ok(rom.taklampe && rom.leselampe, 'rom-popupen (#stue) viser lysene fra Homey', rom);
   ok(!errors.length, 'ingen JS-feil etter at rom-popupen er åpnet', errors.slice(0, 5));
   await page.screenshot({ path: join(root, 'docs', 'homey-stue.png') });
+  // Homey-apper: Innstillinger → lista → Smart utelys → appens egen innstillingsside (sandkasse + Homey-bro)
+  await page.evaluate(() => { location.hash = ''; });
+  await page.waitForTimeout(500);
+  const deepTxt = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
+  const deepClick = (sel) => page.evaluate((sel) => { let hit = null; const walk = (r) => { if (hit) return; const x = r.querySelector(sel); if (x) { hit = x; return; } r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return !!hit; }, sel);
+  await page.evaluate(() => window.MSH.ha.open());
+  await page.waitForTimeout(1200);
+  const lt = await deepTxt();
+  ok(/Homey-apper/.test(lt) && /Mine apper/.test(lt) && /Smart utelys/.test(lt) && /ESPHome Relévifte/.test(lt) && /Philips Hue/.test(lt) && /Krasjet/.test(lt), 'Innstillinger i Homey-appen → Homey-apper (mine apper øverst, status)');
+  await page.screenshot({ path: join(root, 'docs', 'homey-apper.png') });
+  ok(await deepClick('[data-a="app"][data-v="no.kristo.esphomefan"]'), 'åpne en app uten egen side');
+  await page.waitForTimeout(900);
+  const et = await deepTxt();
+  ok(/Lagrede verdier/.test(et) && /192\.168\.1\.40/.test(await page.evaluate(() => { let v = ''; const walk = (r) => { r.querySelectorAll('input,textarea').forEach((i) => { v += ' ' + i.value; }); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return v; })), 'generell editor viser appens verdier (tekst/tall/av-på)');
+  puts.length = 0;
+  await page.evaluate(() => { let el = null; const walk = (r) => { if (el) return; el = r.querySelector('input[data-f="set:port"]'); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot && !el) walk(e.shadowRoot); }); }; walk(document); el.value = '6055'; el.dispatchEvent(new Event('change', { bubbles: true, composed: true })); });
+  await page.waitForTimeout(500);
+  ok(puts.some((x) => x.m === 'PUT' && x.p === 'manager/apps/app/no.kristo.esphomefan/setting/port' && JSON.parse(x.body).value === 6055), 'endret verdi lagres i Homey (PUT setting)', puts);
+  await deepClick('[data-a="back"]'); await page.waitForTimeout(600);
+  ok(await deepClick('[data-a="app"][data-v="no.kristo.utelys"]'), 'åpne Smart utelys');
+  await page.waitForTimeout(900);
+  ok(await deepClick('[data-a="page"]'), '«Åpne innstillinger» finnes for appen med egen side');
+  let fr = null;
+  for (let i = 0; i < 40 && !fr; i++) { await page.waitForTimeout(150); fr = page.frames().find((f) => f !== page.mainFrame() && f.url() === 'about:srcdoc'); }
+  ok(!!fr, 'appens egen innstillingsside lastes i en iframe');
+  if (fr) {
+    await fr.waitForFunction(() => window.Homey && document.body && document.body.textContent.length > 50, null, { timeout: 8000 }).catch(() => {});
+    const fi = await fr.evaluate(() => ({ homey: typeof window.Homey.api, dark: document.documentElement.classList.contains('homey-dark-mode'), origin: (() => { try { return String(parent.document.title).length >= 0 && 'same'; } catch (e) { return 'sandboxed'; } })() }));
+    ok(fi.homey === 'function' && fi.origin === 'sandboxed', 'siden kjører i sandkasse (når ikke dashbordet/API-nøkkelen) med Homey-broen', fi);
+    const cfg = await fr.evaluate(() => new Promise((res) => window.Homey.get('config', (e, v) => res(e ? 'ERR ' + e.message : v))));
+    ok(cfg && cfg.nightBreak && cfg.nightBreak.off === '23:30', 'Homey.get(«config») → appens innstilling fra Homey', cfg);
+    const st = await fr.evaluate(() => new Promise((res) => window.Homey.api('GET', '/status', {}, (e, v) => res(e ? 'ERR ' + e.message : v))));
+    ok(st && st.dark === true && Array.isArray(st.curve), 'Homey.api → appens eget Web API', st);
+    puts.length = 0;
+    await fr.evaluate(() => new Promise((res) => window.Homey.set('config', { enabled: false }, res)));
+    await page.waitForTimeout(300);
+    ok(puts.some((x) => x.m === 'PUT' && x.p === 'manager/apps/app/no.kristo.utelys/setting/config' && JSON.parse(x.body).value.enabled === false), 'Homey.set lagrer i Homey (PUT setting/config)', puts);
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(root, 'docs', 'homey-app-innstillinger.png') });
+  }
+  ok(!errors.length, 'ingen JS-feil i Homey-apper', errors.slice(0, 5));
   await browser.close(); srv.close();
 }
 

@@ -147,10 +147,10 @@
     ${P}.seg.msh-tr{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
     ${P}.seg .tab{position:relative;z-index:1;transition:color .25s,background .2s,box-shadow .2s}
     ${P}.seg.ts-kontur .tab.on{background:transparent}
-    ${P}.seg .ind{position:absolute;z-index:0;top:4px;bottom:4px;left:calc(4px + (100% - 6px) * var(--i, 0) / var(--n, 1));width:calc((100% - 6px) / var(--n, 1) - 2px);border-radius:calc(${TV('th', 38)} / 2);background:${PINK};pointer-events:none;
-      transition:left .34s cubic-bezier(.34,1.25,.64,1),box-shadow .2s,scale .2s cubic-bezier(.34,1.8,.64,1)}
+    ${P}.seg .ind{position:absolute;z-index:0;top:4px;bottom:4px;left:4px;translate:calc((100% + 2px) * var(--i, 0)) 0;will-change:translate;width:calc((100% - 6px) / var(--n, 1) - 2px);border-radius:calc(${TV('th', 38)} / 2);background:${PINK};pointer-events:none;
+      transition:translate var(--ki-spring-snappy-d,.34s) var(--ki-spring-snappy,cubic-bezier(.34,1.25,.64,1)),box-shadow .2s,scale .2s cubic-bezier(.34,1.8,.64,1)} /* Fiks 67: translate, ikke left */
     ${P}.seg .ind.off{opacity:0}
-    ${P}.seg .ind.drag{transition:left .12s cubic-bezier(.34,1.5,.64,1),box-shadow .2s,scale .25s cubic-bezier(.34,1.8,.64,1);scale:1.1;box-shadow:inset 0 1px 0 ${WA(0.65)},inset 0 -1px 1px ${WA(0.18)},inset 0 0 0 0.5px ${WA(0.4)},0 10px 24px ${BA(0.35)}}
+    ${P}.seg .ind.drag{transition:translate .12s cubic-bezier(.34,1.5,.64,1),box-shadow .2s,scale .25s cubic-bezier(.34,1.8,.64,1);scale:1.1;box-shadow:inset 0 1px 0 ${WA(0.65)},inset 0 -1px 1px ${WA(0.18)},inset 0 0 0 0.5px ${WA(0.4)},0 10px 24px ${BA(0.35)}}
     ${P}.seg.tr-drag .ind{opacity:0}
     /* 47 G · Fylt / Glass / Understrek / Chips: faner uten indikator, aktiv flate på selve fanen */
     ${P}.seg.msh-tr.ts-fylt,${P}.seg.msh-tr.ts-glass,${P}.seg.msh-tr.ts-strek,${P}.seg.msh-tr.ts-chips{display:flex;min-width:0;justify-self:stretch}
@@ -2227,7 +2227,7 @@
         const i = hit ? its.indexOf(hit) : -1;
         if (i >= 0) seg.style.setProperty('--i', i);
         ind.classList.remove('drag');
-        ind.style.left = '';
+        ind.style.translate = '';
         return;
       }
       this._gDrag = true;
@@ -2235,7 +2235,7 @@
       const W = seg.clientWidth - 8, g = 2, cw = (W - g * (n - 1)) / n;
       const f = Math.max(0, Math.min(n - 1, ((x - r.left) / k - seg.clientLeft - 4 - cw / 2) / (cw + g)));
       ind.classList.add('drag');
-      ind.style.left = `calc(4px + (100% - 6px) * ${f.toFixed(4)} / var(--n))`;
+      ind.style.translate = `calc((100% + 2px) * ${f.toFixed(4)}) 0`;
     }
     // Mål innholdsflatens naturlige høyde per fane (uten min-høyde) → min-høyde = den høyeste (Fiks 16.10)
     _mbMeasure() {

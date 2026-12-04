@@ -437,8 +437,8 @@
     nav.nb .gl1{position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,rgb(255 255 255/0.14),rgb(255 255 255/0.02) 45%,rgb(255 255 255/0.06));pointer-events:none}
     nav.nb .sheen{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s;background:radial-gradient(120px 60px at var(--lx,50%) 0%,rgb(255 255 255/0.28),transparent 70%)}
     nav.nb .gl2{position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 1px 0 rgb(255 255 255/0.35),inset 0 -1px 0 rgb(255 255 255/0.08),inset 0 0 0 0.5px rgb(255 255 255/0.18);pointer-events:none}
-    nav.nb .ind{position:absolute;border-radius:999px;pointer-events:none;transition:left .5s cubic-bezier(.34,1.4,.64,1),top .5s cubic-bezier(.34,1.4,.64,1),transform .45s cubic-bezier(.34,1.8,.64,1),opacity .25s}
-    nav.nb.glass .ind{background:var(--ki-glass-ind, rgba(18,18,20,0.62));box-shadow:inset 0 2px 6px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.45*var(--ki-ka-k,1)))),inset 0 -1px 0 rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.06*var(--ki-wa-k,1)),var(--ki-wa-max,1))),inset 0 0 0 0.5px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+    nav.nb .ind{position:absolute;border-radius:999px;pointer-events:none;will-change:transform;transition:transform var(--ki-spring-bouncy-d,.5s) var(--ki-spring-bouncy,cubic-bezier(.34,1.4,.64,1)),opacity .25s} /* Fiks 67: flyttes med transform (Apple-fjær), ikke left/top */
+    nav.nb.glass .ind{background:var(--ki-glass-ind, rgba(18,18,20,0.62));box-shadow:inset 0 2px 6px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.45*var(--ki-ka-k,1)))),inset 0 -1px 0 rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.06*var(--ki-wa-k,1)),var(--ki-wa-max,1))),inset 0 0 0 0.5px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)))}
     nav.nb.white .ind{display:none}
     nav.nb .it{position:relative;z-index:1;min-width:0;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .35s cubic-bezier(.34,1.8,.64,1),color .25s}
     nav.nb .it:active{transform:scale(.84)}
@@ -473,7 +473,7 @@
     ${NAV_CSS}
     .mbg{position:fixed;inset:0;z-index:25}
     .mpos{position:fixed;z-index:26}
-    .mbox{min-width:232px;max-height:calc(100vh - 120px);overflow-y:auto;scrollbar-width:none;padding:8px;border-radius:28px;background:var(--ki-popup, var(--ki-sheet, #2a2a2a));color:var(--ki-text, #fafafa);box-shadow:0 24px 60px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.5*var(--ki-ka-k,1)))),inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/.07);display:flex;flex-direction:column;gap:2px;touch-action:none;transform-origin:right bottom;animation:mshMenu .32s cubic-bezier(.2,.85,.25,1)}
+    .mbox{min-width:232px;max-height:calc(100vh - 120px);overflow-y:auto;scrollbar-width:none;padding:8px;border-radius:28px;background:var(--ki-popup, var(--ki-sheet, #2a2a2a));color:var(--ki-text, #fafafa);box-shadow:0 24px 60px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.5*var(--ki-ka-k,1)))),inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/.07);display:flex;flex-direction:column;gap:2px;touch-action:none;transform-origin:right bottom;animation:mshMenu var(--ki-spring-snappy-d,.32s) var(--ki-spring-snappy,cubic-bezier(.2,.85,.25,1))}
     .mh{display:flex;align-items:baseline;justify-content:space-between;padding:8px 12px 8px 14px;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--ki-text-mid, #979797)}
     .mh b{font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--ki-text, #fafafa)}
     .mbox::-webkit-scrollbar{display:none}
@@ -513,7 +513,7 @@
     .mbox.glass .sep{background:rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.18*var(--ki-wa-k,1)),var(--ki-wa-max,1)))}
     ${M.glassFallback('.mbox.glass', 'menu')}
     ${MINI_CSS}
-    @keyframes mshMenu{0%{opacity:0;transform:translateY(12px) scale(.88);filter:blur(8px)}60%{opacity:1;filter:blur(0)}80%{transform:translateY(-1px) scale(1.012)}100%{transform:none}}
+    @keyframes mshMenu{0%{opacity:0;transform:translateY(12px) scale(.88)}100%{opacity:1;transform:none}} /* Fiks 67: Liquid Glass «materialize» – bare opacity/transform med Apple-fjær (sprett fra fjæra, ingen filter-blur å regne om hver frame) */
     @keyframes mshItem{from{opacity:0;transform:translateY(8px)}}
     /* utvidet navbar */
     .mpos.exp{z-index:26}
@@ -878,11 +878,14 @@
       else if (rail) { const t = Math.max(0, Math.round(geo.top)); style = `left:${geo.left + M.RAIL.gap}px;top:calc(50% + ${t / 2}px);max-height:calc(100% - ${t + 32}px);gap:${GAP}px;transform:translateY(-50%)${AND ? ' translateZ(0)' : ''}`; }
       else style = `left:${geo.left + geo.width / 2}px;width:${Math.round(Math.min(geo.width - 28, 392))}px;transform:translateX(-50%) scale(${compact ? 0.8 : 1}) translateY(${compact ? 8 : 0}px)${AND ? ' translateZ(0)' : ''}`;
       const mv = this._moving && act >= 0, d = Math.min(this._dist || 0, 4);
-      const indT = mv ? `scaleX(${1 + d * 0.12}) scaleY(${1 - d * 0.04})` : 'scale(1)';
+      // Fiks 67: indikatoren står fast (left/top) og flyttes med transform – translate i % er av egen bredde (= én fane)
+      const A_ = Math.max(0, act);
+      const indT = (rail ? `translate3d(0,${A_ * (itemH + GAP)}px,0)` : gRow ? `translate3d(${A_ * 100}%,0,0)` : `translate3d(calc(${A_} * (100% - 12px)),0,0)`)
+        + (mv ? ` scaleX(${1 + d * 0.12}) scaleY(${1 - d * 0.04})` : '');
       const ind = rail
-        ? `top:${PAD + Math.max(0, act) * (itemH + GAP)}px;left:${PAD}px;width:${SZ}px;height:${itemH}px`
-        : gRow ? `top:4px;bottom:4px;left:calc(4px + ${Math.max(0, act)} * ((100% - 8px) / ${N_}));width:calc((100% - 8px) / ${N_})`
-        : `top:5px;bottom:5px;left:calc(14px + ${Math.max(0, act)} * ((100% - 28px) / ${N_}) - 6px);width:calc((100% - 28px) / ${N_} + 12px)`;
+        ? `top:${PAD}px;left:${PAD}px;width:${SZ}px;height:${itemH}px`
+        : gRow ? `top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / ${N_})`
+        : `top:5px;bottom:5px;left:8px;width:calc((100% - 28px) / ${N_} + 12px)`;
       const btns = items.map((it, i) => {
         const on = i === act;
         const col = glass ? (on ? (M.theme ? M.theme.accentText(C.pink) : C.pink) : 'var(--ki-glass-fg, #fafafa)') : 'var(--ki-text, var(--gray000,#232323))';
