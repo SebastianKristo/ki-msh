@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Docs-ikon og TestFlight-skript
+## 1.12.1 · Docs-ikon og TestFlight-skript
 - `docs/images/icon.svg`/`icon.png` (README og HACS) og `icon.svg` bruker det nye Skjold Lab-merket. `node app/scripts/icons.mjs` lager dem sammen med app-ikonene.
 - `bash app/scripts/ios-testflight.sh [homey] [--xcode]` bygger iOS-appen og laster den opp til TestFlight fra en Mac. Byggnummeret settes til tidspunktet.
 
