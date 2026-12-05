@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.12.1 · Docs-ikon og TestFlight-skript
+- `docs/images/icon.svg`/`icon.png` (README og HACS) og `icon.svg` bruker det nye Skjold Lab-merket. `node app/scripts/icons.mjs` lager dem sammen med app-ikonene.
+- `bash app/scripts/ios-testflight.sh [homey] [--xcode]` bygger iOS-appen og laster den opp til TestFlight fra en Mac. Byggnummeret settes til tidspunktet.
+
 ## 1.12.0 · Fiks 68: header, navbar, popups og mini-spiller på mobil
 - **Header:** navnet og personbildene står på samme linje. Har navnet ikke plass, krymper bildene og overlapper hverandre (med ring) før de flyttes til egen rad (`src/20-hjem-header.js`, `fixedSteps`).
 - **Prosa:** «Det er 21 lys på» heter nå «Vi har 21 lys på» (engelsk «We have 21 lights on», ikke «It is …»).
