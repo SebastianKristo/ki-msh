@@ -1199,6 +1199,12 @@
     a = 0; // Fiks 37.4 ⓪: får ikke navn + pil plass → pila skjules først (trykk på navnet åpner fortsatt menyen)
     one = fsIn(W - row(k) - S.tgap);
     if (one >= Math.min(S.font, HIL_MIN.fs)) return R(one);
+    // Fiks 69: før egen rad – mindre, overlappende bilder (samme trinn som fast størrelse), så færre bilder (+N)
+    for (let kk = k; kk >= 1; kk--) for (const st of fixedSteps(S, narrow).slice(1)) {
+      const m = kk < n ? kk + 1 : kk, bs2 = hilBadge(S, st.av, narrow), r = m * st.av + (m - 1) * st.gap + Math.round(bs2 * 0.25);
+      const f = fsIn(W - r - S.tgap);
+      if (f >= Math.min(S.font, HIL_MIN.fs)) return { fs: f, av: st.av, gap: st.gap, k: kk, bs: bs2, wrap: false, cut: false, pil: a === arr };
+    }
     while (k > 1 && row(k) > W) k--; // egen rad: så mange bilder som får plass (normalt alle 3 + «+N»)
     const fs = fsIn(W), min = Math.min(S.font, HIL_MIN.wrapFs);
     return fs >= min ? R(fs, true) : R(min, true, true);
@@ -1342,22 +1348,24 @@
   // Fiks 68: får ikke hilsenen plass ved siden av bildene, krymper bildene (ned til 70 %, min. 36 px) og overlapper
   // (−28 % av bredden, med ring i bakgrunnsfargen) før de flyttes til egen rad – navnet og bildene står på samme linje.
   const fixedSteps = (S, narrow) => {
+    // full størrelse → krymper i steg på 4 px med overlapp (-28 %) ned til 70 % (min 36) → så tettere (-38 %) ned til 28 px
     const av0 = narrow ? Math.round(S.av * HIL_NARROW.av) : S.av, lo = Math.max(36, Math.round(av0 * 0.7)), out = [{ av: av0, gap: S.gap }];
     for (let av = av0; av >= lo; av -= 4) out.push({ av, gap: -Math.round(av * 0.28) });
     if (out[out.length - 1].av !== lo) out.push({ av: lo, gap: -Math.round(lo * 0.28) });
+    for (let av = Math.min(lo, 36) - 4; av >= 28; av -= 4) out.push({ av, gap: -Math.round(av * 0.38) });
     return out;
   };
   const fitFixed = (W, tw1, wl1, arr, n, S, narrow, fs) => {
-    const k = Math.min(n, HIL_MAX), m = k < n ? k + 1 : k, steps = fixedSteps(S, narrow);
-    const R = (st, wrap) => ({ fs, av: st.av, gap: st.gap, k, bs: hilBadge(S, st.av, narrow), wrap: !!wrap, cut: false, pil: true, fixed: true, step: steps.indexOf(st) });
+    const k0 = Math.min(n, HIL_MAX), steps = fixedSteps(S, narrow);
+    const R = (st, wrap, k) => ({ fs, av: st.av, gap: st.gap, k: k == null ? k0 : k, bs: hilBadge(S, st.av, narrow), wrap: !!wrap, cut: false, pil: true, fixed: true, step: steps.indexOf(st) });
     if (!(W > 0) || !n) return R(steps[0], false);
-    const fits = (st, lines) => {
-      const bs = hilBadge(S, st.av, narrow), row = m ? m * st.av + (m - 1) * st.gap + Math.round(bs * 0.25) : 0;
+    const fits = (st, lines, k) => {
+      const m = k < n ? k + 1 : k, bs = hilBadge(S, st.av, narrow), row = m ? m * st.av + (m - 1) * st.gap + Math.round(bs * 0.25) : 0;
       const avail = W - row - S.tgap - arr;
       return avail > 0 && wl1 * fs <= avail && tw1 * fs <= avail * lines;
     };
-    // først hilsenen på én linje (bildene krymper/overlapper), så to linjer, til slutt bildene på egen rad
-    for (const lines of [1, 1.9]) for (const st of steps) if (fits(st, lines)) return R(st, false);
+    // Hilsenen på én linje: bildene krymper/overlapper, så færre bilder (+N). Deretter to linjer. Til slutt egen rad.
+    for (const lines of [1, 1.9]) for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, lines, k)) return R(st, false, k);
     return R(steps[0], true);
   };
   // Seksjonen «Tittel per skjerm» i «Tilpass header» (pre = '') og i GUI-editoren til msh-hjem-card (pre = 'cards.header.').
@@ -2057,10 +2065,12 @@
         // egen rad bare når alle trinn er prøvd og teksten fortsatt ikke får plass på to linjer
         const over = sp.scrollHeight > lh * 2 + 2 || sp.scrollWidth > sp.clientWidth + 1, multi = sp.scrollHeight > lh * 1.5;
         if (!over && !multi) return;
-        if ((this._hN = (this._hN || 0) + 1) > 12) return;
+        if ((this._hN = (this._hN || 0) + 1) > 40) return;
         const steps = fixedSteps(HS, !!this._hNarrow), i = (cur.step || 0) + 1;
-        if (!over && i >= steps.length) return;
         if (i < steps.length) { const st = steps[i]; this._hFit = { ...cur, av: st.av, gap: st.gap, bs: hilBadge(HS, st.av, !!this._hNarrow), step: i }; this.update(); return; }
+        // alle størrelser prøvd → ett bilde færre (+N) og start på nytt, før bildene får egen rad
+        if ((cur.k || 0) > 1) { const st = steps[0]; this._hFit = { ...cur, k: cur.k - 1, av: st.av, gap: st.gap, bs: hilBadge(HS, st.av, !!this._hNarrow), step: 0 }; this.update(); return; }
+        if (!over) return;
         this._hFit = { ...cur, ...steps[0], bs: hilBadge(HS, steps[0].av, !!this._hNarrow), step: 0, wrap: true };
         this.update();
         return;

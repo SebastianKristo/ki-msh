@@ -123,12 +123,22 @@
   V.STD = ['Oslo', 'Toten', 'Strømstad'];
   V.raw = (c) => { const v = V.cfg(c).servere; return v == null ? V.STD : v; };
   V.erStd = (c) => V.cfg(c).servere == null;
-  V.list = (c) => V.parse(V.raw(c));
+  // Homey-appen (app-homey/web/live-homey.js setter window.kiHomeySteder): stedene er Homeyene appen kjenner (lagt
+  // til med API-nøkkel eller fra Homey-kontoen) + «Legg til Homey» nederst, så menyen alltid finnes i appen.
+  V.homey = () => { const h = typeof window !== 'undefined' && window.kiHomeySteder; return h && typeof h.liste === 'function' ? h : null; };
+  const homeyListe = (H) => {
+    const T = (no, en) => (window.kiT ? window.kiT(no, en) : no);
+    const l = (H.liste() || []).map((x) => ({ navn: x.navn, server: x.navn, homeyId: x.id, ikon: 'mdi:hexagon-outline' }));
+    return [...l, { navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
+  };
+  V.list = (c) => { const H = V.homey(); return H ? homeyListe(H) : V.parse(V.raw(c)); };
 
   /* ------------------------------------------------------------ hvor er jeg (_serverNavn) */
   V.vask = (t) => String(t == null ? '' : t).toLowerCase().replace(/ö/g, 'ø').replace(/ä/g, 'æ').trim();
   V.navn = function (c, hass) {
     c = V.cfg(c);
+    const H = V.homey();
+    if (H) { const a = H.aktiv(), t = (H.liste() || []).find((x) => x.id === a); if (t) return t.navn; }
     if (c.server_navn) return String(c.server_navn);
     const her = String((hass && hass.config && hass.config.location_name) || '');
     const treff = V.list(c).find((s) => V.vask(s.navn) === V.vask(her) || V.vask(s.server) === V.vask(her));
@@ -184,6 +194,9 @@
   // Byttet MÅ gå gjennom window.open – appen fanger det opp som «bytt server». location.href ignoreres stille av appen.
   V.bytt = function (s, c) {
     M.haptic('selection');
+    const H = V.homey();
+    if (H && s && s.homeyAdd) { H.leggTil(); return 'homey:add'; }
+    if (H && s && s.homeyId) { H.bytt(s.homeyId); return 'homey:' + s.homeyId; }
     // 61.1: utenfor Companion-appen og med adresse → åpne adressen (samme sti)
     const app = /Home Assistant/i.test((navigator && navigator.userAgent) || '');
     if (!app && s && s.url) { const c2 = V.cfg(c), sti = String(s.sti || c2.server_sti || '').replace(/^\/+/, ''); const u = String(s.url).replace(/\/+$/, '') + (sti ? '/' + sti : ''); window.open(u, '_self'); return u; }

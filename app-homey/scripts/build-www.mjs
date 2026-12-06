@@ -42,6 +42,10 @@ cpSync(join(nm, '@mdi', 'font', 'fonts'), join(www, 'vendor', 'mdi', 'fonts'), {
 cpSync(join(nm, '@mdi', 'js', 'mdi.js'), join(demo, 'vendor', 'mdi.js'));
 cpSync(join(nm, 'leaflet', 'dist'), join(demo, 'vendor', 'leaflet'), { recursive: true });
 
+// Homey-konto (OAuth): klienten bygges inn fra miljøet (KI_HOMEY_CLIENT_ID/_SECRET/_REDIRECT), ellers legges den inn i appen
+const client = process.env.KI_HOMEY_CLIENT_ID ? { id: process.env.KI_HOMEY_CLIENT_ID, secret: process.env.KI_HOMEY_CLIENT_SECRET || '', redirect: process.env.KI_HOMEY_CLIENT_REDIRECT || '' } : null;
+writeFileSync(join(www, 'homey-client.js'), '// laget av scripts/build-www.mjs\nwindow.KI_HOMEY_CLIENT = ' + JSON.stringify(client) + ';\n');
+
 // Homey-tilkoblingen (REST + socket.io) som ett skript: brukes av onboarding og dashbordet
 for (const out of [join(www, 'live-homey.js'), join(demo, 'ki', 'live-homey.js')]) {
   buildSync({ entryPoints: [join(app, 'web', 'live-homey.js')], bundle: true, format: 'iife', globalName: 'kiLiveHomey', target: 'es2020', minify: true, outfile: out, logLevel: 'warning', nodePaths: [nm] });
