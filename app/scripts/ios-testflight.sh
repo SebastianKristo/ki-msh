@@ -10,6 +10,8 @@ cd "$(dirname "$0")/../.."
 APP=app; XCODE=0
 for a in "$@"; do case "$a" in homey) APP=app-homey ;; --xcode) XCODE=1 ;; esac; done
 
+# dist/ og frontend-kopien bygges på nytt under – lokale byggfiler skal ikke stoppe git pull
+git checkout -- dist/ki-msh.js custom_components/ki_msh/frontend/ki-msh.js 2>/dev/null || true
 git pull --ff-only
 npm ci && npm run build                     # dashbordet (dist/ki-msh.js)
 cd "$APP"
