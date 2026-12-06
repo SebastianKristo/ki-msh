@@ -2,6 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.1 · TestFlight-skriptet
+- `ios-testflight.sh` forkaster lokale byggfiler (`dist/ki-msh.js`, frontend-kopien) før `git pull`, så pull ikke stopper etter et tidligere bygg.
+
 ## 1.13.0 · Fiks 69: Homey-konto, flere Homeyer, 3D-printere og rettelser
 - **Homey-appen · flere Homeyer:** «Bytt sted» i headeren lister Homeyene appen kjenner + «Legg til Homey». «Logg inn med Homey-konto» (Athom OAuth) henter alle Homeyene på kontoen; IP + API-nøkkel virker fortsatt.
 - **Fjerntilgang:** lokal adresse hjemme, ellers Homey-skyen (`https://<homeyId>.connect.athom.com`) – automatisk, også med API-nøkkel.
