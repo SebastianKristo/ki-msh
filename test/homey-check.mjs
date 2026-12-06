@@ -45,6 +45,11 @@ ok(S['person.sebastian'].state === 'home' && S['person.kari'].state === 'not_hom
 ok(S['input_boolean.gjestemodus'].state === 'off' && S['input_number.maltemperatur'].state === '21.5' && S['input_text.hilsen'], 'logikk-variabler → hjelpere');
 ok(S['sun.sun'] && S['sun.sun'].state === 'above_horizon' && S['sun.sun'].attributes.next_setting, 'sun.sun regnes ut fra Homeys posisjon (Oslo midt på dagen = oppe)');
 ok(m.entities['light.taklampe'].device_id === 'd1' && m.devices.d1.area_id === 'stue', 'entitets- og enhetsregister kobler til rom');
+// Fiks 69: egne capabilities fra Homey-apper (3D-printere, KI Energi)
+ok(S['sensor.bambu_lab_p1s_print_status'] && S['sensor.bambu_lab_p1s_print_status'].state === 'Printing' && S['sensor.bambu_lab_p1s_print_progress'].state === '42' && S['sensor.bambu_lab_p1s_nozzle_temperature'].attributes.device_class === 'temperature', 'egne capabilities → sensorer (enum-tittel, tall, temperatur)', Object.keys(S).filter((k) => /bambu/.test(k)));
+ok(S['switch.bambu_lab_p1s_chamber_light'] && S['select.bambu_lab_p1s_print_speed'] && S['select.bambu_lab_p1s_print_speed'].attributes.options.join() === 'Stille,Standard,Sport' && S['number.creality_k2_fan_speed'] && S['button.bambu_lab_p1s_pause'], 'egne capabilities → switch / select / number / button');
+ok(S['sensor.ki_energi_status'] && S['sensor.ki_energi_status'].state === 'gronn' && m.entities['sensor.ki_energi_status'].platform === 'ki_energi' && m.entities['sensor.ki_energi_status'].unique_id === 'ki_energi_status', 'KI Energi-appen → sensor.ki_energi_* (platform ki_energi, samme unique_id som integrasjonen)');
+ok(/bambu/i.test(m.devices.d16.manufacturer) && /creality/i.test(m.devices.d17.manufacturer), 'printerne gjenkjennes på app-ID-en (produsent)');
 
 // Stabile ID-er: nytt navn på enheten gir samme entity_id; ny enhet med samme navn får _2
 const raw2 = RAW(); raw2.devices.d1 = { ...raw2.devices.d1, name: 'Ny lampe' };
@@ -242,12 +247,31 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   ok(rom.taklampe && rom.leselampe, 'rom-popupen (#stue) viser lysene fra Homey', rom);
   ok(!errors.length, 'ingen JS-feil etter at rom-popupen er åpnet', errors.slice(0, 5));
   await page.screenshot({ path: join(root, 'docs', 'homey-stue.png') });
+  // Fiks 69: 3D-printer-popupen med to printere fra Homey (Bambu Lab + Creality K2)
+  {
+    const dt = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
+    await page.evaluate(() => { location.hash = '#3d-printer'; });
+    await page.waitForTimeout(1500);
+    const t1 = await dt();
+    ok(/Bambu Lab P1S/.test(t1) && /Creality K2/.test(t1) && /benchy\.3mf/.test(t1) && /Lag 120 av 240/.test(t1), '3D-printer: begge printerne i linja øverst, Bambu skriver ut (fil, lag)');
+    await page.screenshot({ path: join(root, 'docs', 'homey-3d-printer.png') });
+    const hit = await page.evaluate(() => { let b = null; const walk = (r) => { r.querySelectorAll('[data-act="prn"]').forEach((x) => { if (/Creality/.test(x.textContent)) b = x; }); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (b) b.click(); return !!b; });
+    await page.waitForTimeout(800);
+    const t2 = await dt();
+    ok(hit && /Klar til utskrift/.test(t2), '3D-printer: bytt til Creality K2 (klar)');
+    await page.evaluate(() => { location.hash = ''; });
+    await page.waitForTimeout(500);
+  }
   // Homey-apper: Innstillinger → lista → Smart utelys → appens egen innstillingsside (sandkasse + Homey-bro)
   await page.evaluate(() => { location.hash = ''; });
   await page.waitForTimeout(500);
   const deepTxt = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
   const deepClick = (sel) => page.evaluate((sel) => { let hit = null; const walk = (r) => { if (hit) return; const x = r.querySelector(sel); if (x) { hit = x; return; } r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return !!hit; }, sel);
   await page.evaluate(() => window.MSH.ha.open());
+  await page.waitForTimeout(1000);
+  const ht = await deepTxt();
+  ok(/Tilpass dashbordet/.test(ht) && /Homeyer/.test(ht) && /Legg til Homey/.test(ht) && /Homey-apper/.test(ht), 'Innstillinger i Homey-appen: Tilpass, Homeyer og Homey-apper');
+  ok(await deepClick('[data-a="go"][data-v="homey-apps"]'), 'Innstillinger → Homey-apper');
   await page.waitForTimeout(1200);
   const lt = await deepTxt();
   ok(/Homey-apper/.test(lt) && /Mine apper/.test(lt) && /Smart utelys/.test(lt) && /ESPHome Relévifte/.test(lt) && /Philips Hue/.test(lt) && /Krasjet/.test(lt), 'Innstillinger i Homey-appen → Homey-apper (mine apper øverst, status)');

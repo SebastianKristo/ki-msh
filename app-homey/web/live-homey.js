@@ -224,6 +224,10 @@ const DIAG = new Set(['alarm_battery', 'alarm_tamper', 'measure_battery', 'measu
 // HA-navn på sensorene (entity_id-endelse), så autokonfigen finner f.eks. sensor.<rom>_temperature
 const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measure_noise: 'noise', alarm_contact: 'contact' };
 
+// Standard-capabilities som allerede har en egen oversettelse (resten går til den generiske i buildModel)
+const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
+const KI_ENERGI_APP = /ki.?energi|kienergi/i;
+const appOf = (d) => String(d.driverId || d.driverUri || '').split(':')[2] || '';
 const COVER_CLASS = { curtain: 'curtain', blinds: 'blind', sunshade: 'awning', windowcoverings: 'shade', garagedoor: 'garage', door: 'door', gate: 'gate', shutterblinds: 'shutter' };
 
 // Hoved-domenet til en enhet (én hovedentitet per enhet, resten blir sensorer/ekstra brytere)
@@ -497,6 +501,31 @@ export function buildModel(raw, ids, now) {
       } else if (base === 'button' && (sub || dom !== 'button') && cap.setable !== false) {
         const eid = A.get('d:' + d.id + ':' + c, 'button.' + ds + (sub ? '_' + slug(sub) : ''));
         put(eid, { state: S(cap.lastUpdated ? when : 'unknown'), attributes: { friendly_name: sub ? nm : dn }, last_changed: when, last_updated: when }, ent, { kind: 'device', id: d.id, cap: c, dom: 'button' });
+      } else if (!pcaps.includes(c) && !STD_CAP.test(base) && base !== 'button') {
+        // Egne capabilities fra Homey-apper (3D-printere, KI Energi …): tall → sensor/number, tekst/valg → sensor/select,
+        // av/på → switch/binary_sensor. KI Energi får samme navn og unique_id som HA-integrasjonen (ki_energi_<nøkkel>).
+        const ki = KI_ENERGI_APP.test(appOf(d)), key = slug(c).replace(/^(ki_?energi|kienergi)_/, '');
+        const t0 = cap.title || base.replace(/_/g, ' '), fname = ki ? 'KI Energi ' + t0 : dn + ' ' + t0;
+        const kreg = ki ? { platform: 'ki_energi', unique_id: 'ki_energi_' + key } : {};
+        const set = cap.setable === true, val = cap.value;
+        let dom2, st, a = { friendly_name: fname };
+        if (cap.type === 'boolean' || typeof val === 'boolean') { dom2 = set ? 'switch' : 'binary_sensor'; st = val == null ? 'unknown' : val ? 'on' : 'off'; }
+        else if (cap.type === 'number' || typeof val === 'number') {
+          dom2 = set && cap.min != null && cap.max != null ? 'number' : 'sensor'; st = val == null ? 'unknown' : String(val);
+          if (cap.units) a.unit_of_measurement = cap.units;
+          if (dom2 === 'number') Object.assign(a, { min: cap.min, max: cap.max, step: cap.step || (cap.decimals ? Math.pow(10, -cap.decimals) : 1), mode: 'slider' });
+          else a.state_class = 'measurement';
+          if (/temp/i.test(c) && /°|c$/i.test(cap.units || '°C')) a.device_class = 'temperature';
+        } else if (cap.type === 'enum' && Array.isArray(cap.values)) {
+          dom2 = set ? 'select' : 'sensor';
+          const lab = (id) => { const o = cap.values.find((x) => x.id === id); const t = o && o.title; return (t && (typeof t === 'string' ? t : t.no || t.nb || t.en)) || id; };
+          st = val == null ? 'unknown' : String(lab(val));
+          if (dom2 === 'select') a.options = cap.values.map((x) => String(lab(x.id)));
+          else { a.device_class = 'enum'; a.options = cap.values.map((x) => String(lab(x.id))); }
+          a.homey_values = cap.values.map((x) => x.id);
+        } else { dom2 = 'sensor'; st = val == null ? 'unknown' : typeof val === 'object' ? JSON.stringify(val) : String(val); }
+        const eid = A.get('d:' + d.id + ':' + c, dom2 + '.' + (ki ? 'ki_energi_' + key : ds + '_' + slug(c)));
+        put(eid, { state: S(st.length > 255 ? st.slice(0, 252) + '…' : st), attributes: a, last_changed: when, last_updated: when }, { ...ent, ...kreg }, { kind: 'device', id: d.id, cap: c, dom: dom2, generic: true });
       }
     });
   });
@@ -744,6 +773,11 @@ export async function connect(onChange, opts) {
         if (dim != null && has('dim')) { dim = Math.max(0, Math.min(1, dim)); if (dim <= 0 && has('onoff')) W.push(['onoff', false]); else W.push(['dim', dim]); }
         if ((dim == null || dim > 0) && has('onoff') && cur('onoff') !== true) W.push(['onoff', true]);
       }
+    } else if (ix.generic) {
+      // egne capabilities: switch (av/på), number (set_value), select (select_option → enum-id)
+      if (dom === 'switch' && (svc === 'turn_on' || svc === 'turn_off')) W.push([ix.cap, svc === 'turn_on']);
+      if (dom === 'number' && svc === 'set_value') W.push([ix.cap, Number(sd.value)]);
+      if (dom === 'select' && svc === 'select_option') { const o = s.attributes.options || [], ids = s.attributes.homey_values || o, i = o.indexOf(sd.option); W.push([ix.cap, i >= 0 ? ids[i] : sd.option]); }
     } else if (dom === 'switch' || dom === 'fan' || dom === 'input_boolean') {
       if (svc === 'turn_on' || svc === 'turn_off') W.push([onoff, svc === 'turn_on']);
       if (dom === 'fan' && (svc === 'set_percentage' || (svc === 'turn_on' && sd.percentage != null)) && has('dim')) { const p = Number(sd.percentage); W.push(p > 0 ? ['dim', p / 100] : ['onoff', false]); if (p > 0 && cur('onoff') !== true) W.push(['onoff', true]); }
@@ -992,5 +1026,5 @@ const SERVICES = {
   media_player: svc('turn_on', 'turn_off', 'toggle', 'media_play', 'media_pause', 'media_stop', 'media_play_pause', 'media_next_track', 'media_previous_track', 'volume_set', 'volume_mute', 'volume_up', 'volume_down', 'shuffle_set', 'repeat_set', 'media_seek'),
   button: svc('press'), script: svc('turn_on', 'toggle'), scene: svc('turn_on'),
   input_boolean: svc('turn_on', 'turn_off', 'toggle'), input_number: svc('set_value', 'increment', 'decrement'), input_text: svc('set_value'),
-  weather: svc('get_forecasts'),
+  weather: svc('get_forecasts'), number: svc('set_value'), select: svc('select_option'),
 };

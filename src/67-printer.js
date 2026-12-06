@@ -34,6 +34,15 @@
     return { dev, name: Dv.name_by_user || Dv.name || '3D-printer', model: Dv.model || '', ids: Object.keys(E).filter((id) => E[id].device_id === dev && h.states[id] && !E[id].disabled_by) };
   }
   M.printerHas = (h) => !!(h && printerDev(h, {}));
+  // Alle printerne (Fiks 69: flere printere i samme popup, f.eks. Bambu Lab + Creality K2) → [{ dev, name }]
+  function printerDevs(h) {
+    const E = h.entities || {}, D = h.devices || {};
+    const live = (d) => Object.keys(E).some((id) => E[id].device_id === d && h.states[id]);
+    const set = new Set(Object.keys(D).filter((d) => PRN.test(`${D[d].manufacturer || ''} ${D[d].model || ''} ${D[d].name || ''}`) && live(d)));
+    Object.keys(E).forEach((x) => { if (PLAT.includes(E[x].platform) && E[x].device_id && h.states[x]) set.add(E[x].device_id); });
+    return [...set].map((d) => ({ dev: d, name: (D[d] && (D[d].name_by_user || D[d].name)) || '3D-printer' })).sort((a, b) => a.name.localeCompare(b.name, 'nb'));
+  }
+  M.printerDevs = printerDevs;
   const FIELDS = [
     ['status', 'Status', ['sensor'], null, /print_status|printer_state|print_state|current_stage|job_state|state|status/, /error|wifi|cfs|ams|camera|door/],
     ['progress', 'Fremdrift (%)', ['sensor'], null, /progress|fremdrift|percent/],
@@ -101,7 +110,7 @@
   class Printer extends M.Card {
     static get cardName() { return '3D-printer'; }
     static get defaults() { return {}; }
-    static get uiPersist() { return ['tab']; }
+    static get uiPersist() { return ['tab', 'prn']; }
     static getStubConfig() { return { card_id: M.uid() }; }
     static get startTabSpec() { return { tabs: (card) => tabOrder(card.config) }; }
     static get schema() {
@@ -120,8 +129,16 @@
     onOpen() { clearInterval(this._tick); this._tick = setInterval(() => { this._camT = Date.now(); this.update(); }, 10000); }
     onClose() { clearInterval(this._tick); this._tick = 0; }
     disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._tick); this._tick = 0; }
+    // Valgt printer: config.device låser én; ellers velges den i printerlinja øverst (huskes per enhet, ui.prn)
+    _prn() {
+      const h = this.hass, c = this.config, L = printerDevs(h);
+      if (c.device || L.length < 2) return { L, dev: c.device || null, own: true };
+      const dev = L.some((x) => x.dev === this.ui.prn) ? this.ui.prn : L[0].dev;
+      return { L, dev, own: false };
+    }
     _ents() {
-      const h = this.hass, c = this.config, A = M.printerAuto(h, c), E = { P: A.P };
+      const h = this.hass, P = this._prn(), c = P.own ? this.config : { ...this.config, device: P.dev, overrides: {} }; // overstyringer gjelder printeren de ble satt for
+      const A = M.printerAuto(h, c), E = { P: A.P, L: P.own && this.config.device ? [] : P.L, sel: P.dev };
       FIELDS.forEach(([k]) => { E[k] = ov(h, c, A, k); if (E[k]) this.s(E[k]); });
       E.slots = M.applyLists(c, 'slots', A.slots || []).filter((id) => h.states[id]);
       E.slots.forEach((id) => this.s(id));
@@ -163,7 +180,8 @@
       const meta = on && (ct != null || chm != null) ? [ct != null ? `${M.nf(ct)} °C` : null, chm != null ? `${M.nf(chm)} % RF` : null].filter(Boolean).join(' · ') : '–';
       const slots = E.slots.map((id, i) => this._slot(id, i)).join('');
       const cfs = E.slots.length ? `<section class="cfs" data-key="cfs"><div class="ch"><div class="cap">Filament · CFS</div><div class="cap2">${esc(meta)}</div></div>${slots}</section>` : '';
-      return `<div class="wrap">${head}${camH}${ctl}${start}${tabs}${temps}${adv}${cfs}</div>`;
+      const pick = E.L && E.L.length > 1 ? `<div class="tabs prn" role="tablist" data-key="prn">${E.L.map((x) => `<button class="tb ${x.dev === (E.P && E.P.dev) ? 'on' : ''}" role="tab" aria-selected="${x.dev === (E.P && E.P.dev)}" data-act="prn" data-v="${esc(x.dev)}" data-haptic="selection"><span data-noi18n>${esc(x.name)}</span></button>`).join('')}</div>` : '';
+      return `<div class="wrap">${pick}${head}${camH}${ctl}${start}${tabs}${temps}${adv}${cfs}</div>`;
     }
     _slot(id, i) {
       const h = this.hass, s = h.states[id], a = s.attributes || {};
@@ -180,6 +198,7 @@
     onAction(name, el, ev) {
       const d = el.dataset, h = this.hass;
       if (name === 'tab') return this.setUI({ tab: d.v });
+      if (name === 'prn') return this.setUI({ prn: d.v });
       const E = this._ents();
       const press = (id) => { if (!id) return; const dom = id.split('.')[0]; M.call(h, dom, dom === 'script' ? 'turn_on' : 'press', { entity_id: id }); };
       if (name === 'pause') return press(E.pause);
@@ -192,7 +211,7 @@
     }
     afterRender() {
       const R = this.shadowRoot;
-      if (M.tabRow) M.tabRow(this, R.querySelector('.tabs[role="tablist"]'), { active: () => this.tab, order: () => tabOrder(this.config), field: 'tab_order' });
+      if (M.tabRow) M.tabRow(this, R.querySelector('.tabs[role="tablist"]:not(.prn)'), { active: () => this.tab, order: () => tabOrder(this.config), field: 'tab_order' });
     }
     get styles() {
       return `${M.V4_POP_CSS || ''}
@@ -214,6 +233,7 @@
         .cn{font-size:11px;font-weight:500;white-space:nowrap}
         .go{height:56px;border-radius:28px;background:${AMBER};color:var(--ki-on-accent, #1a1408);font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;min-width:0}
         .go>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .tabs.prn{grid-template-columns:repeat(auto-fit,minmax(0,1fr))}.tabs.prn .tb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
         .tabs{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:4px;border-radius:calc(${TV('th', 40)} / 2 + 4px);background:var(--ki-surface-3, #303030);position:relative;touch-action:pan-y}
         .tb{min-width:0;height:${TV('th', 40)};padding:0 ${TV('tp', 8)};border-radius:16px;font-size:${TV('tf', 13)};font-weight:500;white-space:nowrap;color:var(--ki-text-2, #a9a7a2)}
         .tb.on{background:${C.accent};color:var(--ki-on-accent, #2a1720)}
