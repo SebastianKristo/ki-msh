@@ -47,7 +47,7 @@
   const SURF = 'var(--ki-surface, #3a3a3a)', SURF2 = 'var(--ki-surface-2, #404040)', SURF3 = 'var(--ki-surface-3, #2f2f2f)', POP = 'var(--ki-popup, #282828)', CTRL = 'var(--ki-ctrl, #545454)', LINE = 'var(--ki-line, rgba(255,255,255,.06))';
 
   const CSS = `
-  :host{position:fixed;inset:0;z-index:2147483000;pointer-events:none;font-family:'Space Grotesk',system-ui,sans-serif;color:${TX};-webkit-tap-highlight-color:transparent;--top:calc(env(safe-area-inset-top, 0px) + 50px);--spring:cubic-bezier(.22,1.2,.36,1);--ease:cubic-bezier(.22,1,.36,1)}
+  :host{position:fixed;inset:0;z-index:2147483000;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-family:'Space Grotesk',system-ui,sans-serif;color:${TX};-webkit-tap-highlight-color:transparent;--top:calc(env(safe-area-inset-top, 0px) + 50px);--spring:cubic-bezier(.22,1.2,.36,1);--ease:cubic-bezier(.22,1,.36,1)}
   :host([open]){pointer-events:auto}
   *{box-sizing:border-box}
   button{all:unset;box-sizing:border-box;cursor:pointer;font-family:inherit;-webkit-user-select:none;user-select:none;position:relative;overflow:hidden}
@@ -333,6 +333,9 @@
       clearTimeout(this._gone);
       const same = this.eid === id && this.hasAttribute('open');
       this.eid = id; if (!same) { this.tab = 'ctl'; this.ui = {}; }
+      // Trykket/holdet som åpnet arket skal ikke treffe det (slideren hoppet til fingeren, tekst ble markert):
+      // ingen input før fingeren er løftet og arket har glidd inn
+      if (!same) { this._guard = Date.now() + 450; this._held = !!window.__kiPtrDown; }
       this.style.setProperty('--dy', '0px');
       this._sig = null; this.render(true);
       requestAnimationFrame(() => requestAnimationFrame(() => this.setAttribute('open', '')));
@@ -925,6 +928,16 @@
     delegate() {
       const R = this.shadowRoot;
       const find = (e, sel) => { for (const n of e.composedPath()) { if (n === R) break; if (n.matches && n.matches(sel)) return n; } return null; };
+      // Vakt mot trykket som åpnet arket (se open): sluker pointer/klikk til fingeren er løftet og 450 ms har gått
+      const guarded = () => this._held || Date.now() < (this._guard || 0);
+      ['pointerdown', 'click', 'touchstart', 'mousedown'].forEach((t) => R.addEventListener(t, (e) => { if (guarded()) { e.stopImmediatePropagation(); if (t !== 'touchstart') e.preventDefault(); } }, { capture: true }));
+      (window.__kiMIs = window.__kiMIs || new Set()).add(this);
+      if (!window.__kiPtrWatch) {
+        window.__kiPtrWatch = true;
+        window.addEventListener('pointerdown', () => { window.__kiPtrDown = true; }, true);
+        const up = () => { window.__kiPtrDown = false; window.__kiMIs.forEach((me) => { if (me._held) { me._held = false; me._guard = Math.max(me._guard || 0, Date.now() + 120); } }); };
+        ['pointerup', 'pointercancel'].forEach((t) => window.addEventListener(t, up, true));
+      }
       R.addEventListener('click', (e) => { const el = find(e, '[data-a]'); if (el) { e.stopPropagation(); this.act(el); } });
       // Innstillinger-feltene: skriv til utkastet uten å tegne arket på nytt (ikonforhåndsvisningen oppdateres direkte)
       R.addEventListener('input', (e) => { const i = find(e, 'input[data-in]'); if (!i || !this.ui.set) return; const k = { sname: 'name', seid: 'eid', sicon: 'icon' }[i.dataset.in]; if (!k) return; this.ui.set[k] = i.value; if (k === 'icon') { const p = R.querySelector('.icprev ha-icon'); if (p && /^mdi:[a-z0-9-]+$/.test(i.value)) p.setAttribute('icon', i.value); } });

@@ -2,6 +2,16 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.0 · Fiks 69: Homey-konto, flere Homeyer, 3D-printere og rettelser
+- **Homey-appen · flere Homeyer:** «Bytt sted» i headeren lister Homeyene appen kjenner + «Legg til Homey». «Logg inn med Homey-konto» (Athom OAuth) henter alle Homeyene på kontoen; IP + API-nøkkel virker fortsatt.
+- **Fjerntilgang:** lokal adresse hjemme, ellers Homey-skyen (`https://<homeyId>.connect.athom.com`) – automatisk, også med API-nøkkel.
+- **Innstillinger i Homey-appen:** egen side med Tilpass (Hjem, navbar, header, Tilpass alt), Homeyer og Homey-apper.
+- **Egne capabilities fra Homey-apper** blir sensor/number/select/switch/binary_sensor. KI Energi-appen gir `*.ki_energi_<nøkkel>` (platform `ki_energi`) så Klima finner den.
+- **3D-printer-popupen** viser alle printerne (f.eks. Bambu Lab og Creality K2) med velger øverst.
+- **Header:** personbildene krymper/overlapper og viser «+N» i stedet for å havne på egen rad under navnet.
+- **More-info:** trykket/holdet som åpnet arket treffer ikke slideren lenger; hold markerer ikke tekst.
+- **TestFlight-skriptet** finner Apple-teamet selv (sertifikatet, `KI_TEAM` eller `~/.ki-msh-team`).
+
 ## 1.12.1 · Docs-ikon og TestFlight-skript
 - `docs/images/icon.svg`/`icon.png` (README og HACS) og `icon.svg` bruker det nye Skjold Lab-merket. `node app/scripts/icons.mjs` lager dem sammen med app-ikonene.
 - `bash app/scripts/ios-testflight.sh [homey] [--xcode]` bygger iOS-appen og laster den opp til TestFlight fra en Mac. Byggnummeret settes til tidspunktet.

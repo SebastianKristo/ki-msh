@@ -61,11 +61,130 @@ export async function login(url, token) {
   let p = { url, homeyId: '', version: '' };
   try { p = await probe(url); } catch (e) { /* noen oppsett svarer ikke på ping – nøkkelsjekken under avgjør */ }
   await api(url, token, 'GET', 'manager/devices/device/');
-  let name = 'Homey';
-  try { const s = await api(url, token, 'GET', 'manager/system/'); name = (s && (s.homeyName || s.name)) || name; } catch (e) { /* valgfritt */ }
-  const a = { url, token, homeyId: p.homeyId, version: p.version, name };
+  let name = 'Homey', homeyId = p.homeyId;
+  try { const s = await api(url, token, 'GET', 'manager/system/'); name = (s && (s.homeyName || s.name)) || name; homeyId = homeyId || (s && s.homeyId) || ''; } catch (e) { /* valgfritt */ }
+  const a = { url, local: url, remote: homeyId ? remoteUrl(homeyId) : '', token, homeyId, version: p.version, name, kind: 'key' };
   lsSet(AUTH_KEY, a);
+  remember(a);
   return a;
+}
+
+/* ───────────── Flere Homeyer og fjerntilgang ─────────────
+ * Alle Homeyene appen kjenner ligger i HOMEYS_KEY (også de fra Homey-kontoen); AUTH_KEY er den som er valgt nå.
+ * Hver Homey har en lokal adresse og en skyadresse (https://<homeyId>.connect.athom.com). connect() prøver den
+ * lokale først og bruker skyen når telefonen ikke er hjemme. API-nøkler virker begge steder. */
+const HOMEYS_KEY = 'ki-homey-list';
+const CLOUD_KEY = 'ki-homey-cloud';
+const CLIENT_KEY = 'ki-homey-client';
+const ATHOM = 'https://api.athom.com';
+export const remoteUrl = (id) => (id ? 'https://' + id + '.connect.athom.com' : '');
+export const homeys = () => lsGet(HOMEYS_KEY, []).filter((h) => h && h.homeyId);
+const sameHomey = (a, b) => a && b && ((a.homeyId && a.homeyId === b.homeyId) || (!a.homeyId && a.url === b.url));
+function remember(a) {
+  if (!a) return;
+  const list = lsGet(HOMEYS_KEY, []).filter((h) => h && !sameHomey(h, a));
+  list.push({ ...a });
+  lsSet(HOMEYS_KEY, list.filter((h) => h.homeyId || h.url));
+}
+export function forget(homeyId) {
+  lsSet(HOMEYS_KEY, lsGet(HOMEYS_KEY, []).filter((h) => h && h.homeyId !== homeyId));
+  const a = lsGet(AUTH_KEY, null);
+  if (a && a.homeyId === homeyId) clearAuth();
+}
+// Velg en lagret Homey (dashbordet lastes på nytt etterpå). Sky-Homeyer uten økt får en ny i connect().
+export function useHomey(homeyId) {
+  const h = lsGet(HOMEYS_KEY, []).find((x) => x && x.homeyId === homeyId);
+  if (!h) return null;
+  lsSet(AUTH_KEY, h);
+  return h;
+}
+// Den lokale adressen når den svarer raskt, ellers skyen
+async function pickUrl(a) {
+  const local = a.local || a.url, remote = a.remote || remoteUrl(a.homeyId);
+  if (!remote || local === remote) return local;
+  if (local) { try { const r = await withTimeout(fetch(local + '/api/manager/system/ping'), 2500); if (r && (r.ok || (r.headers && r.headers.get && r.headers.get('X-Homey-ID')))) return local; } catch (e) { /* ikke hjemme */ } }
+  return remote;
+}
+
+/* Homey-konto (Athom OAuth2). Klient-ID/-hemmelighet fra en Homey Web API-klient (tools.developer.homey.app → API
+ * Clients): bygges inn fra KI_HOMEY_CLIENT_ID/KI_HOMEY_CLIENT_SECRET (www/homey-client.js) eller legges inn i appen. */
+export const cloudClient = () => {
+  const own = lsGet(CLIENT_KEY, null);
+  if (own && own.id) return own;
+  const b = (typeof window !== 'undefined' && window.KI_HOMEY_CLIENT) || null;
+  return b && b.id ? b : null;
+};
+export const setCloudClient = (c) => { if (c && c.id) lsSet(CLIENT_KEY, { id: String(c.id).trim(), secret: String(c.secret || '').trim(), redirect: String(c.redirect || '').trim() }); else { try { localStorage.removeItem(CLIENT_KEY); } catch (e) { /* */ } } };
+export const cloudLoggedIn = () => !!(lsGet(CLOUD_KEY, null) || {}).refresh_token;
+export const cloudLogout = () => {
+  try { localStorage.removeItem(CLOUD_KEY); } catch (e) { /* */ }
+  lsSet(HOMEYS_KEY, lsGet(HOMEYS_KEY, []).filter((h) => h && h.kind !== 'cloud'));
+  const a = lsGet(AUTH_KEY, null);
+  if (a && a.kind === 'cloud') clearAuth();
+};
+export const cloudRedirect = () => { const c = cloudClient(); return (c && c.redirect) || (location.origin + '/index.html'); };
+export function cloudAuthUrl(state) {
+  const c = cloudClient();
+  if (!c) throw new Error('Mangler Homey-klient');
+  return ATHOM + '/oauth2/authorise?client_id=' + encodeURIComponent(c.id) + '&redirect_uri=' + encodeURIComponent(cloudRedirect()) + '&response_type=code' + (state ? '&state=' + encodeURIComponent(state) : '');
+}
+async function tokenCall(params) {
+  const c = cloudClient();
+  if (!c) throw new Error('Mangler Homey-klient');
+  const body = new URLSearchParams({ client_id: c.id, client_secret: c.secret || '', ...params }).toString();
+  const r = await withTimeout(fetch(ATHOM + '/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body }), 15000, 'Homey-kontoen svarer ikke');
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) { if (r.status === 400 || r.status === 401) throw new InvalidAuth(j.error_description || j.error || 'Innloggingen ble ikke godtatt'); throw new Error('HTTP ' + r.status); }
+  const t = { access_token: j.access_token, refresh_token: j.refresh_token || params.refresh_token || '', expires: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  lsSet(CLOUD_KEY, t);
+  return t;
+}
+export const cloudExchange = (code) => tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cloudRedirect() });
+async function cloudToken() {
+  const t = lsGet(CLOUD_KEY, null);
+  if (!t || !t.refresh_token) throw new InvalidAuth('Ikke logget inn med Homey-konto');
+  if (t.access_token && t.expires > Date.now() + 60000) return t.access_token;
+  return (await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh_token })).access_token;
+}
+async function athom(method, path, body) {
+  const go = async (tok) => withTimeout(fetch(ATHOM + path, { method, headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json', ...(body != null ? { 'Content-Type': 'application/json' } : {}) }, body: body != null ? JSON.stringify(body) : undefined }), 15000, 'Homey-kontoen svarer ikke');
+  let r = await go(await cloudToken());
+  if (r.status === 401) { const t = lsGet(CLOUD_KEY, {}); lsSet(CLOUD_KEY, { ...t, expires: 0 }); r = await go(await cloudToken()); }
+  if (r.status === 401) throw new InvalidAuth('Homey-kontoen ble logget ut');
+  if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + path);
+  const tx = await r.text();
+  try { return tx ? JSON.parse(tx) : null; } catch (e) { return tx; }
+}
+// Alle Homeyene på kontoen → lagres i lista (eksisterende API-nøkkel-oppføringer for samme Homey beholdes)
+export async function cloudHomeys() {
+  const me = await athom('GET', '/user/me');
+  const out = (me && Array.isArray(me.homeys) ? me.homeys : []).map((h) => {
+    const id = h.id || h._id;
+    const local = normUrl(h.localUrlSecure || h.localUrl || '');
+    return { homeyId: id, name: h.name || 'Homey', local, remote: h.remoteUrlForwarded || h.remoteUrl || remoteUrl(id), url: local || h.remoteUrl || remoteUrl(id), kind: 'cloud', token: '', model: h.modelName || h.modelId || '', platform: h.platform || '', role: h.role || '' };
+  }).filter((h) => h.homeyId);
+  const list = lsGet(HOMEYS_KEY, []);
+  out.forEach((h) => { if (!list.some((x) => x && x.homeyId === h.homeyId && x.kind === 'key')) remember(h); });
+  return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
+}
+// Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
+async function cloudSession(a) {
+  const jwt = await athom('POST', '/delegation/token?audience=homey', {});
+  const url = await pickUrl(a);
+  const r = await withTimeout(fetch(url + '/api/manager/users/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ token: jwt }) }), 15000, 'Homey svarer ikke');
+  if (!r.ok) { if (r.status === 401 || r.status === 403) throw new InvalidAuth('Homey godtok ikke kontoen'); throw new Error('HTTP ' + r.status); }
+  const tx = await r.text();
+  let token = tx; try { token = JSON.parse(tx); } catch (e) { /* ren tekst */ }
+  const n = { ...a, token: String(token || ''), url };
+  if (!n.token) throw new Error('Homey ga ingen økt');
+  lsSet(AUTH_KEY, n);
+  remember(n);
+  return n;
+}
+export async function cloudUse(homeyId) {
+  const h = useHomey(homeyId);
+  if (!h) throw new Error('Ukjent Homey');
+  return h.kind === 'cloud' ? cloudSession(h) : h;
 }
 
 /* ───────────── Oversettelse Homey → HA ───────────── */
@@ -105,6 +224,10 @@ const DIAG = new Set(['alarm_battery', 'alarm_tamper', 'measure_battery', 'measu
 // HA-navn på sensorene (entity_id-endelse), så autokonfigen finner f.eks. sensor.<rom>_temperature
 const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measure_noise: 'noise', alarm_contact: 'contact' };
 
+// Standard-capabilities som allerede har en egen oversettelse (resten går til den generiske i buildModel)
+const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
+const KI_ENERGI_APP = /ki.?energi|kienergi/i;
+const appOf = (d) => String(d.driverId || d.driverUri || '').split(':')[2] || '';
 const COVER_CLASS = { curtain: 'curtain', blinds: 'blind', sunshade: 'awning', windowcoverings: 'shade', garagedoor: 'garage', door: 'door', gate: 'gate', shutterblinds: 'shutter' };
 
 // Hoved-domenet til en enhet (én hovedentitet per enhet, resten blir sensorer/ekstra brytere)
@@ -378,6 +501,31 @@ export function buildModel(raw, ids, now) {
       } else if (base === 'button' && (sub || dom !== 'button') && cap.setable !== false) {
         const eid = A.get('d:' + d.id + ':' + c, 'button.' + ds + (sub ? '_' + slug(sub) : ''));
         put(eid, { state: S(cap.lastUpdated ? when : 'unknown'), attributes: { friendly_name: sub ? nm : dn }, last_changed: when, last_updated: when }, ent, { kind: 'device', id: d.id, cap: c, dom: 'button' });
+      } else if (!pcaps.includes(c) && !STD_CAP.test(base) && base !== 'button') {
+        // Egne capabilities fra Homey-apper (3D-printere, KI Energi …): tall → sensor/number, tekst/valg → sensor/select,
+        // av/på → switch/binary_sensor. KI Energi får samme navn og unique_id som HA-integrasjonen (ki_energi_<nøkkel>).
+        const ki = KI_ENERGI_APP.test(appOf(d)), key = slug(c).replace(/^(ki_?energi|kienergi)_/, '');
+        const t0 = cap.title || base.replace(/_/g, ' '), fname = ki ? 'KI Energi ' + t0 : dn + ' ' + t0;
+        const kreg = ki ? { platform: 'ki_energi', unique_id: 'ki_energi_' + key } : {};
+        const set = cap.setable === true, val = cap.value;
+        let dom2, st, a = { friendly_name: fname };
+        if (cap.type === 'boolean' || typeof val === 'boolean') { dom2 = set ? 'switch' : 'binary_sensor'; st = val == null ? 'unknown' : val ? 'on' : 'off'; }
+        else if (cap.type === 'number' || typeof val === 'number') {
+          dom2 = set && cap.min != null && cap.max != null ? 'number' : 'sensor'; st = val == null ? 'unknown' : String(val);
+          if (cap.units) a.unit_of_measurement = cap.units;
+          if (dom2 === 'number') Object.assign(a, { min: cap.min, max: cap.max, step: cap.step || (cap.decimals ? Math.pow(10, -cap.decimals) : 1), mode: 'slider' });
+          else a.state_class = 'measurement';
+          if (/temp/i.test(c) && /°|c$/i.test(cap.units || '°C')) a.device_class = 'temperature';
+        } else if (cap.type === 'enum' && Array.isArray(cap.values)) {
+          dom2 = set ? 'select' : 'sensor';
+          const lab = (id) => { const o = cap.values.find((x) => x.id === id); const t = o && o.title; return (t && (typeof t === 'string' ? t : t.no || t.nb || t.en)) || id; };
+          st = val == null ? 'unknown' : String(lab(val));
+          if (dom2 === 'select') a.options = cap.values.map((x) => String(lab(x.id)));
+          else { a.device_class = 'enum'; a.options = cap.values.map((x) => String(lab(x.id))); }
+          a.homey_values = cap.values.map((x) => x.id);
+        } else { dom2 = 'sensor'; st = val == null ? 'unknown' : typeof val === 'object' ? JSON.stringify(val) : String(val); }
+        const eid = A.get('d:' + d.id + ':' + c, dom2 + '.' + (ki ? 'ki_energi_' + key : ds + '_' + slug(c)));
+        put(eid, { state: S(st.length > 255 ? st.slice(0, 252) + '…' : st), attributes: a, last_changed: when, last_updated: when }, { ...ent, ...kreg }, { kind: 'device', id: d.id, cap: c, dom: dom2, generic: true });
       }
     });
   });
@@ -440,10 +588,33 @@ const PERIOD = { '5minute': 3e5, hour: 36e5, day: 864e5, week: 6048e5, month: 25
 
 export async function connect(onChange, opts) {
   opts = opts || {};
-  const auth = lsGet(AUTH_KEY, null);
-  if (!auth || !auth.url || !auth.token) throw new InvalidAuth('Ikke koblet til Homey');
-  const url = auth.url, token = auth.token;
-  const call = (m, p, b) => api(url, token, m, p, b);
+  let auth = lsGet(AUTH_KEY, null);
+  if (!auth || !auth.url || (!auth.token && auth.kind !== 'cloud')) throw new InvalidAuth('Ikke koblet til Homey');
+  // Eldre innlogging (før flere Homeyer): lokal adresse + skyadresse fra Homey-ID-en, og inn i lista
+  if (!auth.kind) { auth = { ...auth, kind: 'key', local: auth.local || auth.url, remote: auth.remote || remoteUrl(auth.homeyId) }; lsSet(AUTH_KEY, auth); remember(auth); }
+  // Sky-Homey uten økt (nettopp valgt i «Bytt sted») → ny økt; ellers lokal adresse hjemme og skyen ute
+  if (auth.kind === 'cloud' && !auth.token) auth = await cloudSession(auth);
+  else if (!opts.fixedUrl) { const u = await pickUrl(auth); if (u !== auth.url) { auth = { ...auth, url: u }; lsSet(AUTH_KEY, auth); } }
+  let url = auth.url, token = auth.token;
+  const call = async (m, p, b) => {
+    try { return await api(url, token, m, p, b); }
+    catch (e) {
+      // Utløpt sky-økt: hent en ny én gang og prøv igjen
+      if (!(e instanceof InvalidAuth) || auth.kind !== 'cloud') throw e;
+      auth = await cloudSession({ ...auth, token: '' }); url = auth.url; token = auth.token;
+      return api(url, token, m, p, b);
+    }
+  };
+  // «Bytt sted» i headeren lister Homeyene (src/06-server.js leser window.kiHomeySteder)
+  if (typeof window !== 'undefined') {
+    window.kiHomeySteder = {
+      aktiv: () => (lsGet(AUTH_KEY, null) || {}).homeyId || '',
+      liste: () => homeys().map((h) => ({ id: h.homeyId, navn: h.name || 'Homey' })),
+      sky: () => !!(auth.remote && url === auth.remote),
+      bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
+      leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
+    };
+  }
   const ids = lsGet(IDS_KEY, {});
   const raw = { url, devices: {}, zones: {}, flows: {}, advflows: {}, folders: {}, users: {}, variables: {}, weather: null, geo: null };
   const forecast = { hourly: [], daily: [] };
@@ -479,7 +650,7 @@ export async function connect(onChange, opts) {
     unit_system: { length: 'km', mass: 'kg', temperature: '°C', volume: 'L', pressure: 'hPa', wind_speed: 'm/s', accumulated_precipitation: 'mm' },
     time_zone: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Europe/Oslo', currency: 'NOK', country: 'NO', language: 'nb',
     version: 'homey-' + (auth.version || (sys && sys.homeyVersion) || ''), components: ['homey', 'person', 'sun', 'weather', 'frontend', 'input_boolean', 'input_number', 'input_text', 'script', 'scene'],
-    state: 'RUNNING', external_url: null, internal_url: url, platform: 'homey',
+    state: 'RUNNING', external_url: auth.remote || null, internal_url: auth.local || url, platform: 'homey',
   };
   rebuild();
 
@@ -602,6 +773,11 @@ export async function connect(onChange, opts) {
         if (dim != null && has('dim')) { dim = Math.max(0, Math.min(1, dim)); if (dim <= 0 && has('onoff')) W.push(['onoff', false]); else W.push(['dim', dim]); }
         if ((dim == null || dim > 0) && has('onoff') && cur('onoff') !== true) W.push(['onoff', true]);
       }
+    } else if (ix.generic) {
+      // egne capabilities: switch (av/på), number (set_value), select (select_option → enum-id)
+      if (dom === 'switch' && (svc === 'turn_on' || svc === 'turn_off')) W.push([ix.cap, svc === 'turn_on']);
+      if (dom === 'number' && svc === 'set_value') W.push([ix.cap, Number(sd.value)]);
+      if (dom === 'select' && svc === 'select_option') { const o = s.attributes.options || [], ids = s.attributes.homey_values || o, i = o.indexOf(sd.option); W.push([ix.cap, i >= 0 ? ids[i] : sd.option]); }
     } else if (dom === 'switch' || dom === 'fan' || dom === 'input_boolean') {
       if (svc === 'turn_on' || svc === 'turn_off') W.push([onoff, svc === 'turn_on']);
       if (dom === 'fan' && (svc === 'set_percentage' || (svc === 'turn_on' && sd.percentage != null)) && has('dim')) { const p = Number(sd.percentage); W.push(p > 0 ? ['dim', p / 100] : ['onoff', false]); if (p > 0 && cur('onoff') !== true) W.push(['onoff', true]); }
@@ -850,5 +1026,5 @@ const SERVICES = {
   media_player: svc('turn_on', 'turn_off', 'toggle', 'media_play', 'media_pause', 'media_stop', 'media_play_pause', 'media_next_track', 'media_previous_track', 'volume_set', 'volume_mute', 'volume_up', 'volume_down', 'shuffle_set', 'repeat_set', 'media_seek'),
   button: svc('press'), script: svc('turn_on', 'toggle'), scene: svc('turn_on'),
   input_boolean: svc('turn_on', 'turn_off', 'toggle'), input_number: svc('set_value', 'increment', 'decrement'), input_text: svc('set_value'),
-  weather: svc('get_forecasts'),
+  weather: svc('get_forecasts'), number: svc('set_value'), select: svc('select_option'),
 };

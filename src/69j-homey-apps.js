@@ -25,8 +25,43 @@
   const appOf = (id) => (cache || []).find((a) => a.id === id) || { id, name: id, enabled: true, state: 'running' };
 
   /* ------------------------------------------------------------ lista */
-  M.ha.page('homey-apps', {
+  /* ------------------------------------------------------------ Innstillinger i Homey-appen: Tilpass + Homeyer + apper */
+  const C = { pink: 'var(--pink,#f285c9)', blue: 'var(--blue,#73b9f2)', orange: 'var(--orange,#f2b573)', green: 'var(--green,#66d19e)', purple: 'var(--purple,#ad99e6)', teal: 'var(--teal,#5fc4c4)' };
+  const steder = () => window.kiHomeySteder || null;
+  M.ha.page('homey-hub', {
     root: true,
+    title: () => T('Innstillinger', 'Settings'),
+    sub: (c) => { const h = c.h, S = steder(); return [(h && h.config && h.config.location_name) || 'Homey', S && S.sky && S.sky() ? T('via Homey-skyen', 'via the Homey cloud') : ''].filter(Boolean).join(' · '); },
+    render(c) {
+      const S = steder(), list = S ? S.liste() : [], cur = S ? S.aktiv() : '';
+      const TPC = { home: C.blue, navbar: C.orange, header: C.green };
+      const tp = [
+        ...(M.tps ? [ui.row({ a: 'tp', v: 'center', icon: 'mdi:tune', iconBg: C.pink, title: T('Tilpass', 'Customize'), sub: T('Tema, Hjem, navbar, rom og mer', 'Theme, Home, navbar, rooms and more'), chev: true })] : []),
+        ...(M.tp && M.tp.entries ? M.tp.entries(Object.keys(TPC)) : []).map(([k, icon, title, sub]) => ui.row({ a: 'tp', v: k, icon, iconBg: TPC[k], title, sub, chev: true })),
+        ...(M.openTilpassAlt ? [ui.row({ a: 'tp', v: 'alt', icon: 'mdi:auto-fix', iconBg: C.purple, title: T('Tilpass alt', 'Customize everything'), sub: T('Veiviseren fra første oppstart', 'The first-run wizard'), chev: true })] : []),
+      ];
+      const hy = list.map((x) => ui.row({ a: 'homey', v: x.id, key: 'hy-' + x.id, icon: 'mdi:hexagon-outline', iconBg: x.id === cur ? C.teal : null, titleHtml: `<span data-noi18n>${esc(x.navn)}</span>`, sub: x.id === cur ? T('Du er her', 'You are here') : T('Bytt til denne', 'Switch to this one'), chev: x.id !== cur }));
+      return `${ui.sec(T('Tilpass dashbordet', 'Customize dashboard'))}${ui.group(tp.join(''))}
+        ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
+        ${ui.sec('Homey')}${ui.group(ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }))}`;
+    },
+    act(c, a, el) {
+      const v = el && el.dataset ? el.dataset.v : '';
+      if (a === 'go') return c.push(v);
+      if (a === 'homey') { const S = steder(); if (S && v !== S.aktiv()) { M.haptic('selection'); S.bytt(v); } return undefined; }
+      if (a === 'homey-add') { const S = steder(); if (S) S.leggTil(); return undefined; }
+      if (a === 'tp') {
+        c.close();
+        setTimeout(() => {
+          if (v === 'center' && M.tps) return M.tps.open();
+          window.dispatchEvent(new CustomEvent('ki-open-editor', { detail: { editor: v === 'alt' ? 'tilpass-alt' : v } }));
+        }, 320);
+      }
+      return undefined;
+    },
+  });
+
+  M.ha.page('homey-apps', {
     title: () => T('Homey-apper', 'Homey apps'),
     sub: (c) => { const h = c.h; return (h && h.config && h.config.location_name) || 'Homey'; },
     right: () => `<button class="hb" data-a="refresh" aria-label="${esc(T('Oppdater', 'Refresh'))}" data-haptic="light">${ui.ic('mdi:refresh', 22)}</button>`,
@@ -286,9 +321,9 @@
 
   /* ------------------------------------------------------------ i Homey-appen åpner Innstillinger appene */
   const open0 = M.ha.open;
-  const HOMEY_PAGES = new Set(['homey-apps', 'homey-app', 'homey-app-page']);
+  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page']);
   M.ha.open = function (page, args) {
-    if (isHomey(hassNow()) && !HOMEY_PAGES.has(page)) page = 'homey-apps';
+    if (isHomey(hassNow()) && !HOMEY_PAGES.has(page)) page = 'homey-hub';
     return open0.call(M.ha, page, args);
   };
   M.ha.homeyApps = { appOf, buildDoc, isHomey };

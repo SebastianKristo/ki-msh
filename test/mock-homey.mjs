@@ -36,6 +36,24 @@ export const DEVICES = {
   d13: dev('d13', 'Alarm', 'z0', 'homealarm', { homealarm_state: cap('disarmed') }),
   d14: dev('d14', 'Utetemperatur', 'hage', 'sensor', { measure_temperature: cap(4.1, { units: '°C', title: 'Temperatur' }) }),
   d15: dev('d15', 'Gammel bryter', 'stue', 'socket', { onoff: cap(true) }, { available: false }),
+  // Egne capabilities fra Homey-apper (generisk oversettelse): to 3D-printere og KI Energi
+  d16: dev('d16', 'Bambu Lab P1S', 'kjokken', 'other', {
+    print_status: cap('printing', { setable: false, type: 'enum', title: 'Status', values: [{ id: 'idle', title: 'Klar' }, { id: 'printing', title: 'Printing' }, { id: 'pause', title: 'Pause' }, { id: 'finish', title: 'Finish' }] }),
+    print_progress: cap(42, { setable: false, type: 'number', units: '%', title: 'Fremdrift' }), print_file: cap('benchy.3mf', { setable: false, type: 'string', title: 'Fil' }),
+    remaining_time: cap(38, { setable: false, type: 'number', units: 'min', title: 'Tid igjen' }), current_layer: cap(120, { setable: false, type: 'number', title: 'Lag' }), total_layers: cap(240, { setable: false, type: 'number', title: 'Lag totalt' }),
+    nozzle_temperature: cap(219.6, { setable: false, type: 'number', units: '°C', title: 'Dyse' }), nozzle_target_temperature: cap(220, { setable: false, type: 'number', units: '°C', title: 'Dyse mål' }),
+    bed_temperature: cap(55.1, { setable: false, type: 'number', units: '°C', title: 'Plate' }), bed_target_temperature: cap(55, { setable: false, type: 'number', units: '°C', title: 'Plate mål' }),
+    chamber_light: cap(true, { type: 'boolean', title: 'Lys' }), print_speed: cap('standard', { type: 'enum', title: 'Hastighet', values: [{ id: 'silent', title: 'Stille' }, { id: 'standard', title: 'Standard' }, { id: 'sport', title: 'Sport' }] }),
+    'button.pause': cap(null, { type: 'boolean', title: 'Pause' }), 'button.stop': cap(null, { type: 'boolean', title: 'Stopp' }),
+  }, { driverId: 'homey:app:com.bambulab:printer' }),
+  d17: dev('d17', 'Creality K2', 'kjokken', 'other', {
+    print_status: cap('idle', { setable: false, type: 'string', title: 'Status' }), nozzle_temperature: cap(24, { setable: false, type: 'number', units: '°C', title: 'Dyse' }),
+    bed_temperature: cap(23, { setable: false, type: 'number', units: '°C', title: 'Plate' }), chamber_temperature: cap(25, { setable: false, type: 'number', units: '°C', title: 'Kammer' }),
+    fan_speed: cap(30, { type: 'number', min: 0, max: 100, units: '%', title: 'Vifte' }),
+  }, { driverId: 'homey:app:com.creality.k2:printer' }),
+  d18: dev('d18', 'KI Energi', 'z0', 'other', {
+    status: cap('gronn', { setable: false, type: 'string', title: 'Status' }), effekt_na: cap(3.2, { setable: false, type: 'number', units: 'kW', title: 'Effekt nå' }),
+  }, { driverId: 'homey:app:no.kristo.kienergi:energi' }),
 };
 
 export const FOLDERS = { fo1: { id: 'fo1', name: 'Scener' } };
