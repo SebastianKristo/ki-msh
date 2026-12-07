@@ -123,6 +123,9 @@ reset(); await hass.callService('media_player', 'media_play_pause', { entity_id:
 ok(capPut('d5', 'speaker_playing').body.value === false, 'media_play_pause → speaker_playing');
 reset(); await hass.callService('media_player', 'volume_set', { entity_id: 'media_player.sonos', volume_level: 0.5 });
 ok(capPut('d5', 'volume_set').body.value === 0.5, 'volume_set');
+ok((S['media_player.sonos'].attributes.supported_features & 2) === 2 && S['media_player.sonos'].attributes.media_position === 84, 'høyttaler med speaker_position → SEEK (spoling med pilene)');
+reset(); await hass.callService('media_player', 'media_seek', { entity_id: 'media_player.sonos', seek_position: 144 });
+ok(capPut('d5', 'speaker_position').body.value === 144, 'media_seek → speaker_position');
 reset(); await hass.callService('alarm_control_panel', 'alarm_arm_away', { entity_id: 'alarm_control_panel.alarm' });
 ok(capPut('d13', 'homealarm_state').body.value === 'armed', 'alarm_arm_away → homealarm_state armed');
 reset(); await hass.callService('vacuum', 'start', { entity_id: 'vacuum.stovsuger' });

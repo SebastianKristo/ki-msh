@@ -468,7 +468,7 @@ export function buildModel(raw, ids, now) {
           media_duration: v('speaker_duration'), media_position: v('speaker_position'), media_position_updated_at: co.speaker_position ? iso(co.speaker_position.lastUpdated) : undefined,
           shuffle: v('speaker_shuffle'), repeat: { none: 'off', track: 'one', playlist: 'all' }[v('speaker_repeat')],
           supported_features: (has('speaker_playing') ? 1 | 4096 | 16384 : 0) | (has('volume_set') ? 4 : 0) | (has('volume_mute') ? 8 : 0) | (has('speaker_prev') ? 16 : 0)
-            | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
+            | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_position') && co.speaker_position.setable !== false ? 2 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
         });
         if (d.images && d.images[0] && d.images[0].imageObj && d.images[0].imageObj.url) a.entity_picture = d.images[0].imageObj.url;
         pcaps = ['onoff', 'speaker_playing', 'volume_set', 'volume_mute', 'speaker_track', 'speaker_artist', 'speaker_album', 'speaker_duration', 'speaker_position', 'speaker_shuffle', 'speaker_repeat'];

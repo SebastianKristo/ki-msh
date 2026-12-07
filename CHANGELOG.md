@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.2 · Spoling med pilene i Homey-appen
+- **Homey-høyttalere/TV:** `speaker_position` som kan settes gir nå spolestøtte (SEEK), så hold ◀/▶ (spolepillen), −10/+10 i mini-spilleren og ⟲/⟳ i Rom virker – `media_seek` skriver `speaker_position`.
+- **Pilene på touch (iPad):** `touch-action: none` på spoleknappene, så iOS ikke avbryter holdet (pointercancel) før pillen åpnes.
+
 ## 1.13.1 · TestFlight-skriptet
 - `ios-testflight.sh` forkaster lokale byggfiler (`dist/ki-msh.js`, frontend-kopien) før `git pull`, så pull ikke stopper etter et tidligere bygg.
 

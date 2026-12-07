@@ -25,7 +25,7 @@ export const DEVICES = {
     measure_humidity: cap(41, { units: '%', title: 'Luftfuktighet' }), thermostat_mode: cap('heat', { values: [{ id: 'heat' }, { id: 'auto' }, { id: 'off' }] }),
   }),
   d4: dev('d4', 'Gardin', 'stue', 'curtain', { windowcoverings_set: cap(0.8), windowcoverings_state: cap('idle') }),
-  d5: dev('d5', 'Sonos', 'stue', 'speaker', { speaker_playing: cap(true), volume_set: cap(0.25), volume_mute: cap(false), speaker_track: cap('So What'), speaker_artist: cap('Miles Davis'), speaker_next: cap(null), speaker_prev: cap(null) }),
+  d5: dev('d5', 'Sonos', 'stue', 'speaker', { speaker_playing: cap(true), volume_set: cap(0.25), volume_mute: cap(false), speaker_track: cap('So What'), speaker_artist: cap('Miles Davis'), speaker_next: cap(null), speaker_prev: cap(null), speaker_duration: cap(300, { setable: false }), speaker_position: cap(84) }),
   d6: dev('d6', 'Kaffetrakter', 'kjokken', 'socket', { onoff: cap(false), measure_power: cap(0, { units: 'W', title: 'Effekt' }), meter_power: cap(12.4, { units: 'kWh', title: 'Energi' }) }),
   d7: dev('d7', 'Bevegelse', 'gang', 'sensor', { alarm_motion: cap(false, { title: 'Bevegelse' }), measure_luminance: cap(120, { units: 'lx', title: 'Lys' }), measure_battery: cap(88, { units: '%', title: 'Batteri' }), measure_temperature: cap(19.8, { units: '°C', title: 'Temperatur' }) }),
   d8: dev('d8', 'Ytterdør', 'gang', 'lock', { locked: cap(true), alarm_contact: cap(false, { title: 'Kontakt' }) }),

@@ -2305,7 +2305,7 @@
         ${tabBarCSS()}
         .mb{display:flex;flex-direction:column;gap:var(--msh-gap,14px);transition:min-height .3s cubic-bezier(.2,.8,.2,1)}
         .gear:active{transform:scale(.92)}
-        [data-seek]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+        [data-seek]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:none}
         .sk[data-noskip]{opacity:.6}
         .cs{display:flex;flex-direction:column;gap:8px;min-width:0}
         .ttl{font-size:12px;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:var(--ki-text-mid, var(--gray600,#7f7f7f));padding:0 4px}
