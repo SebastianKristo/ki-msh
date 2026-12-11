@@ -479,7 +479,8 @@
   }
   function themeControls() {
     const c = tp(), th = c.theme || 'rosa', bg = c.bg || 'grafitt';
-    return `<div class="col"><span class="gl">${esc(T('Farge', 'Colour'))}</span><div class="sw5">${Object.entries(ACC).map(([k, [n, a, b]]) => `<button class="swb${th === k ? ' on' : ''}" data-a="theme" data-v="${k}"><span class="dot" style="background:linear-gradient(145deg, ${a} -10%, ${b} 100%);${th === k ? `box-shadow:0 0 0 3px ${BG_}, 0 0 0 5px ${a}` : ''}"></span><span>${esc(n)}</span></button>`).join('')}</div></div>
+    return `<div class="col"><span class="gl">${esc(T('Hjem-visning', 'Home view'))}</span>${seg('homeview', [['standard', 'Standard'], ['fliser', 'Fliser']], home().view === 'fliser' ? 'fliser' : 'standard')}</div>
+      <div class="col"><span class="gl">${esc(T('Farge', 'Colour'))}</span><div class="sw5">${Object.entries(ACC).map(([k, [n, a, b]]) => `<button class="swb${th === k ? ' on' : ''}" data-a="theme" data-v="${k}"><span class="dot" style="background:linear-gradient(145deg, ${a} -10%, ${b} 100%);${th === k ? `box-shadow:0 0 0 3px ${BG_}, 0 0 0 5px ${a}` : ''}"></span><span>${esc(n)}</span></button>`).join('')}</div></div>
       <div class="col"><span class="gl">${esc(T('Bakgrunn', 'Background'))}</span><div class="bg3">${Object.entries(BGS).map(([k, [n, b1, b2, b3]]) => `<button class="bgt${bg === k ? ' on' : ''}" data-a="bg" data-v="${k}"><span class="bx" style="background:${b1};box-shadow:${bg === k ? `0 0 0 2px ${A_}` : `0 0 0 1px ${M.theme ? M.theme.whiteA(0.14) : 'rgb(255 255 255/.14)'}`}"><span class="bc" style="background:${b2}"></span><span class="br" style="background:${b3}"></span></span><span>${esc(n)}</span></button>`).join('')}</div></div>
       <div class="col"><span class="gl">${esc(T('Tetthet', 'Density'))}</span>${seg('density', [['luftig', 'Luftig'], ['kompakt', 'Kompakt']], c.density || 'luftig')}</div>
       <div class="col"><span class="gl">${esc(T('Hjørner', 'Corners'))}</span>${seg('corner', [['rund', 'Runde'], ['myk', 'Mindre runde']], c.corner || 'rund')}</div>`;
@@ -667,6 +668,7 @@
   function act(st, a, v, el) {
     const h = hassNow();
     switch (a) {
+      case 'homeview': return TPS.commit(() => homeSet({ view: v === 'fliser' ? 'fliser' : undefined }), `${T('Hjem-visning', 'Home view')}: ${v === 'fliser' ? T('Fliser', 'Tiles') : 'Standard'}`);
       case 'theme': return TPS.commit(() => tpSet('theme', v === 'rosa' ? undefined : v), `${T('Farge', 'Colour')}: ${ACC[v][0]}`);
       case 'bg': return TPS.commit(() => tpSet('bg', v === 'grafitt' ? undefined : v), `${T('Bakgrunn', 'Background')}: ${BGS[v][0]}`);
       case 'density': return TPS.commit(() => tpSet('density', v === 'luftig' ? undefined : v), `${T('Tetthet', 'Density')}: ${v === 'kompakt' ? 'Kompakt' : 'Luftig'}`);

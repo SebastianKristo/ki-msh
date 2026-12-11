@@ -21,7 +21,10 @@
     ['soppel', 'msh-soppel-card', 'Søppel'],
     ['strom', 'msh-strompris-card', 'Strømpris'],
     ['gjoremal', 'msh-hjem-gjoremal-card', 'Gjøremål'],
+    ['fliser', 'msh-hjem-fliser-card', 'Fliser'], // Fiks 70: alternativ Hjem-visning (view: 'fliser')
   ];
+  // Fiks 70 · «Fliser»: header + prosa + flisene i stedet for faner, søppel, strømpris og gjøremål
+  const FLISER = ['header', 'prosa', 'fliser'];
   const KEYS = BLOCKS.map((b) => b[0]);
   const byKey = (k) => BLOCKS.find((b) => b[0] === k);
 
@@ -71,6 +74,7 @@
         { type: 'info', label: 'Hjem-visningen i ett kort. Hvert delkort har egen «Tilpass» (hold / tannhjul) og lagres under cards.<navn>.' },
         ...(M.hjemPerScreenSection ? [M.hjemPerScreenSection('cards.header.', hh, M.hjemHeaderEff ? M.hjemHeaderEff(cc) : {}, { preview: true })] : []),
         { type: 'section', id: 'layout', label: 'Layout', icon: 'mdi:page-layout-body', open: true, fields: [
+          { type: 'select', name: 'view', label: 'Hjem-visning', options: [['standard', 'Standard'], ['fliser', 'Fliser']], default: 'standard', help: 'Fliser = rutenett med lås, alarm, rom, strøm, vær, musikk, støvsuger, lys, elbil og ventilasjon' },
           { type: 'select', name: 'layout_mode', label: 'Layout', options: [['auto', 'Auto (mål dashbordet)'], ['mobil', 'Mobil'], ['stor', 'Stor skjerm']], default: 'auto', help: 'Stor skjerm = Fold-oppsettet: telefon-innholdet i full bredde med navbaren til venstre (auto: ≥ 1000 px, berøring ≥ 600 px).' },
           { type: 'boolean', name: 'breakout', label: 'Mål margene mot dashbordflaten (bryt ut av seksjonens padding)', default: true },
         ] },
@@ -178,8 +182,9 @@
     }
     _order() {
       const c = this.config, hid = Array.isArray(c.hidden) ? c.hidden : [];
+      const fl = c.view === 'fliser', ok = (k) => (fl ? FLISER.includes(k) : k !== 'fliser');
       const ord = Array.isArray(c.order) ? c.order.filter((k) => KEYS.includes(k)) : [];
-      return [...ord, ...KEYS.filter((k) => !ord.includes(k))].filter((k) => !hid.includes(k) && !(k === 'gjoremal' && c.show_todo === false));
+      return [...ord, ...KEYS.filter((k) => !ord.includes(k))].filter((k) => ok(k) && (k === 'fliser' || !hid.includes(k)) && !(k === 'gjoremal' && c.show_todo === false));
     }
     _kidCfg(k) {
       const [, tag] = byKey(k);

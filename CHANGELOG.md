@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste · Fliser – ny Hjem-visning
+- **Fliser:** ny Hjem-visning med rutenett – lås og alarm som piller, rom med temperatur, fukt og termostat-stepper, strømpris med søyler, vær med kurve, musikk (rosa når den spiller, spill/pause), støvsuger (Start/Stopp), alle lys (gul når noe er på, bryter), elbil (rekkevidde og batteri) og ventilasjon (nivå 1–3). Etasjefanene viser romflisene i etasjen. Alt fylles ut automatisk fra Home Assistant / Homey.
+- Velg mellom **Standard** og **Fliser** i veiviseren («Velg et uttrykk») og senere under Tilpass → Tema («Hjem-visning»).
+
 ## 1.13.4 · Flere Homeyer, nytt app-ikon og ingen zoom
 - **Flere Homeyer fra Homey-kontoen:** Homey gir tilgang til én Homey per innlogging. «Legg til en Homey til» starter alltid en ny innlogging – velg en annen Homey hver gang. Hver Homey beholder sin egen innlogging, og en Homey uten egen innlogging åpner innloggingen når du trykker på den.
 - **Velkomstskjermen:** lista over Homeyer kuttes ikke lenger nederst.

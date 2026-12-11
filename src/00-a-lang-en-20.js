@@ -43,5 +43,12 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Vises som": "Show as", "Nullstill denne spilleren": "Reset this player", "Skjult i karusellen": "Hidden in the carousel",
   "Hold og dra for å endre rekkefølgen. Øverst vises når fanen åpnes.": "Hold and drag to change the order. The top one is shown when the tab opens.",
   "KI Energi mangler Energimotor-enheten. Legg den til i Homey: + → Ny enhet → KI Energi → Energimotor.": "KI Energi is missing the Energy engine device. Add it in Homey: + → New device → KI Energi → Energimotor.",
+  "Hjem-visning": "Home view", "Fliser": "Tiles", "Standard": "Standard",
+  "Fliser-visningen på Hjem. Flisene fylles ut automatisk; en flis uten entitet vises ikke.": "The tiles view on Home. The tiles fill in automatically; a tile without an entity is not shown.",
+  "Fliser (rekkefølge · skjul)": "Tiles (order · hide)", "Entiteter": "Entities", "Rom på Hjem-fanen": "Rooms on the Home tab",
+  "Antall rom (automatisk)": "Number of rooms (automatic)", "Rom med termostat først, deretter rom med temperatursensor": "Rooms with a thermostat first, then rooms with a temperature sensor",
+  "Elbil · rekkevidde": "EV · range", "Ventilasjon": "Ventilation", "Dørlås": "Door lock", "Støvsuger": "Vacuum", "Alle lys": "All lights", "Elbil": "EV",
+  "Fliser = rutenett med lås, alarm, rom, strøm, vær, musikk, støvsuger, lys, elbil og ventilasjon": "Tiles = a grid with lock, alarm, rooms, power, weather, music, vacuum, lights, EV and ventilation",
+  "Tilpass fliser": "Customize tiles",
   "Felles for TV og Musikk": "Shared by TV and Music", "musikkspillere": "music players",
 });

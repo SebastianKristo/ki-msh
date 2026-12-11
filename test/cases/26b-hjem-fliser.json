@@ -1,0 +1,4 @@
+[
+  { "name": "Hjem · fliser (alternativ visning)", "cards": [ { "type": "custom:msh-hjem-card", "card_id": "hjem-fl", "view": "fliser" } ] },
+  { "name": "Fliser alene", "cards": [ { "type": "custom:msh-hjem-fliser-card", "card_id": "fl1" } ] }
+]
