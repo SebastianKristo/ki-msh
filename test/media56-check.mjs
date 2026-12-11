@@ -173,7 +173,7 @@ ok('C2 · etiketter: egen «+1» → «−1» bakover, standard «+10 min» / «
 // ---------- C2 · editoren: Tilpass media → TV → Stue TV → Spoling (legg til, etikett, minutter, handling, script, Test, fjern)
 const ED = await p.evaluate(async () => {
   const wait2 = (ms) => new Promise((q) => setTimeout(q, ms));
-  const c = window.__M(), ui = c.customize('tv'); await wait2(700);
+  const c = window.__M(), ui = c.customize('p_stue_tv'); await wait2(700); // Fiks 70: rett til spillerens side
   const E = ui.editor, R = E.shadowRoot;
   const sec = R.querySelector('[data-focus="p_stue_tv"],[data-sec="id:p_stue_tv"]');
   if (sec && !sec.open) { sec.open = true; sec.dispatchEvent(new Event('toggle')); await wait2(500); }
@@ -204,6 +204,7 @@ const ED = await p.evaluate(async () => {
   for (let i = 0; i < 4; i++) { const a = box().querySelector('[data-ska="add"]'); if (a) { a.click(); await wait2(200); } }
   o.max = E._config.players.stue_tv.seek.options.length; o.addGone = !box().querySelector('[data-ska="add"]');
   // Kortnivå (felles standard) finnes i samme fane
+  { const bk = R.querySelector('.mph .bk'); if (bk) { bk.click(); await wait2(300); } } // Fiks 70: felles valg ligger på lista
   o.cardLevel = !!R.querySelector('.skf[data-key="skf-seek"]');
   // Lagre (Ferdig) → kortets config
   const done = R.querySelector('[data-a="save"]'); if (done) done.click(); await wait2(1200);

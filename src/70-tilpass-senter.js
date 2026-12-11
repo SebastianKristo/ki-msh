@@ -423,31 +423,7 @@
 
   /* ------------------------------------------------------------ dra for å endre rekkefølge (peker: touch og mus) */
   // rows: radene i én liste (samme forelder); onDrop(fra, til) kalles når raden slippes på ny plass
-  function dragList(root, sel, onDrop) {
-    root.addEventListener('pointerdown', (e) => {
-      const hd = e.target.closest && e.target.closest('.hd');
-      if (!hd || !root.contains(hd)) return;
-      const row = hd.closest(sel), list = row && row.parentElement;
-      if (!row || !list) return;
-      e.preventDefault(); e.stopPropagation();
-      const rows = [...list.querySelectorAll(':scope > ' + sel)], from = rows.indexOf(row), H = row.getBoundingClientRect().height + 6, y0 = e.clientY;
-      row.classList.add('drag'); M.haptic('medium');
-      let to = from;
-      const mv = (ev) => {
-        ev.preventDefault();
-        const dy = ev.clientY - y0; to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / H)));
-        row.style.transform = `translateY(${dy}px) scale(1.02)`;
-        rows.forEach((r, i) => { if (r === row) return; let y = 0; if (from < to && i > from && i <= to) y = -H; if (from > to && i >= to && i < from) y = H; r.style.transform = y ? `translateY(${y}px)` : ''; });
-      };
-      const up = () => {
-        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-        rows.forEach((r) => { r.style.transform = ''; }); row.classList.remove('drag');
-        if (to !== from) onDrop(from, to, list);
-      };
-      window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-    }, true);
-    ['touchstart', 'touchmove'].forEach((t) => root.addEventListener(t, (e) => { if (e.target.closest && e.target.closest('.hd')) e.stopPropagation(); }, { passive: true }));
-  }
+  const dragList = M.tp.dragList; // felles (00-c-tilpass.js), også i «Tilpass media»
   const moveArr = (a, from, to) => { const b = [...a]; const [x] = b.splice(from, 1); b.splice(to, 0, x); return b; };
 
   /* ------------------------------------------------------------ byggeklosser */

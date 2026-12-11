@@ -10,6 +10,7 @@
 - **Navbar:** «Krymp ved scrolling» kan slås av i Tilpass → Navbar.
 - **Tilpass-arket** starter like langt ned som de andre arkene (ikke rett under statuslinja), og teksten nederst er sentrert. «1 skjerm», ikke «1 skjermer».
 - **Rom-popup:** ikon-sirkelen i headeren har fast størrelse (iOS tegnet den kuttet).
+- **Tilpass media:** nytt oppsett – tekstfaner (Faner · TV · Musikk), spillerne som én liste (hold og dra håndtaket for rekkefølgen, øye = vis/skjul, nr. 1 vises først), og trykk på en spiller åpner dens egen side med «spilles nå», «Vises som» (Musikk · TV · Skjul · Auto), alle innstillingene og «Nullstill denne spilleren». Felles valg ligger under lista.
 
 ## 1.13.2 · Spoling med pilene i Homey-appen
 - **Homey-apper med Homey-konto:** en Web API-klient får bare `homey.app.readonly`, så innstillingene til appene (KI Strøm, Smart utelys …) kunne ikke endres. Nå kan du legge til en API-nøkkel (med «Apper») på en konto-Homey: Innstillinger → Homey-apper → «Legg til API-nøkkel». Nøkkelen sjekkes mot Homeyen og brukes som økt, hjemme og ute. Appens egen side tilbyr nøkkelen når et kall mangler tilgang.

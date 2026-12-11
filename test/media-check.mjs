@@ -177,13 +177,19 @@ const shot = async (p, n) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/$
     // sørg for TV-fanen
     const tvb = R.querySelector('[data-a="fn"][data-t="tv"]'); tvb.click(); await new Promise((q) => setTimeout(q, 50));
     out.tv = rows();
-    R.querySelector('[data-key^="mo-"] [data-a="mv"][data-d="1"]').click(); await new Promise((q) => setTimeout(q, 50));
+    { // Fiks 70: dra håndtaket på første rad én rad ned (M.tp.dragList)
+      const hd = R.querySelector('[data-key^="mo-"] .hd'), y = hd.getBoundingClientRect().top + 5, H = hd.closest('.mrw').getBoundingClientRect().height + 6;
+      hd.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, clientY: y, pointerId: 1 }));
+      window.dispatchEvent(new PointerEvent('pointermove', { cancelable: true, clientY: y + H, pointerId: 1 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientY: y + H, pointerId: 1 }));
+      await new Promise((q) => setTimeout(q, 50));
+    }
     out.tv2 = rows();
     R.querySelector('[data-key^="mo-"] [data-a="sel"][data-name="hidden"]').click(); await new Promise((q) => setTimeout(q, 50));
-    out.secs = [...R.querySelectorAll('details.sec[data-focus^="p_"]')].map((d) => d.dataset.focus);
+    out.secs = [...R.querySelectorAll('.mrw .op[data-p]')].map((d) => 'p_' + d.dataset.p); // Fiks 70: spillerlista
     R.querySelector('[data-a="fn"][data-t="musikk"]').click(); await new Promise((q) => setTimeout(q, 50));
     out.mus = rows();
-    out.secsMus = [...R.querySelectorAll('details.sec[data-focus^="p_"]')].map((d) => d.dataset.focus);
+    out.secsMus = [...R.querySelectorAll('.mrw .op[data-p]')].map((d) => 'p_' + d.dataset.p);
     out.last = out.changes[out.changes.length - 1];
     return out;
   });
@@ -322,7 +328,7 @@ for (const vw of [390, 360]) {
     document.body.appendChild(ed); await new Promise((q) => setTimeout(q, 100));
     const out = []; ed.addEventListener('config-changed', (e) => out.push(e.detail.config));
     const R = ed.shadowRoot; R.querySelector('[data-a="fn"][data-t="tv"]').click(); await new Promise((q) => setTimeout(q, 50));
-    const dd = R.querySelector('details[data-focus="p_stue_tv"]'); dd.open = true; await new Promise((q) => setTimeout(q, 50)); // 31.1: lat seksjon
+    R.querySelector('.op[data-p="stue_tv"]').click(); await new Promise((q) => setTimeout(q, 50)); // Fiks 70: spillerens side
     const bs = [...R.querySelectorAll('[data-name="players.stue_tv.remote_style"]')];
     const labels = bs.map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : ''));
     bs.find((b) => b.dataset.v === 'sirkel').click(); await new Promise((q) => setTimeout(q, 50));
@@ -401,10 +407,11 @@ for (const vw of [390, 360]) {
     document.body.appendChild(ed); await new Promise((q) => setTimeout(q, 100));
     const out = []; ed.addEventListener('config-changed', (e) => out.push(e.detail.config));
     const R = ed.shadowRoot; R.querySelector('[data-a="fn"][data-t="tv"]').click(); await new Promise((q) => setTimeout(q, 50));
-    const dd = R.querySelector('details[data-focus="p_stue_tv"]'); if (dd) { dd.open = true; await new Promise((q) => setTimeout(q, 50)); } // 31.1: lat seksjon
+    R.querySelector('.op[data-p="stue_tv"]').click(); await new Promise((q) => setTimeout(q, 50)); // Fiks 70: seertid ligger på spillerens side
+    const html = R.innerHTML;
+    R.querySelector('.mph .bk').click(); await new Promise((q) => setTimeout(q, 50));
     const bs = [...R.querySelectorAll('[data-name="now_playing.style"]')];
     const labels = bs.map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : ''));
-    const html = R.innerHTML;
     const d = bs.find((b) => b.dataset.v === 'detailed'); if (d) d.click(); await new Promise((q) => setTimeout(q, 50));
     const last = out[out.length - 1];
     ed.remove();
@@ -450,7 +457,7 @@ for (const vw of [390, 360]) {
     q('[data-a="fn"][data-t="tv"]').click(); await w();
     const res = {};
     // 31.1: seksjonene per spiller er late – åpne dem før innholdet leses
-    const openP = async (o) => { const d = q(`details[data-focus="p_${o}"]`); if (d && !d.open) { d.open = true; await w(); } };
+    const openP = async (o) => { if (q(`[data-focus="p_${o}"]`)) return; const bk = q('.mph .bk'); if (bk) { bk.click(); await w(); } const d = q(`.op[data-p="${o}"]`); if (d) { d.click(); await w(); } }; // Fiks 70: spillerens side
     const blk = (o, k) => q(`[data-key="b21-${o}-${k}"]`);
     await openP('stue_tv');
     const names = (o, k) => [...blk(o, k).querySelectorAll('input[data-f="name"]')].map((i) => i.value);
@@ -476,7 +483,7 @@ for (const vw of [390, 360]) {
     res.in3 = (pl('stue_tv').inputs || []).map((a) => a.name);
     // Musikk: radio (favoritter) + forsterker (source_list)
     q('[data-a="fn"][data-t="musikk"]').click(); await w(50);
-    await openP('kjokken_radio'); await openP('rn602_stue'); await w(300);
+    await openP('kjokken_radio'); await w(300);
     res.radioTitle = (blk('kjokken_radio', 'presets') || { textContent: '' }).textContent.includes('Radiostasjoner og snarveier');
     res.radio0 = names('kjokken_radio', 'presets');
     res.favChips = chips('kjokken_radio', 'presets');
@@ -488,6 +495,7 @@ for (const vw of [390, 360]) {
     res.radio3 = (pl('kjokken_radio').presets || []).slice(-1).map((x) => x.type + ':' + x.name + ':' + x.target + ':' + x.content_type);
     blk('kjokken_radio', 'presets').querySelector('[data-op="chip"][data-ty="favorite"][data-n="Montebello"]').click(); await w();
     res.radio4 = (pl('kjokken_radio').presets || []).some((x) => x.name === 'Montebello');
+    await openP('rn602_stue'); await w(300); // Fiks 70: én spillerside om gangen
     res.ampTitle = (blk('rn602_stue', 'presets') || { textContent: '' }).textContent.includes('Forsterker-innganger og snarveier');
     res.amp0 = names('rn602_stue', 'presets'); res.ampChips = chips('rn602_stue', 'presets');
     blk('rn602_stue', 'presets').querySelector('[data-op="chip"][data-ty="source"][data-v="Phono"]').click(); await w();

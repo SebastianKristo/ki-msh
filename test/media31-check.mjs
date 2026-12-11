@@ -76,8 +76,8 @@ const r = await p.evaluate(async () => {
   R.querySelector('[data-a="fn"][data-t="musikk"]').click();
   await raf();
   out.tMus = performance.now() - t0;
-  out.secs = [...R.querySelectorAll('details.sec[data-focus^="p_"]')].map((d) => d.dataset.focus);
-  out.lazyAll = out.secs.every((s) => !!R.querySelector(`details[data-focus="${s}"] [data-lazy]`));
+  out.secs = [...R.querySelectorAll('.mrw .op[data-p]')].map((d) => 'p_' + d.dataset.p); // Fiks 70: lista
+  out.lazyAll = !R.querySelector('[data-focus^="p_"],[data-key^="b21-"]'); // ingen spillerfelt før en spiller åpnes
   out.wsAfterOpen = wsN;
   out.r0 = ed.renders;
   // 2 · musikken spilles: ny hass hvert sekund (media_position) – arket skal ikke tegnes på nytt
@@ -90,7 +90,11 @@ const r = await p.evaluate(async () => {
   out.rPlay = ed.renders - out.r0;
   out.stats = window.MSH.renderStats && window.MSH.renderStats['msh-editor:Media'];
   // 3 · åpne én spiller: innholdet som Media v4 (Mediaspiller, Radiostasjoner og snarveier, chips, rader, Tilbakestill)
-  const openSec = async (o) => { const d = R.querySelector(`details[data-focus="p_${o}"]`); d.open = true; await w(30); await raf(); return d; };
+  const openSec = async (o, X = R) => { // Fiks 70: spillerens egen side (tilbake til lista først)
+    const bk = X.querySelector('.mph .bk'); if (bk) { bk.click(); await raf(); }
+    X.querySelector(`.op[data-p="${o}"]`).click(); await w(30); await raf();
+    return X.querySelector(`[data-focus="p_${o}"]`);
+  };
   const r1 = ed.renders; t0 = performance.now();
   const d0 = await openSec('perf_0');
   out.tSec = performance.now() - t0;
@@ -106,7 +110,7 @@ const r = await p.evaluate(async () => {
   await w(900); // favoritter svarer
   out.sec0.favChips = d0.querySelectorAll('[data-op="chip"][data-ty="favorite"]').length;
   out.rSec = ed.renders - r1;
-  out.otherLazy = !!R.querySelector('details[data-focus="p_perf_5"] [data-lazy]');
+  out.otherLazy = !R.querySelector('[data-focus="p_perf_5"]');
   // 4 · åpne alle spillerne etter hverandre – ingen tegnestorm
   const r2 = ed.renders; t0 = performance.now();
   for (let i = 1; i < NP; i++) await openSec('perf_' + i);
@@ -117,12 +121,13 @@ const r = await p.evaluate(async () => {
   out.bad = db.textContent.includes('Kunne ikke laste denne delen');
   const dt = await openSec('perf_tom');
   out.tom = /Ingen snarveier|Fant ingen/.test(dt.textContent);
-  out.afterBad = !!R.querySelector('[data-a="save"]') && R.querySelectorAll('details.sec').length > NP;
+  out.afterBad = !!R.querySelector('[data-a="save"]') && !!R.querySelector('.mph') && !!R.querySelector('[data-key="mpreset"]');
   // 6 · ikonforslag lastes først ved fokus, maks 40
+  const d0b = await openSec('perf_0'); // Fiks 70: tilbake til perf_0 (ikonlista ligger på spillerens side)
   const dl = R.getElementById('mm-ic');
   out.dl0 = dl ? dl.children.length : -1;
-  d0.querySelector('[data-op="open"][data-kind="presets"][data-i="0"]').click(); await raf();
-  const ic = R.querySelector('details[data-focus="p_perf_0"] input[data-f="icon"]');
+  d0b.querySelector('[data-op="open"][data-kind="presets"][data-i="0"]').click(); await raf(); // Fiks 70: tilbake til perf_0
+  const ic = R.querySelector('[data-focus="p_perf_0"] input[data-f="icon"]');
   if (ic) { ic.value = ''; ic.focus(); }
   for (let k = 0; k < 40 && dl && !dl.children.length; k++) await w(250);
   out.dl1 = dl ? dl.children.length : -1;
@@ -137,8 +142,7 @@ const r = await p.evaluate(async () => {
   out.cardHas = window.MSH.mediaPlayers(el.hass, ui.draft.draft, true).all.filter((x) => x.id === 'media_player.kjokken_radio').map((x) => x.obj);
   // 8 · TV-fanen: samme mønster (lat, Apper/Innganger + Mediaspiller)
   R.querySelector('[data-a="fn"][data-t="tv"]').click(); await raf();
-  const tvSecs = [...R.querySelectorAll('details.sec[data-focus^="p_"]')];
-  out.tvLazy = tvSecs.length > 0 && tvSecs.every((d) => !d.open ? !!d.querySelector('[data-lazy]') : true);
+  out.tvLazy = R.querySelectorAll('.mrw .op[data-p]').length > 0 && !R.querySelector('[data-focus^="p_"]');
   const dtv = await openSec('stue_tv');
   out.tv = { mp: !!dtv.querySelector('select[data-name="players.stue_tv.entity"]'), apps: !!dtv.querySelector('[data-key="b21-stue_tv-apps"]'), inputs: !!dtv.querySelector('[data-key="b21-stue_tv-inputs"]') };
   ui.draft.cancel();
@@ -147,7 +151,7 @@ const r = await p.evaluate(async () => {
   document.body.appendChild(g); await w(50);
   const gc = []; g.addEventListener('config-changed', (e) => { gc.push(e.detail.config); g.setConfig(e.detail.config); });
   g.shadowRoot.querySelector('[data-a="fn"][data-t="musikk"]').click(); await raf();
-  const gd = g.shadowRoot.querySelector('details[data-focus="p_perf_0"]'); gd.open = true; await w(30); await raf(); await w(500);
+  const gd = await openSec('perf_0', g.shadowRoot); await w(500);
   const gr0 = g.renders;
   gd.querySelector('[data-op="del"][data-i="0"]').click(); await w(50);
   out.gui = { renders: g.renders - gr0, changes: gc.length, n: ((gc[0] || {}).players || {}).perf_0 && gc[0].players.perf_0.presets.length, mp: !!gd.querySelector('select[data-name="players.perf_0.entity"]') };
