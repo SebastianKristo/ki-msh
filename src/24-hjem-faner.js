@@ -789,7 +789,7 @@
   /* ------------------------------------------------------------ kort */
   class HjemFaner extends M.Card {
     static get cardName() { return 'Hjem · faner og romkort'; }
-    static get defaults() { return { toasts: true }; }
+    static get defaults() { return { toasts: false }; } // Fiks 70.5: bekreftelsespillen er av som standard
     // fiks 19.3: ny flis-oppsett har Kamera-trykket valgt som Navigate /dashboard-kamera
     static getStubConfig() { return { ...super.getStubConfig(), tile_cfg: { cam: { tap_card: { ...CAM_NAV } } } }; }
     static get schema() {
@@ -804,7 +804,7 @@
             // Fiks 17.18: global, lagres i ki-store ui.glass_anim (ikke i kort-configen) – samme bryter som «Tilpass Hjem» → Faner
             { type: 'boolean', label: 'Liquid Glass-animasjon', help: 'Glass-linse når du drar eller trykker i faner og segmenter i hele dashbordet', get: () => (M.glassAnimOn ? M.glassAnimOn() : true), set: (v) => { if (M.setGlassAnim) M.setGlassAnim(v); } },
             // Fiks 47 F: «Bekreftelsespille» (config toasts, standard på) – gjelder hele dashbordet (MSH.toast sjekker flagget)
-            { type: 'boolean', name: 'toasts', label: 'Bekreftelsespille', help: 'Hvit pille ved handlinger (f.eks. «Garasjeporten åpnes») i hele dashbordet. Av = ingen pille noe sted; haptic og handlingen påvirkes ikke.', default: true },
+            { type: 'boolean', name: 'toasts', label: 'Bekreftelsespille', help: 'Hvit pille ved handlinger (f.eks. «Garasjeporten åpnes») i hele dashbordet. Av = ingen pille noe sted; haptic og handlingen påvirkes ikke.', default: false },
             ...T.map((t) => ({ type: 'text', name: `tab_labels.${t.id}`, label: `Navn · ${t.autoLabel}`, placeholder: t.autoLabel })),
             ...T.filter((t) => t.kind !== 'batterier').map((t) => ({ type: 'select', name: `tab_views.${t.id}`, label: `Visning · ${t.label}`, options: VIEWS, default: t.defView })),
             { type: 'text', name: 'custom_tabs', label: 'Egne faner', placeholder: 'Favoritter, Barn', help: 'Kommaseparert. Legg rom på fanen under «Rom og snarveier».' },

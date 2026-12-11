@@ -1653,21 +1653,21 @@
     }
     return null;
   };
-  // Fiks 47 F · «Bekreftelsespille» (Tilpass Hjem → Faner, config toasts på msh-hjem-faner-card, standard på). Av → ingen
+  // Fiks 47 F · «Bekreftelsespille» (Tilpass Hjem → Faner, config toasts på msh-hjem-faner-card, standard AV fra Fiks 70.5). Av → ingen
   // toast-pille noe sted i dashbordet (feilmeldinger, type 'error', vises fortsatt). Haptic og handlingen påvirkes ikke.
   MSH.toastsOn = function () {
     try {
       const live = MSH.liveOf && MSH.liveOf('msh-hjem-faner-card');
       let c = live && live.config;
       if (!c && MSH.effectiveConfig && MSH.CARD_IDS && MSH.store) c = MSH.effectiveConfig({ type: 'custom:msh-hjem-faner-card', card_id: MSH.CARD_IDS.faner }, null, { shared: true });
-      return !(c && c.toasts === false);
-    } catch (e) { return true; }
+      return !!(c && c.toasts === true); // Fiks 70.5: av som standard – bare når den er slått på
+    } catch (e) { return false; }
   };
   MSH.toast = function (text, opts) {
     const o = opts || {};
     if (o.enabled === false) return null;
     const T = MSH.TOAST, type = o.type || toastType(String(text || ''));
-    if (type !== 'error' && !MSH.toastsOn()) return null; // 47 F
+    if (type !== 'error' && !o.force && !MSH.toastsOn()) return null; // 47 F · force: veiledning som alltid vises
     const root = MSH.overlayRoot();
     let t = root.querySelector('#msh-toast');
     const fresh = !t || t.__out;

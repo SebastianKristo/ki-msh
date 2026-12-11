@@ -55,8 +55,8 @@ const navRect = (p) => p.evaluate(() => { const pt = window.__nb._portal, nav = 
   // står stille når man ruller
   await p.evaluate(() => window.scrollTo(0, 1500)); await p.waitForTimeout(500);
   const r1 = await navRect(p);
-  // «Krymp ved scrolling» (standard på) skalerer navbaren mot bunnen (≤ 8 px) – den er fortsatt festet på samme sted
-  ok('står stille når du ruller (samme plass i vinduet, bare krympet)', r1 && r1.pos === 'fixed' && r1.cssBottom === r0.cssBottom && Math.abs(r1.bottom - r0.bottom) <= 8, { r0, r1 });
+  // Fiks 70.4: navbaren krymper aldri ved scrolling – samme plass og samme størrelse
+  ok('står stille når du ruller (samme plass og størrelse – ingen krymping)', r1 && r1.pos === 'fixed' && r1.cssBottom === r0.cssBottom && Math.abs(r1.bottom - r0.bottom) <= 0.5 && (r0.h == null || Math.abs(r1.h - r0.h) <= 0.5), { r0, r1 });
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(400);
   // popup åpnes og lukkes
   await p.evaluate(() => { location.hash = '#stue'; }); await p.waitForTimeout(1300);

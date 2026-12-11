@@ -2,7 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## 1.13.6 · Prosa med strømforbruk fra Homey
+## 1.13.6 · Ingen krymping, ingen bekreftelsespiller, prosa med strømforbruk
+- **Navbar og «spilles nå»:** krymper ikke lenger når du scroller (effekten og valget «Krymp ved scrolling» er fjernet).
+- **Bekreftelsespiller** («Alle lys slått av», «Lagret» …) er av som standard. Feilmeldinger vises fortsatt; pillen kan slås på igjen i Tilpass Hjem → Faner.
 - **Prosa:** «og vi bruker … W» bruker husets effektmåler også uten KI Rom (AMS/HAN, KI Energi, Homey) – samme sensor som Strøm-popupen.
 - **Modellen:** valg for Hjem-visning (Standard/Fliser), og Homey-demoen har strømmåler og strømpris.
 
