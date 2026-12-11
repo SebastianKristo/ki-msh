@@ -514,7 +514,9 @@
       trash: o.trash || c.trash_sensor || (M.hmemo ? M.hmemo(hass, 'hf-trash', () => trashAuto(hass)) : trashAuto(hass)),
     };
   }
-  const availKinds = (E, c) => [...KIND_ORDER.filter((k) => k === 'jul' || E[k] || tileCfg(c, k).entity), ...extraIds(c).filter((id) => tileCfg(c, id).entity || E[kindOf(c, id)]), ...Object.keys(c.links || {}).filter((k) => c.links[k] && c.links[k].title).sort()];
+  // Fiks 70.9: Kamera og Gjøremål er standardfliser på Hjem – vises alltid (uten entitet: «Velg kamera» / «Velg liste»)
+  const ALWAYS = ['cam', 'todo'];
+  const availKinds = (E, c) => [...KIND_ORDER.filter((k) => k === 'jul' || ALWAYS.includes(k) || E[k] || tileCfg(c, k).entity), ...extraIds(c).filter((id) => tileCfg(c, id).entity || E[kindOf(c, id)]), ...Object.keys(c.links || {}).filter((k) => c.links[k] && c.links[k].title).sort()];
   const kindLabel = (k, c) => { const kd = kindOf(c, k); if (!kd) return ((c.links || {})[k] || {}).title || 'Snarvei'; const n = tileCfg(c, k).name; return n || KINDS[kd][1] + (k !== kd ? ' ' + String(k).slice(kd.length + 1) : ''); };
   const kindIcon = (k, c) => { const kd = kindOf(c, k); return kd ? tileCfg(c, k).icon || KINDS[kd][0] : ((c.links || {})[k] || {}).icon || 'mdi:star'; };
   // Standardplass for en flis: tile_cfg.<id>.side/pos (ny flis) → standard for typen
@@ -618,7 +620,7 @@
   const tileSlot = (c, t, k) => {
     if (t.hc) {
       const sl = get(c, `tiles.${t.id}.${k}.slot`), set = !!sl && sl !== 'off';
-      if (!t.hc.cards.includes(k) && !(set && !t.hc.exclude.includes(k))) return 'off';
+      if (!t.hc.cards.includes(k) && !(set && !t.hc.exclude.includes(k)) && !(ALWAYS.includes(k) && !t.hc.exclude.includes(k))) return 'off';
       return set ? sl : defSlot(c, 'hjem', k) || 'R-top';
     }
     return get(c, `tiles.${t.id}.${k}.slot`) || defSlot(c, t.kind, k) || 'off';
@@ -696,7 +698,7 @@
     const auto = H.auto_fill != null ? !!H.auto_fill : !stored && legacyHjem(c);
     const E = tileEnts(hass, c), exclude = Array.isArray(H.exclude) ? H.exclude : [];
     const candidates = [...M.areas(hass).map((a) => 'rom:' + a.id), ...availKinds(E, c).filter((k) => k !== 'jul')];
-    const curated = () => [...HJEM_TILES.filter((k) => E[k]), ...M.hjemRoomRank(hass).slice(0, HJEM_MAX).map((id) => 'rom:' + id)];
+    const curated = () => [...HJEM_TILES.filter((k) => E[k] || ALWAYS.includes(k)), ...M.hjemRoomRank(hass).slice(0, HJEM_MAX).map((id) => 'rom:' + id)];
     const cards = stored ? H.cards.filter((x) => typeof x === 'string') : curated().filter((x) => !exclude.includes(x));
     const seen = Array.isArray(H.seen) ? H.seen : stored ? cards : candidates;
     const suggest = candidates.filter((x) => !cards.includes(x) && !exclude.includes(x) && !seen.includes(x));
@@ -1251,7 +1253,7 @@
             ic: () => { if (!un && !armed && !busy && !trig && (al ? !al.attributes.code_arm_required : /^(select|input_select)\./.test(id)) && M.sikSetMode) { M.sikSetMode(hass, SC, 'borte', null, al ? E.alarm : null).then(() => this._toast('Alarm armert')).catch(() => M.openPopup('#sikkerhet')); } else M.openPopup('#sikkerhet'); } });
         }
         case 'cam': {
-          const id = E.cam; if (!id) return null;
+          const id = E.cam; if (!id) return T({ ent: null, title: 'Kamera', sub: 'Velg kamera', tone: null, cardHash: '#kamera' });
           const cams = M.all(hass, 'camera'), A = this._camActive(id, tid || 'cam');
           const idle = A.trig.length ? 'Ingen bevegelse' : `${cams.length} ${cams.length === 1 ? 'kamera' : 'kameraer'}`;
           if (!A.on) return T({ ent: id, title: 'Kamera', sub: idle, tone: null, cardHash: '#kamera' });
@@ -1268,7 +1270,7 @@
           return T({ ent: id, title: stop || 'Ruter', sub: sub.text, subHtml: sub.html, icon: RUTER_IC[R.mode] || 'mdi:bus', tone: null, cardHash: '#ruter' });
         }
         case 'todo': {
-          if (!E.todo) return null;
+          if (!E.todo) return T({ ent: null, title: 'Gjøremål', sub: 'Velg liste', tone: null, cardHash: '#gjoremal' });
           const n = E.todos.reduce((t, id) => t + (this.n(id) || 0), 0);
           return T({ ent: E.todo, title: `${n} gjøremål`, sub: E.todos.length > 1 ? `${E.todos.length} lister` : M.name(hass, E.todo), cardHash: '#gjoremal' });
         }

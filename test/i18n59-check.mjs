@@ -76,7 +76,7 @@ const l2b = await page.evaluate(async () => {
   await new Promise((r) => setTimeout(r, 700));
   const P = window.MSH.portals(), sr = P[P.length - 1] && P[P.length - 1].shadowRoot;
   const txt = sr ? window.__deep(sr).join(' | ') : '';
-  window.MSH.toast('Lagret');
+  window.MSH.toast('Lagret', { force: true });
   await new Promise((r) => setTimeout(r, 200));
   const toast = window.__deep(window.MSH.overlayRoot()).filter((t) => /Saved|Lagret/.test(t));
   const row = sr && sr.querySelector('.ki-lrow') ? sr.querySelector('.ki-lrow').textContent : '';

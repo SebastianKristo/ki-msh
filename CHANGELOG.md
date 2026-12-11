@@ -4,7 +4,8 @@
 
 ## 1.13.6 · Ingen krymping, ingen bekreftelsespiller, prosa med strømforbruk
 - **Oppstart som Home Assistant/Homey:** appens merke midt på og «Et prosjekt fra Skjold Lab» med Skjold Lab-merket nederst – både i splash-bildet (iOS og Android, `node app/scripts/icons.mjs`) og på lasteskjermen etterpå.
-- **Hjem-fanen:** standardoppsettet har kamera-flisen over gjøremål til høyre (sveip-gruppen står der første kort i rekkefølgen står).
+- **Hjem-fanen:** standardoppsettet har kamera-flisen over gjøremål til høyre (sveip-gruppen står der første kort i rekkefølgen står). Kamera og Gjøremål vises alltid – også uten kamera/liste (Homey) med «Velg kamera»/«Velg liste»; kan fortsatt skjules i Tilpass Hjem.
+- **Fliser – statusfliser:** Sikkerhet (ring, ulåst/åpne), Trygghet (røyk/lekkasje/gass, «OK»-ring), Klima (− søyler +), Apparater (antall på / totalt + bryter), Lys (antall, skjult som standard), Media (spill/pause med equalizer, skjult som standard), Energi (ring i W/kW, `energy_max`) og Elbillader (måler, `charger_max`). Alt fylles ut automatisk; velg andre entiteter i Tilpass.
 - **Navbar og «spilles nå»:** krymper ikke lenger når du scroller (effekten og valget «Krymp ved scrolling» er fjernet).
 - **Bekreftelsespiller** («Alle lys slått av», «Lagret» …) er av som standard. Feilmeldinger vises fortsatt; pillen kan slås på igjen i Tilpass Hjem → Faner.
 - **Prosa:** «og vi bruker … W» bruker husets effektmåler også uten KI Rom (AMS/HAN, KI Energi, Homey) – samme sensor som Strøm-popupen.

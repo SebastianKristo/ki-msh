@@ -52,4 +52,7 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Tilpass fliser": "Customize tiles",
   "Felles for TV og Musikk": "Shared by TV and Music", "musikkspillere": "music players",
   "1 lys": "1 light",
+  "Velg kamera": "Choose camera", "Velg liste": "Choose list", "Trygghet": "Safety", "Lys (antall)": "Lights (count)",
+  "Energi · effekt": "Energy · power", "Elbillader · effekt": "EV charger · power", "Energi · full ring (W)": "Energy · full ring (W)", "Elbillader · full måler (kW)": "EV charger · full gauge (kW)",
+  "Alt er lukket": "All closed", "ulåst": "unlocked", "ulåste": "unlocked", "åpne": "open", "varsler": "alerts", "sensorer": "sensors", "Satt til": "Set to", "Lader ikke": "Not charging", "maks": "max",
 });

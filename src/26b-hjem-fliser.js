@@ -16,8 +16,12 @@
 (function () {
   const M = window.MSH, esc = M.esc, C = M.C;
   const T = (no, en) => (window.kiT ? window.kiT(no, en) : no);
-  const KEYS = ['lock', 'alarm', 'rooms', 'strom', 'vaer', 'musikk', 'vac', 'lys', 'elbil', 'vent'];
-  const NAMES = { lock: 'Dørlås', alarm: 'Alarm', rooms: 'Rom', strom: 'Strøm', vaer: 'Vær', musikk: 'Musikk', vac: 'Støvsuger', lys: 'Alle lys', elbil: 'Elbil', vent: 'Ventilasjon' };
+  // Fiks 70.8: statusfliser – sikkerhet (ring), trygghet (OK-ring), klima (stepper), apparater (x/y + bryter), lys (x/y),
+  // media (spill-knapp + equalizer), energi (effekt-ring), elbillader (måler). «lystall» og «media» er skjult som standard
+  // (samme data som «Alle lys» og «Musikk»); slås på i Tilpass fliser.
+  const KEYS = ['lock', 'alarm', 'rooms', 'sikring', 'trygg', 'klima', 'apparat', 'strom', 'vaer', 'energi', 'lader', 'musikk', 'media', 'vac', 'lys', 'lystall', 'elbil', 'vent'];
+  const DEF_HIDDEN = ['lystall', 'media'];
+  const NAMES = { lock: 'Dørlås', alarm: 'Alarm', rooms: 'Rom', strom: 'Strøm', vaer: 'Vær', musikk: 'Musikk', vac: 'Støvsuger', lys: 'Alle lys', elbil: 'Elbil', vent: 'Ventilasjon', sikring: 'Sikkerhet', trygg: 'Trygghet', klima: 'Klima', apparat: 'Apparater', lystall: 'Lys (antall)', media: 'Media', energi: 'Energi', lader: 'Elbillader' };
   const ICONS = { lock: 'mdi:lock', alarm: 'mdi:shield-home', rooms: 'mdi:texture-box', strom: 'mdi:lightning-bolt', vaer: 'mdi:weather-partly-cloudy', musikk: 'mdi:music-note', vac: 'mdi:robot-vacuum', lys: 'mdi:lightbulb-group', elbil: 'mdi:car-electric', vent: 'mdi:fan' };
   const WXI = { 'clear-night': 'mdi:weather-night', cloudy: 'mdi:weather-cloudy', fog: 'mdi:weather-fog', hail: 'mdi:weather-hail', lightning: 'mdi:weather-lightning', 'lightning-rainy': 'mdi:weather-lightning-rainy', partlycloudy: 'mdi:weather-partly-cloudy', pouring: 'mdi:weather-pouring', rainy: 'mdi:weather-rainy', snowy: 'mdi:weather-snowy', 'snowy-rainy': 'mdi:weather-snowy-rainy', sunny: 'mdi:weather-sunny', windy: 'mdi:weather-windy', 'windy-variant': 'mdi:weather-windy-variant', exceptional: 'mdi:alert-circle-outline' };
   const FC = {}; // værmelding per entitet: { at, list }
@@ -38,7 +42,19 @@
     const lys = M.all(h, 'light', (s) => !(s.attributes && s.attributes.entity_id && Array.isArray(s.attributes.entity_id)));
     const vent = ok(E.vent) || first(h, 'fan');
     const range = ok(E.elbil) || M.all(h, 'sensor', (s, id) => /^(km|mi)$/i.test(s.attributes.unit_of_measurement || '') && /range|rekkevidde/i.test(id + ' ' + (s.attributes.friendly_name || '')))[0] || null;
-    return { lock, alarm, strom, vaer, musikk, vac, lys: lys.length ? lys : null, vent, elbil: range };
+    // Fiks 70.8
+    const st = h.states, dc = (id) => (st[id].attributes || {}).device_class, cat = (id) => h.entities && h.entities[id] && h.entities[id].entity_category;
+    const locks = M.hjemLockList ? M.hjemLockList(h) : M.all(h, 'lock');
+    const doors = M.all(h, 'binary_sensor', (x, id) => ['door', 'window', 'garage_door', 'opening'].includes(dc(id)) && !cat(id));
+    const sikring = locks.length + doors.length ? { locks, doors } : null;
+    const trygg = M.all(h, 'binary_sensor', (x, id) => ['smoke', 'moisture', 'gas', 'carbon_monoxide', 'heat', 'safety'].includes(dc(id)) && !cat(id));
+    const cl = M.all(h, 'climate', (x) => x.attributes.current_temperature != null);
+    const klima = ok(E.klima) || cl.find((id) => st[id].state !== 'off') || cl[0] || null;
+    const apparat = M.all(h, 'switch', (x, id) => !cat(id) && !(h.entities && h.entities[id] && h.entities[id].hidden));
+    const energi = ok(E.energi) || (M.stromEnt ? M.stromEnt(h, null, 'effekt') : null);
+    const lader = ok(E.lader) || (M.stromEnt ? M.stromEnt(h, null, 'bil') : null);
+    return { lock, alarm, strom, vaer, musikk, media: musikk, vac, lys: lys.length ? lys : null, lystall: lys.length ? lys : null, vent, elbil: range,
+      sikring, trygg: trygg.length ? trygg : null, klima, apparat: apparat.length ? apparat : null, energi, lader };
   }
   const devOf = (h, id) => (h.entities && h.entities[id] && h.entities[id].device_id) || null;
   function carInfo(h, id) {
@@ -150,6 +166,69 @@
       <div class="lv">${L.map((x, i) => btn('ft-vent', `data-id="${esc(id)}" data-i="${i}" data-haptic="selection"`, `<span data-noi18n>${esc(x.label)}</span>`, 'lb' + (x.on ? ' on' : ''))).join('')}</div></div>`;
   }
 
+  /* ------------------------------------------------------------ statusfliser (Fiks 70.8) */
+  const S2V = 'var(--ki-surface-2, var(--gray200, #3a3a3a))';
+  // Ring (0–100 %) med innhold i midten. sweep < 360 = måler med åpning nederst.
+  const ring = (pct, col, inner, o) => {
+    o = o || {}; const sw = o.sweep || 360, r = 42, len = (sw / 360) * 100, p = Math.max(0, Math.min(100, pct || 0)) * len / 100, rot = sw === 360 ? -90 : 90 + (360 - sw) / 2;
+    const tr = `transform="rotate(${rot} 50 50)"`, grad = o.grad ? `<defs><linearGradient id="${o.grad.id}" x1="0" y1="1" x2="1" y2="0">${o.grad.stops.map((c, i, a) => `<stop offset="${Math.round((i / (a.length - 1)) * 100)}%" style="stop-color:${c}"/>`).join('')}</linearGradient></defs>` : '';
+    return `<div class="rgw"><svg class="rg" viewBox="0 0 100 100" aria-hidden="true">${grad}<circle cx="50" cy="50" r="${r}" fill="none" stroke="${S2V}" stroke-width="${o.w || 8}" pathLength="100" stroke-dasharray="${len} 100" stroke-linecap="round" ${tr}/>`
+      + (p > 0 ? `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${o.grad ? `url(#${o.grad.id})` : col}" stroke-width="${o.w || 8}" pathLength="100" stroke-dasharray="${p.toFixed(2)} 100" stroke-linecap="round" ${tr}/>` : '')
+      + `</svg><div class="rc">${inner}</div></div>`;
+  };
+  const head = (icon, label, col) => `<div class="hd">${M.icon(icon, 18, col ? `color:${col}` : '')}<b>${esc(label)}</b></div>`;
+  const watt = (h, id) => { const s = id && h.states[id]; if (!s || !M.isNum(s.state)) return null; const u = String(s.attributes.unit_of_measurement || 'W'); return Number(s.state) * (/^kW$/i.test(u) ? 1000 : /^MW$/i.test(u) ? 1e6 : 1); };
+  function sikringTile(card, X, hash) {
+    const h = card.hass, st = h.states;
+    const openL = X.locks.filter((id) => st[id] && st[id].state !== 'locked'), openD = X.doors.filter((id) => st[id] && st[id].state === 'on');
+    const tot = X.locks.length + X.doors.length, bad = openL.length + openD.length, pct = tot ? ((tot - bad) / tot) * 100 : 0, col = bad ? C.red : C.green;
+    const sub = bad ? [openL.length ? `${openL.length} ${openL.length === 1 ? T('ulåst', 'unlocked') : T('ulåste', 'unlocked')}` : '', openD.length ? `${openD.length} ${T('åpne', 'open')}` : ''].filter(Boolean).join(' · ') : T('Alt er lukket', 'All closed');
+    const inner = `<span class="rdot" style="background:${col}">${M.icon(openL.length ? 'mdi:lock-open-variant-outline' : 'mdi:lock-outline', 22)}</span>`;
+    return `<div class="t" ${tileAttrs('sikring', hash, '')}>${head('mdi:key-variant', T('Sikkerhet', 'Security'))}${ring(pct, col, inner)}<div class="ft c"><i>${esc(sub)}</i></div></div>`;
+  }
+  function tryggTile(card, ids, hash) {
+    const h = card.hass, on = ids.filter((id) => h.states[id] && h.states[id].state === 'on'), col = on.length ? C.red : C.green;
+    const inner = on.length ? `<span class="rn" style="color:${col}">${on.length}</span><span class="rs">!</span>` : `<span class="rn ok">OK</span><span class="rs">${M.icon('mdi:check', 16)}</span>`;
+    const sub = on.length ? (on.length === 1 ? M.name(h, on[0]) : `${on.length} ${T('varsler', 'alerts')}`) : `${ids.length} ${T('sensorer', 'sensors')}`;
+    return `<div class="t" ${tileAttrs('trygg', hash, '')}>${head('mdi:shield-outline', T('Trygghet', 'Safety'))}${ring(100, col, inner, { w: 6 })}<div class="ft c"><i data-noi18n>${esc(sub)}</i></div></div>`;
+  }
+  function klimaTile(card, id, hash) {
+    const s = card.hass.states[id], a = s.attributes, cur = Number(a.current_temperature), tgt = Number(a.temperature);
+    const lo = Number(a.min_temp) || 7, hi = Number(a.max_temp) || 35, lv = isNaN(tgt) ? 0 : Math.max(1, Math.min(5, Math.round(((tgt - lo) / ((hi - lo) || 1)) * 5 + 0.5)));
+    const off = s.state === 'off', col = off ? C.text3 : s.state === 'cool' ? C.blue : C.red;
+    const bars = [1, 2, 3, 4, 5].map((n) => `<i style="background:${n <= lv && !off ? col : S2V};opacity:${n <= lv ? 0.4 + n * 0.12 : 1}"></i>`).join('');
+    const stp = (d, ic, lab) => btn('ft-klima', `data-id="${esc(id)}" data-d="${d}" data-haptic="selection" aria-label="${esc(lab)}"`, M.icon(ic, 18), 'kb');
+    return `<div class="t" ${tileAttrs('klima', hash, id)}>${head('mdi:thermometer', T('Klima', 'Climate'))}
+      <div class="kv" style="color:${col}"><span class="big">${isNaN(cur) ? '–' : fmt(cur, 0)}<small>°</small></span></div>
+      <div class="kst">${stp(-1, 'mdi:minus', T('Kaldere', 'Colder'))}<span class="kbars">${bars}</span>${stp(1, 'mdi:plus', T('Varmere', 'Warmer'))}</div>
+      <div class="ft c"><i>${off ? esc(T('Av', 'Off')) : `${esc(T('Satt til', 'Set to'))} ${isNaN(tgt) ? '–' : fmt(tgt) + '°'}`}</i></div></div>`;
+  }
+  function countTile(card, k, ids, icon, label, hash, col) {
+    const h = card.hass, on = ids.filter((id) => h.states[id] && h.states[id].state === 'on').length;
+    return `<div class="t" ${tileAttrs(k, hash, '')}>${head(icon, label)}
+      <div class="cnt"><span class="big" style="color:${on ? col : C.text3}">${on}</span><span class="of">/${ids.length}</span></div>
+      <div class="cr">${btn(k === 'lystall' ? 'ft-lys' : 'ft-app', `role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(on ? T('Slå av alle', 'Turn all off') : T('Slå på alle', 'Turn all on'))}"${k === 'apparat' && !on ? ' disabled' : ''}`, '<span class="kn"></span>', 'sw2' + (on ? ' on' : ''))}</div></div>`;
+  }
+  function mediaTile(card, id) {
+    const s = card.hass.states[id], play = s.state === 'playing', a = s.attributes;
+    const sub = a.media_title ? a.media_title + (a.media_artist ? ' · ' + a.media_artist : '') : (a.friendly_name || '');
+    return `<div class="t" ${tileAttrs('media', '#media', id)}>${head('mdi:music-note-outline', T('Media', 'Media'))}
+      <div class="pp">${btn('ft-play', `data-id="${esc(id)}" aria-label="${esc(play ? T('Pause', 'Pause') : T('Spill', 'Play'))}"`, M.icon(play ? 'mdi:pause' : 'mdi:play', 26), 'ppd')}</div>
+      <div class="eq${play ? ' on' : ''}">${[0.5, 0.8, 1, 0.65, 0.85, 0.4].map((v, i) => `<i style="height:${Math.round(v * 100)}%;animation-delay:${-(i * 0.17).toFixed(2)}s"></i>`).join('')}</div>
+      <div class="ft c"><i data-noi18n>${esc(sub)}</i></div></div>`;
+  }
+  function energiTile(card, id, max) {
+    const w = watt(card.hass, id), mx = Number(max) || 10000, big = w != null && Math.abs(w) >= 1000;
+    const inner = `<span class="rn">${w == null ? '–' : big ? fmt(w / 1000, 1) : fmt(w, 0)}</span><span class="rs">${big ? 'kW' : 'W'}</span>`;
+    return `<div class="t" ${tileAttrs('energi', '#strom', id)}>${head('mdi:lightning-bolt-outline', T('Energi', 'Energy'), C.orange)}${ring(w == null ? 0 : (w / mx) * 100, C.orange, inner, { w: 7 })}<div class="ft c"><i>${esc(T('Nå', 'Now'))} · ${esc(T('maks', 'max'))} ${fmt(mx / 1000, 0)} kW</i></div></div>`;
+  }
+  function laderTile(card, id, max) {
+    const h = card.hass, w = watt(h, id), mx = (Number(max) || 11) * 1000, dev = devOf(h, id);
+    const kwhId = dev ? M.all(h, 'sensor', (s, x) => s.attributes.device_class === 'energy' && devOf(h, x) === dev)[0] : null, kwh = kwhId ? M.num(h, kwhId) : null;
+    const inner = `<span class="rn">${w == null ? '–' : fmt(w / 1000, 1)}</span><span class="rs">kW</span>`;
+    return `<div class="t" ${tileAttrs('lader', '#strom', id)}>${head('mdi:ev-station', T('Elbillader', 'EV charger'))}${ring(w == null ? 0 : (w / mx) * 100, C.purple, inner, { sweep: 270, w: 9, grad: { id: 'lgd-' + M.slug(id), stops: [C.yellow, C.pink, C.purple] } })}<div class="ft c"><i>${kwh != null ? fmt(kwh, 1) + ' kWh' : w ? esc(T('Lader', 'Charging')) : esc(T('Lader ikke', 'Not charging'))}</i></div></div>`;
+  }
+
   class Fliser extends M.Card {
     static get cardName() { return 'Hjem · fliser'; }
     static get editorTitle() { return 'Tilpass fliser'; }
@@ -168,6 +247,11 @@
           { type: 'entity', name: 'ent.vac', label: 'Støvsuger', domain: 'vacuum' },
           { type: 'entity', name: 'ent.elbil', label: 'Elbil · rekkevidde', domain: 'sensor' },
           { type: 'entity', name: 'ent.vent', label: 'Ventilasjon', domain: 'fan' },
+          { type: 'entity', name: 'ent.klima', label: 'Klima', domain: 'climate' },
+          { type: 'entity', name: 'ent.energi', label: 'Energi · effekt', domain: 'sensor' },
+          { type: 'entity', name: 'ent.lader', label: 'Elbillader · effekt', domain: 'sensor' },
+          { type: 'number', name: 'energy_max', label: 'Energi · full ring (W)', min: 1000, max: 50000, step: 500, default: 10000 },
+          { type: 'number', name: 'charger_max', label: 'Elbillader · full måler (kW)', min: 1, max: 350, default: 11 },
         ] },
         { type: 'section', id: 'rom', label: 'Rom på Hjem-fanen', icon: 'mdi:door', fields: [
           { type: 'number', name: 'rooms_max', label: 'Antall rom (automatisk)', min: 0, max: 12, default: 4, help: 'Rom med termostat først, deretter rom med temperatursensor' },
@@ -191,7 +275,7 @@
         const rooms = M.areas(h).filter((a) => a.floor === cur);
         grid = rooms.length ? rooms.map((a) => roomTile(this, a.id)).join('') : `<div class="empty wide">${esc(T('Ingen rom i denne etasjen', 'No rooms on this floor'))}</div>`;
       } else {
-        const A = auto(h, c), hid = Array.isArray(c.hidden) ? c.hidden : [], ord = Array.isArray(c.tiles) ? c.tiles.filter((k) => KEYS.includes(k)) : [];
+        const A = auto(h, c), hid = Array.isArray(c.hidden) ? c.hidden : DEF_HIDDEN, ord = Array.isArray(c.tiles) ? c.tiles.filter((k) => KEYS.includes(k)) : [];
         const keys = [...ord, ...KEYS.filter((k) => !ord.includes(k))].filter((k) => !hid.includes(k));
         const out = [];
         keys.forEach((k) => {
@@ -207,6 +291,14 @@
           else if (k === 'lys') out.push(lysTile(this, id));
           else if (k === 'elbil') out.push(elbilTile(this, id));
           else if (k === 'vent') out.push(ventTile(this, id));
+          else if (k === 'sikring') out.push(sikringTile(this, id, (c.hash || {}).sikring || '#sikkerhet'));
+          else if (k === 'trygg') out.push(tryggTile(this, id, (c.hash || {}).trygg || '#sikkerhet'));
+          else if (k === 'klima') out.push(klimaTile(this, id, (c.hash || {}).klima || '#klima'));
+          else if (k === 'apparat') out.push(countTile(this, 'apparat', id, 'mdi:power-plug-outline', T('Apparater', 'Appliances'), (c.hash || {}).apparat || '', C.blue));
+          else if (k === 'lystall') out.push(countTile(this, 'lystall', id, 'mdi:lightbulb-outline', T('Lys', 'Lights'), (c.hash || {}).lystall || '#lys', C.blue));
+          else if (k === 'media') out.push(mediaTile(this, id));
+          else if (k === 'energi') out.push(energiTile(this, id, c.energy_max));
+          else if (k === 'lader') out.push(laderTile(this, id, c.charger_max));
         });
         grid = out.join('') || `<div class="empty wide">${esc(T('Fant ingenting å vise her ennå', 'Found nothing to show here yet'))}</div>`;
       }
@@ -219,7 +311,7 @@
         onSelect: (k) => this.setUI({ tab: k }),
         save: (full, keys) => M.mshPatchConfig(this, { tab_order: keys }),
       });
-      this.shadowRoot.querySelectorAll('.stp,.lv,.pp,.sw,.chipb').forEach((el) => {
+      this.shadowRoot.querySelectorAll('.stp,.lv,.pp,.sw,.chipb,.kst,.cr').forEach((el) => {
         if (el.__ft) return; el.__ft = true;
         const st = (e) => e.stopPropagation();
         el.addEventListener('pointerdown', st); el.addEventListener('touchstart', st, { passive: true });
@@ -236,6 +328,16 @@
       if (name === 'ft-lys') {
         const A = auto(h, this.config), ids = A.lys || [], on = ids.filter((id) => h.states[id].state === 'on');
         return M.call(h, 'light', on.length ? 'turn_off' : 'turn_on', { entity_id: on.length ? on : ids }).catch(() => {});
+      }
+      if (name === 'ft-klima') {
+        const s = h.states[d.id]; if (!s) return undefined;
+        const a = s.attributes, cur = Number(a.temperature); if (isNaN(cur)) return undefined;
+        const v = Math.max(Number(a.min_temp) || 5, Math.min(Number(a.max_temp) || 35, cur + Number(d.d) * (Number(a.target_temp_step) || 0.5)));
+        return M.call(h, 'climate', 'set_temperature', { entity_id: d.id, temperature: v }).catch(() => {});
+      }
+      if (name === 'ft-app') { // slår bare AV apparater som er på (aldri alle på)
+        const ids = (auto(h, this.config).apparat || []).filter((id) => h.states[id].state === 'on');
+        return ids.length ? M.call(h, 'switch', 'turn_off', { entity_id: ids }).catch(() => {}) : undefined;
       }
       if (name === 'ft-vent') {
         const s = h.states[d.id]; if (!s) return undefined;
@@ -303,6 +405,28 @@
         .lv{display:flex;gap:4px;padding:4px;border-radius:28px;background:${S2};flex:none}
         .lb{min-width:44px;height:44px;padding:0 8px;border-radius:22px;background:none;font-size:15px;font-weight:600;touch-action:manipulation}
         .lb.on{background:${C.blue};color:${ON}}
+        /* Fiks 70.8 · statusfliser */
+        .rgw{position:relative;flex:1;display:flex;align-items:center;justify-content:center;min-height:96px}
+        .rg{width:100%;max-width:112px;height:auto;aspect-ratio:1;display:block}
+        .rc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+        .rn{font-size:30px;font-weight:400;letter-spacing:-.02em}.rn.ok{color:${C.green}}
+        .rs{font-size:12px;color:${T2};margin-top:2px;display:flex}
+        .rdot{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:${ON}}
+        .ft.c{align-items:center;text-align:center}.ft.c i{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+        .kv{flex:1;display:flex;align-items:center;justify-content:center}
+        .kst{display:flex;align-items:center;justify-content:space-between;gap:6px}
+        .kb{width:34px;height:34px;border-radius:17px;background:${S2};display:flex;align-items:center;justify-content:center;flex:none;touch-action:manipulation}
+        .kbars{display:flex;gap:4px;align-items:center}.kbars i{width:5px;height:18px;border-radius:3px}
+        .cnt{flex:1;display:flex;align-items:baseline;justify-content:center;gap:4px;padding-top:8px}.cnt .of{font-size:20px;color:${T2}}
+        .cr{display:flex;justify-content:flex-end}
+        .sw2{width:52px;height:30px;border-radius:15px;background:var(--ki-ctrl, var(--gray400, #545454));position:relative;flex:none;padding:0;touch-action:manipulation}
+        .sw2 .kn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:12px;background:var(--ki-knob, #fff);transition:transform .2s var(--ki-spring-snappy, ease)}
+        .sw2.on{background:${C.blue}}.sw2.on .kn{transform:translateX(22px)}
+        .sw2:disabled{opacity:.5;cursor:default}
+        .ppd{width:56px;height:56px;border-radius:28px;background:var(--ki-pill-bg, #1c1c1c);color:var(--ki-pill-fg, #fafafa);display:flex;align-items:center;justify-content:center}
+        .eq{height:26px;display:flex;align-items:flex-end;justify-content:center;gap:4px}.eq i{width:5px;border-radius:3px;background:${C.blue};transform-origin:bottom;transform:scaleY(.35)}
+        .eq.on i{animation:eq 1s ease-in-out infinite alternate}@keyframes eq{from{transform:scaleY(.3)}to{transform:scaleY(1)}}
+        @media (prefers-reduced-motion:reduce){.eq.on i{animation:none;transform:none}}
       `;
     }
   }
