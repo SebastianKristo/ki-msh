@@ -171,6 +171,15 @@ let fc = null; await hass.connection.subscribeMessage((x) => { fc = x; }, { type
 await new Promise((r) => setTimeout(r, 50));
 ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'weather.home fra met.no + timesprognose via subscribe_forecast');
 
+// Fiks 69.3 · uten tilgang til apper (403 på manager/apps): lista bygges fra enhetenes apper, merket noAccess
+{
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (/manager\/apps\/app\/$/.test(String(url)) ? resp(403, { error: 'Missing Scopes' }) : f0(url, init));
+  const L = await hass.callWS({ type: 'homey/apps' });
+  globalThis.fetch = f0;
+  ok(Array.isArray(L) && L.length && L.every((a) => a.noAccess) && L.some((a) => a.id === 'com.bambulab') && L.some((a) => a.id === 'no.kristo.kienergi'), '403 på apper → lista fra enhetenes apper (noAccess)', L && L.map((a) => a.id));
+}
+
 // Fiks 69.2 · Homey-konto + API-nøkkel: nøkkelen brukes som økt (ingen delegering), utløpt/feil nøkkel gir ikke ny konto-økt
 {
   const prev = localStorage.getItem('ki-homey-auth');

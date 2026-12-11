@@ -864,8 +864,19 @@ export async function connect(onChange, opts) {
     return bundled;
   };
   const appName = (n) => (n && typeof n === 'object' ? n[((typeof window !== 'undefined' && window.kiLang && window.kiLang()) || lang) === 'en' ? 'en' : 'no'] || n.nl || n.en || Object.values(n)[0] : n) || '';
+  // Uten tilgang til manager/apps (Homey-konto uten homey.app.readonly, API-nøkkel uten «Apper»): lista bygges fra appene
+  // enhetene kommer fra (driverId homey:app:<appId>:…) + appene som er med i appen, merket noAccess (dashbordet forklarer hvorfor)
+  const appsFromDevices = (b) => {
+    const ids = new Set(Object.keys(b));
+    Object.values(raw.devices || {}).forEach((d) => { const m = /^homey:app:([^:]+)/.exec(String((d && (d.driverId || d.driverUri)) || '')); if (m) ids.add(m[1]); });
+    return [...ids].map((id) => ({ id, name: appName(b[id] && b[id].name) || id, version: (b[id] && b[id].version) || '', state: 'running', enabled: true, settings: !!b[id], origin: '', author: '',
+      updateAvailable: false, color: null, mine: MINE.test(id), page: !!b[id], bundled: !!b[id], icon: null, usage: null, noAccess: true }))
+      .sort((x, y) => (y.mine - x.mine) || x.name.localeCompare(y.name));
+  };
   const apps = async () => {
-    const [r, b] = await Promise.all([call('GET', 'manager/apps/app/'), bundledIndex()]);
+    const b = await bundledIndex();
+    let r;
+    try { r = await call('GET', 'manager/apps/app/'); } catch (e) { if (e && e.code === 403) return appsFromDevices(b); throw e; }
     return Object.values(r || {}).map((a) => ({
       id: a.id, name: appName(a.name) || a.id, version: a.version || '', state: a.state || 'running', enabled: a.enabled !== false,
       settings: !!a.settings || !!b[a.id], origin: a.origin || 'appstore', author: (a.author && a.author.name) || '', updateAvailable: !!a.updateAvailable,

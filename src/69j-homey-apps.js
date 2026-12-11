@@ -39,7 +39,10 @@
       },
     });
   };
-  const ACCESS = () => T('API-nøkkelen mangler tilgangen «Apper». Lag en ny nøkkel på my.homey.app → Innstillinger → API-nøkler med «Apper» krysset av.', 'The API key lacks the “Apps” permission. Create a new key at my.homey.app → Settings → API keys with “Apps” ticked.');
+  const ACCESS = () => (needKey()
+    ? T('Homey-kontoen har ikke tilgang til apper. Kryss av for «homey.app.readonly» på Web API-klienten (tools.developer.homey.app) og logg inn på nytt – og legg til en API-nøkkel med «Apper» for å endre innstillingene.', 'The Homey account has no access to apps. Tick “homey.app.readonly” on the Web API client (tools.developer.homey.app) and log in again – and add an API key with “Apps” to change the settings.')
+    : ACCESS0());
+  const ACCESS0 = () => T('API-nøkkelen mangler tilgangen «Apper». Lag en ny nøkkel på my.homey.app → Innstillinger → API-nøkler med «Apper» krysset av.', 'The API key lacks the “Apps” permission. Create a new key at my.homey.app → Settings → API keys with “Apps” ticked.');
   const appIcon = (a, s) => (a.icon ? `<img src="${esc(a.icon)}" alt="" style="width:${s}px;height:${s}px;object-fit:contain" onerror="this.replaceWith(document.createTextNode(''))">` : ui.ic(a.mine ? 'mdi:puzzle-star' : 'mdi:puzzle', s));
   let cache = null; // applisten (fersk ved hver åpning av lista)
   const appOf = (id) => (cache || []).find((a) => a.id === id) || { id, name: id, enabled: true, state: 'running' };
@@ -96,11 +99,12 @@
       const row = (a) => ui.row({
         a: 'app', v: a.id, key: 'app-' + a.id, chev: true,
         icon: null, titleHtml: `<span data-noi18n>${esc(a.name)}</span>`,
-        subHtml: `<span data-noi18n>v${esc(a.version)}</span> · ${esc(stateTxt(a))}${a.page ? ' · ' + esc(T('egen innstillingsside', 'own settings page')) : ''}`,
+        subHtml: a.noAccess ? `<span data-noi18n>${esc(a.id)}</span>` : `<span data-noi18n>v${esc(a.version)}</span> · ${esc(stateTxt(a))}${a.page ? ' · ' + esc(T('egen innstillingsside', 'own settings page')) : ''}`,
         right: `${a.state === 'crashed' ? ui.badge('!', true) : ''}${a.updateAvailable ? `<span class="mut">${esc(T('Oppdatering', 'Update'))}</span>` : ''}`,
       }).replace('<span class="ht">', `<span class="hi" style="${a.color ? `background:${esc(a.color)};color:var(--ki-on-accent, #2a1720)` : ''}">${appIcon(a, 22)}</span><span class="ht">`); // ki-hex-ok
+      const limited = st.apps.some((a) => a.noAccess);
       const mine = list.filter((a) => a.mine), other = list.filter((a) => !a.mine);
-      return `${needKey() ? ui.group(KEY_ROW(), 'g-key') : ''}${ui.field({ f: 'q', value: st.q || '', ph: T('Søk i apper', 'Search apps'), type: 'search' })}
+      return `${limited ? `<div class="mut" style="margin:0 4px 8px">${esc(ACCESS())} ${esc(T('Lista under viser bare appene enhetene dine kommer fra.', 'The list below only shows the apps your devices come from.'))}</div>` : ''}${needKey() ? ui.group(KEY_ROW(), 'g-key') : ''}${ui.field({ f: 'q', value: st.q || '', ph: T('Søk i apper', 'Search apps'), type: 'search' })}
         ${mine.length ? ui.sec(T('Mine apper', 'My apps')) + ui.group(mine.map(row), 'g-mine') : ''}
         ${other.length ? ui.sec(T('Andre apper', 'Other apps')) + ui.group(other.map(row), 'g-other') : ''}
         ${!list.length ? ui.empty('mdi:puzzle-outline', q ? T('Ingen apper passer søket', 'No apps match the search') : T('Ingen apper', 'No apps')) : ''}`;
