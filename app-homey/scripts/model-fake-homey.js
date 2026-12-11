@@ -3,6 +3,11 @@
 // mot en ekte Homey. met.no får også testdata (modellen kan ikke hente noe utenfra).
 import { API, DEVICES, APP_SETTINGS, VARIABLES, MET, insightValues } from '../../test/mock-homey.mjs';
 
+// Modellen: husets strømmåler (HAN) og strømpris (som KI Energi / Tibber-appen), så prosa, Strøm og Fliser har tall
+const mcap = (value, extra) => ({ value, lastUpdated: new Date().toISOString(), setable: false, getable: true, type: 'number', ...(extra || {}) });
+const mdev = (id, name, caps) => ({ id, name, zone: 'z0', class: 'sensor', driverId: 'homey:app:no.test:sensor', available: true, ready: true, capabilities: Object.keys(caps), capabilitiesObj: caps });
+if (!DEVICES.dm1) DEVICES.dm1 = mdev('dm1', 'Strømmåler (HAN)', { measure_power: mcap(2470, { units: 'W', title: 'Effekt' }) });
+if (!DEVICES.dm2) DEVICES.dm2 = mdev('dm2', 'Strømpris', { measure_strompris: mcap(1.16, { units: 'kr/kWh', title: 'Strømpris', decimals: 2 }) });
 const BASE = 'http://homey.demo';
 try { localStorage.setItem('ki-homey-auth', JSON.stringify({ url: BASE, token: 'demo', homeyId: 'demo', version: '12.4.0', name: 'Homey Pro' })); } catch (e) { /* */ }
 const json = (v, status) => new Response(JSON.stringify(v == null ? {} : v), { status: status || 200, headers: { 'Content-Type': 'application/json' } });

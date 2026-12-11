@@ -79,6 +79,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
       <div class="box"><span class="lab" id="lDev">Telefon</span><div class="seg" data-k="dev"><button data-v="ios">iPhone</button><button data-v="android">Android</button></div></div>
       <div class="box"><span class="lab" id="lLang">Språk</span><div class="seg" data-k="lang"><button data-v="no">Norsk</button><button data-v="en">English</button></div></div>
       <div class="box"><span class="lab" id="lTheme">Tema</span><div class="seg" data-k="theme"><button data-v="dark" id="bDark">Mørk</button><button data-v="light" id="bLight">Lys</button></div></div>
+      <div class="box"><span class="lab" id="lView">Hjem-visning</span><div class="seg" data-k="view"><button data-v="standard" id="bStd">Standard</button><button data-v="fliser" id="bFl">Fliser</button></div></div>
     </div>
     <div class="acts">
       <button class="act pk" id="aHome"><svg viewBox="0 0 24 24"><path id="pHome"/></svg><span id="tHome">Hjem</span></button>
@@ -94,10 +95,10 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
 {
   const $ = (id) => document.getElementById(id);
   const TX = {
-    no: { t1: 'KI MSH i hånden', t2: 'Den ekte appen, med samme kode som i iOS- og Android-appen. Trykk, dra, åpne popups og tilpass. Alt kjører på testdata, og ingenting kobles til hjemmet ditt.', lSrc: 'Datakilde', lDev: 'Telefon', lLang: 'Språk', lTheme: 'Tema', bDark: 'Mørk', bLight: 'Lys', tHome: 'Hjem', tSet: 'Innstillinger', tSetH: 'Homey-apper', tTp: 'Tilpass', tWait: 'Starter appen …', rom: 'Rom', fn: 'Funksjoner', per: 'Personer', tNote: 'Rom, enheter, personer og priser er testdata. Valg du gjør i «Tilpass» huskes bare i denne nettleseren. Med Homey Pro som kilde svarer en simulert Homey, og under Innstillinger ligger Homey-appene med sine egne innstillingssider.' },
-    en: { t1: 'KI MSH in your hand', t2: 'The real app, with the same code as the iOS and Android builds. Tap, drag, open popups and customise. Everything runs on sample data and nothing connects to your home.', lSrc: 'Data source', lDev: 'Phone', lLang: 'Language', lTheme: 'Theme', bDark: 'Dark', bLight: 'Light', tHome: 'Home', tSet: 'Settings', tSetH: 'Homey apps', tTp: 'Customize', tWait: 'Starting the app …', rom: 'Rooms', fn: 'Features', per: 'People', tNote: 'Rooms, devices, people and prices are sample data. Choices made in “Customize” are only remembered in this browser. With Homey Pro as the source a simulated Homey answers, and Settings lists the Homey apps with their own settings pages.' },
+    no: { t1: 'KI MSH i hånden', t2: 'Den ekte appen, med samme kode som i iOS- og Android-appen. Trykk, dra, åpne popups og tilpass. Alt kjører på testdata, og ingenting kobles til hjemmet ditt.', lSrc: 'Datakilde', lDev: 'Telefon', lLang: 'Språk', lTheme: 'Tema', bDark: 'Mørk', bLight: 'Lys', lView: 'Hjem-visning', bStd: 'Standard', bFl: 'Fliser', tHome: 'Hjem', tSet: 'Innstillinger', tSetH: 'Homey-apper', tTp: 'Tilpass', tWait: 'Starter appen …', rom: 'Rom', fn: 'Funksjoner', per: 'Personer', tNote: 'Rom, enheter, personer og priser er testdata. Valg du gjør i «Tilpass» huskes bare i denne nettleseren. Med Homey Pro som kilde svarer en simulert Homey, og under Innstillinger ligger Homey-appene med sine egne innstillingssider.' },
+    en: { t1: 'KI MSH in your hand', t2: 'The real app, with the same code as the iOS and Android builds. Tap, drag, open popups and customise. Everything runs on sample data and nothing connects to your home.', lSrc: 'Data source', lDev: 'Phone', lLang: 'Language', lTheme: 'Theme', bDark: 'Dark', bLight: 'Light', lView: 'Home view', bStd: 'Standard', bFl: 'Tiles', tHome: 'Home', tSet: 'Settings', tSetH: 'Homey apps', tTp: 'Customize', tWait: 'Starting the app …', rom: 'Rooms', fn: 'Features', per: 'People', tNote: 'Rooms, devices, people and prices are sample data. Choices made in “Customize” are only remembered in this browser. With Homey Pro as the source a simulated Homey answers, and Settings lists the Homey apps with their own settings pages.' },
   };
-  let st = { src: 'ha', dev: 'ios', lang: 'no', theme: 'dark' };
+  let st = { src: 'ha', dev: 'ios', lang: 'no', theme: 'dark', view: 'standard' };
   try { st = { ...st, ...(JSON.parse(localStorage.getItem('ki-model')) || {}) }; } catch (e) { /* */ }
   const save = () => { try { localStorage.setItem('ki-model', JSON.stringify(st)); } catch (e) { /* */ } };
   const fr = $('app');
@@ -106,11 +107,12 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ico = (n) => MDI[String(n || '').replace(/^mdi:/, '')] || MDI['circle-outline'] || '';
 
-  const url = () => 'demo/ki/runtime.html' + ([st.src === 'homey' ? 'homeydemo' : '', st.dev === 'android' ? 'android' : ''].filter(Boolean).join('&').replace(/^./, (c) => '?' + c));
+  const url = () => 'demo/ki/runtime.html' + ([st.src === 'homey' ? 'homeydemo' : '', st.dev === 'android' ? 'android' : '', st.view === 'fliser' ? 'fliser' : ''].filter(Boolean).join('&').replace(/^./, (c) => '?' + c));
+  const clearView = () => { try { const all = JSON.parse(localStorage.getItem('ki-proto-userdata')) || {}; const C = (all.ki_dashboard || {}).cards || {}; Object.values(C).forEach((c) => { if (c && 'view' in c) delete c.view; }); localStorage.setItem('ki-proto-userdata', JSON.stringify(all)); } catch (e) { /* */ } };
   const load = () => { pops = []; renderPops(); fr.src = url(); };
   const texts = () => {
     const T = TX[st.lang];
-    ['t1', 't2', 'lSrc', 'lDev', 'lLang', 'lTheme', 'bDark', 'bLight', 'tHome', 'tTp', 'tNote'].forEach((k) => { $(k).textContent = T[k]; });
+    ['t1', 't2', 'lSrc', 'lDev', 'lLang', 'lTheme', 'bDark', 'bLight', 'lView', 'bStd', 'bFl', 'tHome', 'tTp', 'tNote'].forEach((k) => { $(k).textContent = T[k]; });
     $('tSet').textContent = st.src === 'homey' ? T.tSetH : T.tSet;
     document.documentElement.lang = st.lang === 'en' ? 'en' : 'nb';
   };
@@ -128,6 +130,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
     const b = e.target.closest('button'); if (!b) return;
     const k = s.dataset.k, v = b.dataset.v; if (st[k] === v) return;
     st[k] = v; save(); segs();
+    if (k === 'view') { clearView(); load(); }
     if (k === 'src' || k === 'dev') { $('dev').classList.toggle('android', st.dev === 'android'); fit(); load(); }
     if (k === 'lang') send({ kiLang: v });
     if (k === 'theme') send({ kiDark: v === 'dark' });

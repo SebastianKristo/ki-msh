@@ -34,6 +34,7 @@ let h = readFileSync(rt, 'utf8');
 const rep = (a, b) => { if (!h.includes(a)) { console.error('fant ikke i runtime.html:', a.slice(0, 80)); process.exit(1); } h = h.split(a).join(b); };
 rep("'https://cdn.jsdelivr.net/gh/Clooos/Bubble-Card@main/dist/bubble-card.js'", "'../vendor/bubble-card.js'");
 rep('const HOMEY = /[?&]homey\\b/.test(location.search);', 'const HOMEYDEMO = /[?&]homeydemo\\b/.test(location.search); const HOMEY = HOMEYDEMO || /[?&]homey\\b/.test(location.search);');
+rep('  const dash = await S0.generate(scfg, hass);', "  if (/[?&]fliser\\b/.test(location.search)) scfg = { ...scfg, home: { ...(scfg.home || {}), view: 'fliser' } }; // modellen: «Hjem-visning» i panelet\n  const dash = await S0.generate(scfg, hass);");
 rep("    await load(HOMEY ? 'live-homey.js' : 'live-hass.js');", "    if (HOMEYDEMO) await load('fake-homey.js');\n    await load(HOMEY ? 'live-homey.js' : 'live-hass.js');");
 rep('LIB.connect(() => window.__kiPush && window.__kiPush())', 'LIB.connect(() => window.__kiPush && window.__kiPush(), HOMEYDEMO ? { noSocket: true } : undefined)');
 rep('const mk = () => (LIVE ? window.__live.current() : { ...H, states: { ...S }, callService, callWS, callApi });',
