@@ -71,7 +71,7 @@
   const nb = (n, d) => M.nf(n, d);
   // Tallformat som MySmartHome (Fiks 15.3): vær/ute-temp med én desimal og punktum som HA-tilstanden («15.2°»),
   // effekt uten mellomrom/tusenskille («2395W»), pris med komma («1,16 kr», MSH.powerPrice.fmt).
-  const deg = (v) => `${Number(v).toFixed(1)}°`;
+  const deg = (v) => { const s = Number(v).toFixed(1); return `${window.kiLang && window.kiLang() === 'en' ? s : s.replace('.', ',')}°`; };
   // Værtilstanden oversatt av HA selv (hass.formatEntityState → «Overskyet»); uoversatt (rå tilstand) → egen tabell.
   const condOf = (h, w) => {
     let t = '';
