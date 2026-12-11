@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="nb"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>KI MSH · demo</title>
 <script src="native.js"></script>
+<script>/* appen zoomer ikke: knip (iOS gesture*) og dobbelttrykk stoppes */['gesturestart','gesturechange'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()},{passive:false})});</script>
 <style>
 /* appen: hold på kort skal ikke markere tekst eller vise iOS-menyen (felt kan fortsatt redigeres) */
-html{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
+html{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation} /* ingen dobbelttrykk-zoom (dra/scroll virker som før) */input,textarea,[contenteditable]{-webkit-user-select:text;user-select:text}
 :root{--red:#f28073;--orange:#f2b573;--yellow:#f2d26f;--lime:#b8e674;--green:#66d19e;--blue:#73b9f2;--light-blue:#c8ddfa;--purple:#ad99e6;--pink:#f285c9;--brown:#8c794d;--white:#fafafa;--black:#232323;--gray000:#232323;--gray100:#2f2f2f;--gray200:#3a3a3a;--gray300:#404040;--gray400:#545454;--gray500:#696969;--gray600:#7f7f7f;--gray700:#979797;--gray800:#afafaf;--gray900:#c7c7c7;--gray1000:#e1e1e1;
 --primary-background-color:#232323;--card-background-color:#282828;--ha-card-background:#282828;--primary-text-color:#fafafa;--secondary-text-color:#afafaf;--divider-color:#3a3a3a}
 html,body{margin:0;background:#232323;color:#fafafa;font-family:'Space Grotesk',system-ui,sans-serif;scrollbar-width:none}

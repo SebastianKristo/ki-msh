@@ -42,5 +42,6 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Mangler tid": "No time yet", "Mangler tider": "No times yet",
   "Vises som": "Show as", "Nullstill denne spilleren": "Reset this player", "Skjult i karusellen": "Hidden in the carousel",
   "Hold og dra for å endre rekkefølgen. Øverst vises når fanen åpnes.": "Hold and drag to change the order. The top one is shown when the tab opens.",
+  "KI Energi mangler Energimotor-enheten. Legg den til i Homey: + → Ny enhet → KI Energi → Energimotor.": "KI Energi is missing the Energy engine device. Add it in Homey: + → New device → KI Energi → Energimotor.",
   "Felles for TV og Musikk": "Shared by TV and Music", "musikkspillere": "music players",
 });

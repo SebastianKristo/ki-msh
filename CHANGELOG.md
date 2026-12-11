@@ -2,6 +2,14 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.4 · Flere Homeyer, nytt app-ikon og ingen zoom
+- **Flere Homeyer fra Homey-kontoen:** Homey gir tilgang til én Homey per innlogging. «Legg til en Homey til» starter alltid en ny innlogging – velg en annen Homey hver gang. Hver Homey beholder sin egen innlogging, og en Homey uten egen innlogging åpner innloggingen når du trykker på den.
+- **Velkomstskjermen:** lista over Homeyer kuttes ikke lenger nederst.
+- **Ingen zoom:** dobbelttrykk og knip zoomer ikke lenger i appen.
+- **Tilpass → Navbar:** luft mellom «Plassering» og bryterne, og «Angre»-meldingen ligger nederst mens arket er åpent.
+- **Klima:** mangler KI Energi Energimotor-enheten, står det hvordan den legges til i Homey.
+- **Nytt app-ikon:** hus med rosa tak og dashbord-fliser (iOS, Android, splash og web).
+
 ## 1.13.3 · Homey-appene KI Energi, KI Utelys og OpenSprinkler
 - **KI Energi i Homey-appen:** Energimotoren fra KI Energi-appen (`no.kristo.kienergi`) gir nå `sensor.ki_energi_status` som i HA-integrasjonen (sonen fra statusteksten, timens grense, brukt, tillatt og forventet effekt, forklaring, modus) – Klima viser ikke lenger «Venter på KI Energi».
 - **KI Utelys i Homey-appen:** Utelys-fanen i Lys leser KI Utelys-appen (`no.kristo.utelys`): automatikken (av/på skrives tilbake til appen), neste tenning og slukking («I dag 16:23» / «I morgen 07:10» → tidspunkt) og status. «Mangler tid» er oversatt.

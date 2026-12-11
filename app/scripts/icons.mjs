@@ -1,6 +1,6 @@
 // App-ikon og splash for KI MSH (og KI MSH Homey, som kopierer app/android og app/ios via native.mjs).
-// Merket er i samme formspråk som Skjold Lab: fem avrundede staver i #F2F2EE med gull (#D9A441) i midten. Skjold-merket
-// henger ned som et skjold; KI MSH står opp som en husgavl, og gull-staven er delt i en dør nede og et lys i mønet.
+// Merket (Fiks 70): et hus der taket er rosa (appens aksent) og veggene er fire dashbord-fliser i appens farger
+// (blå, gul, grønn, rød) – «hjemmet som et dashbord». Mørk flate som dashbordet.
 // Kjør:  node app/scripts/icons.mjs   (bruker Playwright/Chromium og ImageMagick «convert»)
 import { writeFileSync, readdirSync, existsSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -12,19 +12,17 @@ import { createRequire } from 'node:module';
 const app = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const BG = '#151516', LIGHT = '#F2F2EE', GOLD = '#D9A441', SPLASH_BG = '#232323'; // ki-hex-ok (merkefarger)
-const W = 3.68, R = 1.84, X = [17.36, 23.76, 30.16, 36.56, 42.96], BASE = 48.8;
-const bar = (x, y1, y2, c) => `<rect x="${x}" y="${y1.toFixed(2)}" width="${W}" height="${(y2 - y1).toFixed(2)}" rx="${R}" fill="${c}"/>`;
-// Merket i et 64-rutenett (x 17.36–46.64, y 15.2–48.8), samme mål som Skjold-ikonet
-export const MARK = [
-  bar(X[0], BASE - 17.6, BASE, LIGHT), bar(X[1], BASE - 26.4, BASE, LIGHT),
-  bar(X[2], BASE - 33.6, BASE - 25.6, GOLD), bar(X[2], BASE - 14, BASE, GOLD),
-  bar(X[3], BASE - 26.4, BASE, LIGHT), bar(X[4], BASE - 17.6, BASE, LIGHT),
-].join('');
+const BG = '#1f1f22', SPLASH_BG = '#232323'; // ki-hex-ok (merkefarger)
+const PINK = '#f285c9', TILE = ['#73b9f2', '#f5c76a', '#7ed6a6', '#f28073'], INK = 'rgb(28 28 30 / .55)'; // ki-hex-ok (merkefarger)
+const t = (x, y, c) => `<rect x="${x}" y="${y}" width="140" height="80" rx="22" fill="${c}"/>`;
+// Merket i et 512-rutenett (x 82–430, y 78–416, flyttet 9 ned så det står midt), skalert til 64-rutenettet (÷ 8)
+export const MARK = `<g transform="translate(0 1.1) scale(.125)"><path d="M256 92 L416 222 L96 222 Z" fill="${PINK}" stroke="${PINK}" stroke-width="28" stroke-linejoin="round"/>`
+  + t(108, 244, TILE[0]) + t(264, 244, TILE[1]) + t(108, 336, TILE[2]) + t(264, 336, TILE[3])
+  + `<circle cx="148" cy="284" r="14" fill="${INK}"/><rect x="300" y="276" width="70" height="16" rx="8" fill="${INK}"/></g>`;
 const svg = (vb, body, size = 1024) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${size}" height="${size}">${body}</svg>\n`;
 const ICON = svg('0 0 64 64', `<rect width="64" height="64" fill="${BG}"/>${MARK}`);                       // full flate (iOS/kilde)
 const ICON_ROUND = svg('0 0 64 64', `<rect width="64" height="64" rx="14" fill="${BG}"/>${MARK}`);        // web/onboarding
-const FG = svg('4 4 56 56', MARK);                                                                          // Android adaptiv forgrunn
+const FG = svg('-4 -3 72 72', MARK);                                                                          // Android adaptiv forgrunn
 
 writeFileSync(join(app, 'assets', 'icon.svg'), ICON);
 writeFileSync(join(app, 'prototype', 'icon.svg'), ICON_ROUND);
@@ -48,7 +46,7 @@ async function render(out, w, h, html, { alpha = false } = {}) {
 const sized = (s, n) => s.replace(/width="1024" height="1024"/, `width="${n}" height="${n}"`);
 const splash = (w, h, bg) => {
   const m = Math.round(Math.min(w, h) * 0.3); // merket ~30 % av korteste side
-  return `<div style="width:${w}px;height:${h}px;background:${bg};display:grid;place-items:center">${sized(svg('15.2 15.2 33.6 33.6', MARK), m)}</div>`;
+  return `<div style="width:${w}px;height:${h}px;background:${bg};display:grid;place-items:center">${sized(svg('9 8.5 46 46', MARK), m)}</div>`;
 };
 
 // app/assets (kilder, som @capacitor/assets bruker)

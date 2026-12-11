@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="dark">
 <title>KI MSH Homey</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600&display=swap">
@@ -11,7 +11,7 @@
 /* Samme utseende som onboarding i HA-appen (app/web/index.html) */
 :root{--bg:#232323;--surface:#2f2f2f;--surface-2:#3a3a3a;--text:#fafafa;--text-2:#afafaf;--text-3:#979797;--text-lo:#7f7f7f;--pink:#f285c9;--red:#f28073;--green:#66d19e;--on-accent:#2a1720}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;overscroll-behavior:none}
+html,body{margin:0;height:100%;touch-action:manipulation;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;overscroll-behavior:none}
 body{display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 20px)}
 @keyframes ob-spin{to{transform:rotate(360deg)}}
 @keyframes ob-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -49,6 +49,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
 .seg button{height:36px;padding:0 16px;border:0;border-radius:18px;background:none;color:var(--text-2);font:500 13px 'Space Grotesk',system-ui,sans-serif}
 .seg button.on{background:var(--pink);color:var(--on-accent)}
 .foot{text-align:center;font-size:12px;color:var(--text-lo);margin-top:14px;flex:none}
+.step>*,.step .list{flex-shrink:0} /* lista krymper ikke (ble kuttet nederst) – .step scroller i stedet */
 .list{border-radius:24px;background:var(--surface);overflow:hidden}
 .list button{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 14px 8px 8px;border:0;background:none;color:var(--text);font:inherit;text-align:left}
 .list button+button{border-top:1px solid rgba(255,255,255,.06)}
@@ -100,6 +101,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
   }
   async function pick(id) {
     const h = H.homeys().find((x) => x.homeyId === id); if (!h) return;
+    if (h.kind === 'cloud' && !h.grant && H.cloudClient()) return cloudLogin(); // Athom: én Homey per innlogging
     st.busy = id; st.err = ''; render();
     try {
       const a = h.kind === 'cloud' ? await H.cloudUse(id) : H.useHomey(id);
@@ -113,7 +115,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     st.busy = false; render();
   }
   const homeyRows = (list, cur) => '<div class="list">' + list.map((h) => '<button data-a="pick" data-id="' + esc(h.homeyId) + '"' + (st.busy ? ' disabled' : '') + '><span class="ic hy"><i class="mdi mdi-hexagon-outline"></i></span><span class="rt"><b data-noi18n>' + esc(h.name || 'Homey') + '</b><small>' +
-    (h.kind === 'cloud' ? T('Homey-konto', 'Homey account') : T('API-nøkkel', 'API key')) + (h.model ? ' · <span data-noi18n>' + esc(h.model) + '</span>' : '') + (cur && h.homeyId === cur ? ' · ' + T('valgt nå', 'current') : '') + '</small></span>' +
+    (h.kind === 'cloud' && !h.grant ? T('Trykk for å logge inn på denne', 'Tap to log in to this one') : h.kind === 'cloud' ? T('Homey-konto', 'Homey account') : T('API-nøkkel', 'API key')) + (h.model ? ' · <span data-noi18n>' + esc(h.model) + '</span>' : '') + (cur && h.homeyId === cur ? ' · ' + T('valgt nå', 'current') : '') + '</small></span>' +
     (st.busy === h.homeyId ? '<span class="spin" style="width:22px;height:22px"></span>' : '<i class="mdi mdi-chevron-right go"></i>') + '</button>').join('') + '</div>';
   const plain = (title) => '<div class="top"><button class="ibtn" data-a="home" aria-label="' + T('Tilbake', 'Back') + '"><i class="mdi mdi-chevron-left"></i></button><div class="bar"></div></div>';
 
@@ -162,7 +164,8 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
         '<div class="lead" style="max-width:300px">' + T('Koble telefonen til Homey for å bruke KI MSH-dashbordet med lys, klima, alarm og resten av huset – hjemme og borte.', 'Connect your phone to Homey to use the KI MSH dashboard for lights, climate, alarm and the rest of your home – at home and away.') + '</div>' +
         '<div class="seg"><button class="' + (lang() === 'no' ? 'on' : '') + '" data-a="lang" data-l="no">Norsk</button><button class="' + (lang() === 'en' ? 'on' : '') + '" data-a="lang" data-l="en">English</button></div>' +
         (known.length ? '<div style="width:100%;text-align:left;display:flex;flex-direction:column;gap:8px"><div class="sec">' + T('Dine Homeyer', 'Your Homeys') + '</div>' + homeyRows(known, cur) + (st.err ? '<div class="err"><i class="mdi mdi-alert-circle-outline"></i>' + esc(st.err) + '</div>' : '') + '</div>' : '') + '</div>' +
-        '<button class="primary" data-a="cloud"><i class="mdi mdi-account-circle-outline"></i>' + (H.cloudLoggedIn() ? T('Hent Homeyene fra kontoen', 'Get Homeys from your account') : T('Logg inn med Homey-konto', 'Log in with Homey account')) + '</button>' +
+        '<button class="primary" data-a="cloud"><i class="mdi mdi-account-circle-outline"></i>' + (H.cloudLoggedIn() ? T('Legg til en Homey til', 'Add another Homey') : T('Logg inn med Homey-konto', 'Log in with Homey account')) + '</button>' +
+        (H.cloudLoggedIn() ? '<div class="foot" style="margin-top:-4px">' + T('Homey gir tilgang til én Homey per innlogging – velg en ny Homey i Homey-innloggingen hver gang.', 'Homey grants access to one Homey per login – choose a different Homey in the Homey login each time.') + '</div>' : '') +
         '<button class="ghost" data-a="next">' + T('Koble til med IP-adresse og API-nøkkel', 'Connect with IP address and API key') + '</button>' +
         (H.cloudLoggedIn() ? '<button class="ghost" data-a="logout" style="height:40px;font-size:13px">' + T('Logg ut av Homey-kontoen', 'Log out of your Homey account') + '</button>' : '') +
         '<button class="ghost" data-a="demo" style="height:40px;font-size:13px">' + T('Prøv demo uten Homey', 'Try the demo without Homey') + '</button>' +
@@ -171,10 +174,10 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
       const list = st.cloud ? st.cloud.homeys : [];
       h = plain() + '<div class="step"><h1>' + T('Velg Homey', 'Choose Homey') + '</h1><p class="lead">' +
         (st.cloud && st.cloud.user && st.cloud.user.name ? T('Logget inn som ', 'Logged in as ') + '<span data-noi18n>' + esc(st.cloud.user.name) + '</span>. ' : '') +
-        T('Alle Homeyene på kontoen er lagt til – bytt mellom dem fra navnet øverst i dashbordet.', 'All Homeys on your account have been added – switch between them from the name at the top of the dashboard.') + '</p>' +
+        T('Homey gir tilgang til én Homey per innlogging. Vil du ha flere, trykk «Legg til en Homey til» og velg en annen Homey i Homey-innloggingen. Bytt mellom dem fra navnet øverst i dashbordet.', 'Homey grants access to one Homey per login. For more, tap «Add another Homey» and choose a different Homey in the Homey login. Switch between them from the name at the top of the dashboard.') + '</p>' +
         (st.busy === true ? '<div class="center" style="padding:40px 0"><div class="spin"></div></div>' : list.length ? homeyRows(list, (H.savedAuth() || {}).homeyId) : (!st.err ? '<p class="lead">' + T('Fant ingen Homeyer på kontoen.', 'No Homeys found on the account.') + '</p>' : '')) +
         (st.err ? '<div class="err"><i class="mdi mdi-alert-circle-outline"></i>' + esc(st.err) + '</div>' : '') +
-        '</div>' + (st.err ? '<button class="primary" data-a="cloud">' + T('Logg inn på nytt', 'Log in again') + '</button>' : '');
+        '</div>' + (st.err ? '<button class="primary" data-a="cloud">' + T('Logg inn på nytt', 'Log in again') + '</button>' : st.busy === true ? '' : '<button class="ghost" data-a="cloud"><i class="mdi mdi-plus"></i>' + T('Legg til en Homey til', 'Add another Homey') + '</button>');
     } else if (s === 'client') {
       h = plain() + '<div class="step"><h1>' + T('Homey-klient', 'Homey client') + '</h1><p class="lead">' +
         T('Innlogging med Homey-konto bruker en Homey Web API-klient. Lag én gratis og lim inn ID og hemmelighet.', 'Logging in with a Homey account uses a Homey Web API client. Create one for free and paste the ID and secret.') + '</p>' +
@@ -226,7 +229,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     else if (a === 'connect') connect();
     else if (a === 'show') { st.showKey = !st.showKey; render(); }
     else if (a === 'home') go(0);
-    else if (a === 'cloud') { if (H.cloudLoggedIn()) cloudList(); else cloudLogin(); }
+    else if (a === 'cloud') cloudLogin(); // alltid ny innlogging: Athom gir én Homey per innlogging
     else if (a === 'pick') pick(b.dataset.id);
     else if (a === 'logout') { H.cloudLogout(); render(); }
     else if (a === 'client') { st.credir = H.cloudRedirect(); go(5); }

@@ -128,7 +128,7 @@ export function cloudAuthUrl(state) {
   if (!c) throw new Error('Mangler Homey-klient');
   return ATHOM + '/oauth2/authorise?client_id=' + encodeURIComponent(c.id) + '&redirect_uri=' + encodeURIComponent(cloudRedirect()) + '&response_type=code' + (state ? '&state=' + encodeURIComponent(state) : '');
 }
-async function tokenCall(params) {
+async function tokenCall(params, store = true) {
   const c = cloudClient();
   if (!c) throw new Error('Mangler Homey-klient');
   const body = new URLSearchParams({ client_id: c.id, client_secret: c.secret || '', ...params }).toString();
@@ -136,20 +136,38 @@ async function tokenCall(params) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) { if (r.status === 400 || r.status === 401) throw new InvalidAuth(j.error_description || j.error || 'Innloggingen ble ikke godtatt'); throw new Error('HTTP ' + r.status); }
   const t = { access_token: j.access_token, refresh_token: j.refresh_token || params.refresh_token || '', expires: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
-  lsSet(CLOUD_KEY, t);
+  if (store) lsSet(CLOUD_KEY, t);
   return t;
 }
-export const cloudExchange = (code) => tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cloudRedirect() });
+/* Flere Homeyer på samme konto: Athoms innlogging gir tilgang til ÉN Homey om gangen (radioknappene i samtykket).
+ * Hver konto-Homey får derfor sin egen innlogging (grant = access/refresh-token) i lista; CLOUD_KEY er den siste.
+ * Før en ny innlogging overskriver CLOUD_KEY, får konto-Homeyer uten egen grant den gamle – så de virker videre. */
+export async function cloudExchange(code) {
+  const old = lsGet(CLOUD_KEY, null);
+  if (old && old.refresh_token) {
+    const list = lsGet(HOMEYS_KEY, []);
+    if (list.some((h) => h && h.kind === 'cloud' && !h.grant)) lsSet(HOMEYS_KEY, list.map((h) => (h && h.kind === 'cloud' && !h.grant ? { ...h, grant: { ...old } } : h)));
+  }
+  return tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cloudRedirect() });
+}
+// Gyldig access-token for en grant (g endres på stedet ved fornying – kalleren lagrer); uten g: siste innlogging
+async function grantToken(g) {
+  if (!g) return cloudToken();
+  if (!g.refresh_token) throw new InvalidAuth('Ikke logget inn med Homey-konto');
+  if (g.access_token && g.expires > Date.now() + 60000) return g.access_token;
+  Object.assign(g, await tokenCall({ grant_type: 'refresh_token', refresh_token: g.refresh_token }, false));
+  return g.access_token;
+}
 async function cloudToken() {
   const t = lsGet(CLOUD_KEY, null);
   if (!t || !t.refresh_token) throw new InvalidAuth('Ikke logget inn med Homey-konto');
   if (t.access_token && t.expires > Date.now() + 60000) return t.access_token;
   return (await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh_token })).access_token;
 }
-async function athom(method, path, body) {
+async function athom(method, path, body, g) {
   const go = async (tok) => withTimeout(fetch(ATHOM + path, { method, headers: { Authorization: 'Bearer ' + tok, Accept: 'application/json', ...(body != null ? { 'Content-Type': 'application/json' } : {}) }, body: body != null ? JSON.stringify(body) : undefined }), 15000, 'Homey-kontoen svarer ikke');
-  let r = await go(await cloudToken());
-  if (r.status === 401) { const t = lsGet(CLOUD_KEY, {}); lsSet(CLOUD_KEY, { ...t, expires: 0 }); r = await go(await cloudToken()); }
+  let r = await go(await grantToken(g));
+  if (r.status === 401) { if (g) g.expires = 0; else { const t = lsGet(CLOUD_KEY, {}); lsSet(CLOUD_KEY, { ...t, expires: 0 }); } r = await go(await grantToken(g)); }
   if (r.status === 401) throw new InvalidAuth('Homey-kontoen ble logget ut');
   if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + path);
   const tx = await r.text();
@@ -164,6 +182,14 @@ export async function cloudHomeys() {
     return { homeyId: id, name: h.name || 'Homey', local, remote: h.remoteUrlForwarded || h.remoteUrl || remoteUrl(id), url: local || h.remoteUrl || remoteUrl(id), kind: 'cloud', token: '', model: h.modelName || h.modelId || '', platform: h.platform || '', role: h.role || '' };
   }).filter((h) => h.homeyId);
   const list = lsGet(HOMEYS_KEY, []);
+  // Siste innlogging gjelder Homeyene /user/me gir nå (Athom: den som ble valgt i samtykket). Gir den flere, prøves
+  // en økt på hver – bare de som godtar den får denne grant-en; de andre beholder sin egen.
+  const cur = lsGet(CLOUD_KEY, null), mine = new Set();
+  if (cur && cur.refresh_token) {
+    if (out.length === 1) mine.add(out[0].homeyId);
+    else for (const h of out) { try { await withTimeout(homeySession({ ...h, grant: { ...cur } }), 9000, 'tidsavbrudd'); mine.add(h.homeyId); } catch (e) { /* ikke denne */ } }
+  }
+  out.forEach((h) => { const old = list.find((x) => x && x.homeyId === h.homeyId); h.grant = mine.has(h.homeyId) ? { ...cur } : (old && old.grant) || null; });
   // Behold en API-nøkkel brukeren har lagt til på en konto-Homey (gir tilgang til apper, se kiHomeySteder.nokkel)
   out.forEach((h) => {
     // Lagt til med API-nøkkel: behold oppføringen, men ta navnet fra kontoen (ellers står den som «Homey» i «Bytt sted»)
@@ -171,23 +197,31 @@ export async function cloudHomeys() {
     if (k) { if (h.name && k.name !== h.name) { remember({ ...k, name: h.name }); const a = lsGet(AUTH_KEY, null); if (a && a.homeyId === h.homeyId) lsSet(AUTH_KEY, { ...a, name: h.name }); } return; }
     const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h);
   });
+  // Konto-Homeyer fra tidligere innlogginger som denne ikke ser, står fortsatt i lista (med sin egen grant)
+  out.push(...homeys().filter((x) => x.kind === 'cloud' && !out.some((h) => h.homeyId === x.homeyId)));
   return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
 }
 // Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
 async function cloudSession(a) {
   // Konto-Homey med egen API-nøkkel: nøkkelen er økta (Web API-klienter får bare homey.app.readonly – nøkkelen kan ha «Apper»)
   if (a.key) { const n = { ...a, token: a.key, url: await pickUrl(a) }; lsSet(AUTH_KEY, n); remember(n); return n; }
-  const jwt = await athom('POST', '/delegation/token?audience=homey', {});
+  const { token, url, grant } = await homeySession(a);
+  const n = { ...a, token, url, ...(grant ? { grant } : {}) };
+  lsSet(AUTH_KEY, n);
+  remember(n);
+  return n;
+}
+// Delegerings-token (med Homeyens egen innlogging, ellers den siste) → økt på Homeyen
+async function homeySession(a) {
+  const g = a.grant ? { ...a.grant } : null;
+  const jwt = await athom('POST', '/delegation/token?audience=homey', {}, g);
   const url = await pickUrl(a);
   const r = await withTimeout(fetch(url + '/api/manager/users/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ token: jwt }) }), 15000, 'Homey svarer ikke');
   if (!r.ok) { if (r.status === 401 || r.status === 403) throw new InvalidAuth('Homey godtok ikke kontoen'); throw new Error('HTTP ' + r.status); }
   const tx = await r.text();
   let token = tx; try { token = JSON.parse(tx); } catch (e) { /* ren tekst */ }
-  const n = { ...a, token: String(token || ''), url };
-  if (!n.token) throw new Error('Homey ga ingen økt');
-  lsSet(AUTH_KEY, n);
-  remember(n);
-  return n;
+  if (!token) throw new Error('Homey ga ingen økt');
+  return { token: String(token), url, grant: g };
 }
 export async function cloudUse(homeyId) {
   const h = useHomey(homeyId);
@@ -561,6 +595,12 @@ export function buildModel(raw, ids, now) {
       const when = iso(Math.max(0, ...Object.values(co).map((c) => (c && c.lastUpdated ? new Date(c.lastUpdated).valueOf() : 0))) || null);
       put('sensor.ki_energi_status', { state: m.available === false ? 'unavailable' : sone, attributes: a, last_changed: when, last_updated: when },
         { device_id: m.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: m.id, cap: 'ki_motor_status' });
+    }
+    // Appen er der (f.eks. bare Strømkalkulator), men ingen Energimotor: Klima sier hva som mangler i stedet for «Venter på KI Energi»
+    else if (!m && !states['sensor.ki_energi_status']) {
+      const k = devs.find((d) => KI_ENERGI_APP.test(appOf(d)));
+      if (k) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'energimotor' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
+        { device_id: k.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: k.id, cap: '' });
     }
   }
 
