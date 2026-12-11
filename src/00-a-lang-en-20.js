@@ -39,4 +39,5 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Tema, Hjem, navbar, rom og mer": "Theme, Home, navbar, rooms and more",
   "Enheter og system": "Devices and system",
   "Endringen er angret": "The change was undone", "Angre": "Undo", "Hjem er lagret": "Home was saved",
+  "Mangler tid": "No time yet", "Mangler tider": "No times yet",
 });

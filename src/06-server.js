@@ -129,7 +129,7 @@
   const homeyListe = (H) => {
     const T = (no, en) => (window.kiT ? window.kiT(no, en) : no);
     const l = (H.liste() || []).map((x) => ({ navn: x.navn, server: x.navn, homeyId: x.id, ikon: 'mdi:hexagon-outline' }));
-    return [...l, ...(H.fraKonto ? [{ navn: T('Hent fra Homey-kontoen', 'Get from Homey account'), server: '', homeyCloud: true, ikon: 'mdi:account-sync-outline', farge: 'var(--gray700, #979797)' }] : []),
+    return [...l, ...(H.fraKonto ? [{ navn: T('Fra Homey-kontoen', 'From Homey account'), server: '', homeyCloud: true, ikon: 'mdi:account-sync-outline', farge: 'var(--gray700, #979797)' }] : []),
       { navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
   };
   V.list = (c) => { const H = V.homey(); return H ? homeyListe(H) : V.parse(V.raw(c)); };
@@ -322,7 +322,7 @@
   const AT = (c) => (M.theme ? M.theme.accentText(c) : c);
   const CSS = () => `:host{all:initial}
     .vern{position:absolute;inset:0;background:transparent;-webkit-tap-highlight-color:transparent}
-    .meny{position:absolute;box-sizing:border-box;width:260px;max-width:calc(100% - 24px);padding:8px;border-radius:22px;display:grid;gap:4px;
+    .meny{position:absolute;box-sizing:border-box;width:280px;max-width:calc(100% - 24px);padding:8px;border-radius:22px;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;
       background:var(--ki-surface, var(--gray200, #3a3a3a));border:1px solid ${W(0.08)};
       box-shadow:0 18px 48px ${K(0.5)},0 2px 8px ${K(0.3)};font-family:${M.FONT};color:var(--ki-text, #fafafa);
       animation:kimeny 220ms cubic-bezier(.2,1.2,.3,1);transform-origin:var(--ki-spiss-x,28px) -8px}
@@ -330,7 +330,7 @@
     .meny::before{content:"";position:absolute;top:-6px;left:var(--ki-spiss,22px);width:12px;height:12px;transform:rotate(45deg);background:inherit;
       border-left:1px solid ${W(0.08)};border-top:1px solid ${W(0.08)};border-radius:3px 0 0 0}
     .topp{padding:6px 10px 4px;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--ki-text-2, var(--gray800, #afafaf))}
-    .rad{display:flex;align-items:center;gap:12px;padding:8px 10px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-size:16px;text-align:left;cursor:pointer;
+    .rad{display:flex;align-items:center;gap:12px;min-width:0;box-sizing:border-box;padding:8px 10px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-size:16px;text-align:left;cursor:pointer;
       -webkit-tap-highlight-color:transparent;transition:background .15s ease,transform .14s cubic-bezier(.2,1.3,.3,1)}
     .rad:active{transform:scale(.96);background:${W(0.08)}}
     .rad.na{background:${W(0.06)}}
@@ -339,7 +339,7 @@
     .rad.na .flis{background:var(--rad-farge);color:var(--ki-on-accent, rgb(20 20 24 / .85))}
     .flis ha-icon{--mdc-icon-size:20px;display:flex}
     .navn{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .her{font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--rad-farge);color:var(--ki-on-accent, rgb(20 20 24 / .85));white-space:nowrap}
+    .her{flex:none;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--rad-farge);color:var(--ki-on-accent, rgb(20 20 24 / .85));white-space:nowrap}
     .gaa{--mdc-icon-size:20px;opacity:.45;flex:none;display:flex}
     .skille{height:1px;margin:2px 10px;background:${W(0.08)}}
     .tilpass .flis{background:${W(0.1)};color:var(--ki-text, #fafafa)}
@@ -365,7 +365,7 @@
       transform:scale(1);transition:transform ${V.AND_MS}ms cubic-bezier(.2,.8,.2,1);will-change:transform}
     .meny.ut{animation:none!important;transition:none}
     .meny.fra{transform:scale(.96);transition:none}
-    .lag{display:grid;gap:4px;opacity:1;transition:opacity ${V.AND_MS}ms ease-out;will-change:opacity}
+    .lag{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;opacity:1;transition:opacity ${V.AND_MS}ms ease-out;will-change:opacity}
     .meny.fra .lag{opacity:0;transition:none}
     .meny.ut .lag{opacity:0}
     @media (prefers-reduced-motion: reduce){.meny,.lag{transition:none!important}}`;

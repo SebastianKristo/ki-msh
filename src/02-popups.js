@@ -50,7 +50,7 @@
   background: var(--gray200)!important;
 }
 #header-container > button {background: none;}
-.icon-container {background-color:${col}!important;}
+.icon-container {background-color:${col}!important;width:42px!important;height:42px!important;min-width:42px!important;flex:none!important;align-self:center!important;margin-block:0!important}
 .icon-container > ha-icon {color:var(--black)!important;opacity:1!important}
 .bubble-icon {
   --mdc-icon-size: 24px !important;

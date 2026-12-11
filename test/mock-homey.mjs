@@ -51,9 +51,33 @@ export const DEVICES = {
     bed_temperature: cap(23, { setable: false, type: 'number', units: '°C', title: 'Plate' }), chamber_temperature: cap(25, { setable: false, type: 'number', units: '°C', title: 'Kammer' }),
     fan_speed: cap(30, { type: 'number', min: 0, max: 100, units: '%', title: 'Vifte' }),
   }, { driverId: 'homey:app:com.creality.k2:printer' }),
-  d18: dev('d18', 'KI Energi', 'z0', 'other', {
-    status: cap('gronn', { setable: false, type: 'string', title: 'Status' }), effekt_na: cap(3.2, { setable: false, type: 'number', units: 'kW', title: 'Effekt nå' }),
-  }, { driverId: 'homey:app:no.kristo.kienergi:energi' }),
+  // KI Energi-appen (SebastianKristo/ki-strom, homey/): Energimotor-enheten med appens egne capabilities (lib/sensorer.js)
+  d18: dev('d18', 'Energimotor', 'z0', 'other', {
+    onoff: cap(true), ki_skyggemodus: cap(false, { type: 'boolean', title: 'Skyggemodus' }),
+    ki_motor_status: cap('God margin', { setable: false, type: 'string', title: 'Status' }), ki_motor_forklaring: cap('Alle rom følger planen.', { setable: false, type: 'string', title: 'Forklaring' }),
+    ki_time_grense: cap(5, { setable: false, type: 'number', units: 'kWh', title: 'Timens grense' }), ki_time_brukt: cap(1.2, { setable: false, type: 'number', units: 'kWh', title: 'Brukt denne timen' }),
+    ki_time_forventet: cap(3.1, { setable: false, type: 'number', units: 'kWh', title: 'Timen ligger an til' }), ki_ledig_effekt: cap(2.4, { setable: false, type: 'number', units: 'kW', title: 'Ledig effekt' }),
+    ki_modus: cap('Hjemme', { setable: false, type: 'string', title: 'Modus' }),
+  }, { driverId: 'homey:app:no.kristo.kienergi:energimotor' }),
+  // KI Utelys-appen (SebastianKristo/homey-utelys): status-enheten
+  d19: dev('d19', 'Utelys', 'hage', 'other', {
+    onoff: cap(false), automation_enabled: cap(true, { type: 'boolean', title: 'Automatikk' }), is_dark: cap(false, { setable: false, type: 'boolean', title: 'Mørkt ute' }),
+    measure_luminance: cap(820, { setable: false, units: 'lx', title: 'Lysstyrke' }), sun_altitude: cap(12, { setable: false, type: 'number', title: 'Solhøyde' }),
+    next_on: cap('I dag 16:23', { setable: false, type: 'string', title: 'Neste gang på' }), next_off: cap('I morgen 07:10', { setable: false, type: 'string', title: 'Neste gang av' }),
+  }, { driverId: 'homey:app:no.kristo.utelys:status' }),
+  // OpenSprinkler-appen (SebastianKristo/homey-opensprinkler): kontroller + to soner
+  d20: dev('d20', 'S02 OpenSprinkler (10.0.0.5)', 'hage', 'sprinkler', {
+    onoff: cap(true), os_running: cap(1, { setable: false, type: 'number', title: 'Aktive soner' }), os_water_level: cap(100, { type: 'number', min: 0, max: 250, units: '%', title: 'Vannivå' }),
+    os_rain_delay: cap(false, { setable: false, type: 'boolean', title: 'Regnforsinkelse' }), alarm_water: cap(false),
+  }, { driverId: 'homey:app:no.kristo.opensprinkler:controller' }),
+  d21: dev('d21', 'Plen', 'hage', 'sprinkler', {
+    onoff: cap(true), os_status: cap('Vanner, 6 min igjen', { setable: false, type: 'string', title: 'Status' }), os_remaining: cap(6, { setable: false, type: 'number', units: 'min', title: 'Gjenstår' }),
+    'button.run_5': cap(null), 'button.run_10': cap(null), 'button.run_15': cap(null), 'button.run_30': cap(null),
+  }, { driverId: 'homey:app:no.kristo.opensprinkler:station' }),
+  d22: dev('d22', 'Bed', 'hage', 'sprinkler', {
+    onoff: cap(false), os_status: cap('Klar', { setable: false, type: 'string', title: 'Status' }), os_remaining: cap(0, { setable: false, type: 'number', units: 'min', title: 'Gjenstår' }),
+    'button.run_5': cap(null), 'button.run_10': cap(null), 'button.run_15': cap(null), 'button.run_30': cap(null),
+  }, { driverId: 'homey:app:no.kristo.opensprinkler:station' }),
 };
 
 export const FOLDERS = { fo1: { id: 'fo1', name: 'Scener' } };

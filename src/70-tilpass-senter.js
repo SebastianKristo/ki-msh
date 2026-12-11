@@ -281,7 +281,7 @@
       personer: P.filter((p) => p.on).map((p) => p.name).join(', ') || T('Ingen vises', 'None shown'),
       popups: `${POP.filter((p) => p.on).length} ${T('av', 'of')} ${POP.length} ${T('er på', 'are on')}`,
       var: `${T('Dyr strøm over', 'Expensive power above')} ${fV(V.dyr, 'kr')} · ${T('Komfort', 'Comfort')} ${fV(V.komfort, '°')}`,
-      kiosk: `${KD.length} ${T('skjermer', 'screens')} · ${KD.filter((d) => d.mode !== 'vanlig').length} ${T('i kiosk', 'in kiosk')}`,
+      kiosk: `${KD.length} ${KD.length === 1 ? T('skjerm', 'screen') : T('skjermer', 'screens')} · ${KD.filter((d) => d.mode !== 'vanlig').length} ${T('i kiosk', 'in kiosk')}`,
       greet,
     };
   }
@@ -339,7 +339,7 @@
     .scb .sci{width:40px;height:40px;border-radius:20px;display:grid;place-items:center}
     .scb b{font-size:15px;font-weight:500}.scb i{font-style:normal;font-size:12px;color:var(--ki-text-2, #a0a0a0);line-height:1.35}
     .gi{background:${GRAD_};color:var(--ki-on-accent, #2f2f2f)}
-    .foot{font-size:13px;color:var(--ki-text-3, #8e8e8e);text-align:center;padding:0 20px;line-height:1.45}
+    .foot{display:block;font-size:13px;color:var(--ki-text-3, #8e8e8e);text-align:center;padding:0 20px;line-height:1.45}
     .red{color:var(--ki-red-text, #f4a196)}
     .sw{width:44px;height:26px;border-radius:13px;background:var(--ki-ctrl, #555);position:relative;display:block;flex:none;transition:background .2s}
     .sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:10px;background:var(--ki-knob, #fff);box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .2s}
@@ -534,7 +534,8 @@
     const NV = navModel(), c = NV.c, on = NV.list.filter((x) => x.on), bar = on.slice(0, 5), names = !!c.show_names;
     return detTop('navbar') + `<div class="navp"><div class="navb${names ? ' nm' : ''}">${[...bar, ...(on.length > 5 ? [{ icon: 'mdi:dots-horizontal', label: 'Mer' }] : [])].map((n) => `<span>${ic(n.icon, 22)}${names ? `<small>${esc(n.label)}</small>` : ''}</span>`).join('')}</div></div>
       <div class="col"><span class="gl">${esc(T('Plassering', 'Position'))}</span>${seg('dock', [['float', 'Svevende'], ['fast', 'Fast i bunnen']], c.dock === 'fast' ? 'fast' : 'float')}</div>
-      <button class="tb" data-a="navnames"><span>${esc(T('Vis navn under ikonene', 'Show names under the icons'))}</span>${sw(names)}</button>
+      <div class="col"><button class="tb" data-a="navnames"><span>${esc(T('Vis navn under ikonene', 'Show names under the icons'))}</span>${sw(names)}</button>
+      <button class="tb" data-a="navshrink"><span>${esc(T('Krymp ved scrolling', 'Shrink when scrolling'))}</span>${sw(c.shrink !== false)}</button></div>
       <div class="col"><span class="gl">${esc(T('Knapper · de fem første vises i navbaren, resten under Mer', 'Buttons · the first five are in the navbar, the rest under More'))}</span>
       <div class="rows" data-list="nav">${NV.list.map((n) => { const k = on.indexOf(n); return row({ key: 'nv-' + n.id, id: n.id, drag: true, icon: n.icon, label: n.label, sub: !n.on ? T('Skjult', 'Hidden') : k < 5 ? T('I navbaren', 'In the navbar') : T('I Mer-menyen', 'In the More menu'), on: n.on, tail: `<button class="ib" data-a="naveye" data-v="${esc(n.id)}" title="${esc(T('Vis eller skjul', 'Show or hide'))}" style="margin-right:6px">${ic(n.on ? 'mdi:eye-outline' : 'mdi:eye-off-outline', 22)}</button>` }); }).join('')}</div></div>`;
   };
@@ -709,6 +710,7 @@
       case 'cardsheet': return cardSheet(v);
       case 'addcard': return addSheet();
       case 'dock': return TPS.commit(() => navSet({ dock: v === 'fast' ? 'fast' : undefined }), `Navbar: ${v === 'fast' ? T('fast i bunnen', 'docked at the bottom') : T('svevende', 'floating')}`);
+      case 'navshrink': { const on = nav().shrink !== false; return TPS.commit(() => navSet({ shrink: on ? false : undefined }), on ? T('Navbaren krymper ikke lenger', 'The navbar no longer shrinks') : T('Navbaren krymper ved scrolling', 'The navbar shrinks when scrolling')); }
       case 'navnames': { const on = !!nav().show_names; return TPS.commit(() => navSet({ show_names: on ? undefined : true }), on ? T('Navn er skjult', 'Names are hidden') : T('Navn vises', 'Names are shown')); }
       case 'naveye': { const L = navModel().list, x = L.find((n) => n.id === v); return TPS.commit(() => navWrite(L.map((n) => (n.id === v ? { ...n, on: !n.on } : n))), `${x.label} ${x.on ? T('er skjult', 'is hidden') : T('vises igjen', 'is shown again')}`); }
       case 'roomtog': { const r = roomsModel(h).find((x) => x.id === v); if (!r) return; return TPS.commit(() => setRoomOn(h, r, !r.on), `${r.name} ${r.on ? T('er skjult', 'is hidden') : T('vises igjen', 'is shown again')}`); }
@@ -759,7 +761,7 @@
     if (openCenter && !openCenter.ov.host.isConnected) openCenter = null;
     if (openCenter) { openCenter.go(page && PAGES[page] ? page : null); return openCenter; }
     const st = { page: page && PAGES[page] ? page : null, q: '' };
-    const ov = M.overlay({ html: '<ki-customize-center></ki-customize-center>', css: CSS, tilpass: true, tpTop: 0 });
+    const ov = M.overlay({ html: '<ki-customize-center></ki-customize-center>', css: CSS, tilpass: true });
     ov.host.setAttribute('data-tilpass', '');
     ov.host.setAttribute('data-tps', '');
     const el = ov.body.querySelector('ki-customize-center');
@@ -826,7 +828,7 @@
     if (openWiz && !openWiz.ov.host.isConnected) { openWiz = null; inWizard = false; }
     if (openWiz) { openWiz.go(o.step || 0); return openWiz; }
     const st = { step: Math.max(0, Math.min(4, Number(o.step) || 0)), first: !!o.first };
-    const ov = M.overlay({ html: '<ki-setup-wizard></ki-setup-wizard>', css: CSS, tilpass: true, tpTop: 0, bgHaptic: false });
+    const ov = M.overlay({ html: '<ki-setup-wizard></ki-setup-wizard>', css: CSS, tilpass: true, bgHaptic: false });
     ov.host.setAttribute('data-tilpass', ''); ov.host.setAttribute('data-tps', 'wizard');
     const el = ov.body.querySelector('ki-setup-wizard');
     inWizard = true;
