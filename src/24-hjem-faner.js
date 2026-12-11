@@ -1971,9 +1971,13 @@
       else {
         const rooms = this._rooms(cur), car = cur.view === 'karusell', S = this._sides(cur, rooms, car);
         const akt = isAkt(cur) ? this._aktItems(E, B) : [];
+        // Fiks 70.7: Hjem uten egne plasseringer – har høyre side ingen fliser under rommene (f.eks. Homey: ingen kamera/
+        // gjøremål), flyttes venstre sides fliser dit, så kolonnene blir like (rom · alarm til høyre).
+        const BOT = { L: this._tilesAt(cur, 'L', 'bottom', E), R: this._tilesAt(cur, 'R', 'bottom', E) };
+        if (cur.kind === 'hjem' && !BOT.R && BOT.L && !get(c, 'tiles.hjem') && S.R && S.R.length) { BOT.R = BOT.L; BOT.L = ''; }
         const col = (side) => {
           const dyn = akt.filter((x, i) => (i % 2 ? 'R' : 'L') === side).map((x) => this._tileHTML(x, 'ak-' + x.kind)).join('');
-          const top = dyn + this._tilesAt(cur, side, 'top', E), bot = this._tilesAt(cur, side, 'bottom', E);
+          const top = dyn + this._tilesAt(cur, side, 'top', E), bot = BOT[side];
           const mid = car ? this._carousel(cur, side, S[side], E) : S[side].map((r) => this._roomHTML(r, this._size(r))).join('');
           return `<div class="col">${top}${mid}${bot}</div>`;
         };
