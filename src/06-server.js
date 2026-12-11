@@ -128,7 +128,8 @@
   V.homey = () => { const h = typeof window !== 'undefined' && window.kiHomeySteder; return h && typeof h.liste === 'function' ? h : null; };
   const homeyListe = (H) => {
     const T = (no, en) => (window.kiT ? window.kiT(no, en) : no);
-    const l = (H.liste() || []).map((x) => ({ navn: x.navn, server: x.navn, homeyId: x.id, ikon: 'mdi:hexagon-outline' }));
+    // Fiks 70.10: eget ikon og bakgrunnsfarge per Homey (Tilpass i Innstillinger → Homeyer eller «Velg Homey»)
+    const l = (H.liste() || []).map((x) => ({ navn: x.navn, server: x.navn, homeyId: x.id, ikon: x.ikon || 'mdi:hexagon-outline', ...(x.farge ? { farge: x.farge } : {}) }));
     return [...l, ...(H.fraKonto ? [{ navn: T('Fra Homey-kontoen', 'From Homey account'), server: '', homeyCloud: true, ikon: 'mdi:account-sync-outline', farge: 'var(--gray700, #979797)' }] : []),
       { navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
   };

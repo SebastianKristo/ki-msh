@@ -79,6 +79,18 @@ const CLIENT_KEY = 'ki-homey-client';
 const ATHOM = 'https://api.athom.com';
 export const remoteUrl = (id) => (id ? 'https://' + id + '.connect.athom.com' : '');
 export const homeys = () => lsGet(HOMEYS_KEY, []).filter((h) => h && h.homeyId);
+/* Fiks 70.10: eget navn, ikon og bakgrunnsfarge per Homey – i en egen nøkkel, så ny innlogging/henting fra kontoen
+ * (som skriver lista på nytt) aldri visker dem ut. { <homeyId>: { navn, ikon, farge } } */
+const STYLE_KEY = 'ki-homey-stil';
+export const homeyStyle = (id) => (id && lsGet(STYLE_KEY, {})[id]) || {};
+export function setHomeyStyle(id, st) {
+  if (!id) return;
+  const all = lsGet(STYLE_KEY, {}), cur = { ...(all[id] || {}), ...(st || {}) };
+  Object.keys(cur).forEach((k) => { if (cur[k] == null || cur[k] === '') delete cur[k]; });
+  if (Object.keys(cur).length) all[id] = cur; else delete all[id];
+  lsSet(STYLE_KEY, all);
+}
+export const homeyLabel = (h) => (h && (homeyStyle(h.homeyId).navn || h.name)) || 'Homey';
 const sameHomey = (a, b) => a && b && ((a.homeyId && a.homeyId === b.homeyId) || (!a.homeyId && a.url === b.url));
 function remember(a) {
   if (!a) return;
@@ -146,7 +158,9 @@ export async function cloudExchange(code) {
   const old = lsGet(CLOUD_KEY, null);
   if (old && old.refresh_token) {
     const list = lsGet(HOMEYS_KEY, []);
-    if (list.some((h) => h && h.kind === 'cloud' && !h.grant)) lsSet(HOMEYS_KEY, list.map((h) => (h && h.kind === 'cloud' && !h.grant ? { ...h, grant: { ...old } } : h)));
+    // Bare eldre lister der INGEN konto-Homey har egen grant (før Fiks 69): ellers fikk Homeyer som aldri var logget
+    // inn, den forrige Homeyens innlogging og så ut som de virket
+    if (!list.some((h) => h && h.kind === 'cloud' && h.grant) && list.some((h) => h && h.kind === 'cloud' && !h.grant)) lsSet(HOMEYS_KEY, list.map((h) => (h && h.kind === 'cloud' && !h.grant ? { ...h, grant: { ...old } } : h)));
   }
   return tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cloudRedirect() });
 }
@@ -182,6 +196,7 @@ export async function cloudHomeys() {
     return { homeyId: id, name: h.name || 'Homey', local, remote: h.remoteUrlForwarded || h.remoteUrl || remoteUrl(id), url: local || h.remoteUrl || remoteUrl(id), kind: 'cloud', token: '', model: h.modelName || h.modelId || '', platform: h.platform || '', role: h.role || '' };
   }).filter((h) => h.homeyId);
   const list = lsGet(HOMEYS_KEY, []);
+  const before = new Set(list.filter((x) => x && x.homeyId && (x.kind !== 'cloud' || x.grant)).map((x) => x.homeyId));
   // Siste innlogging gjelder Homeyene /user/me gir nå (Athom: den som ble valgt i samtykket). Gir den flere, prøves
   // en økt på hver – bare de som godtar den får denne grant-en; de andre beholder sin egen.
   const cur = lsGet(CLOUD_KEY, null), mine = new Set();
@@ -198,8 +213,11 @@ export async function cloudHomeys() {
     const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h);
   });
   // Konto-Homeyer fra tidligere innlogginger som denne ikke ser, står fortsatt i lista (med sin egen grant)
-  out.push(...homeys().filter((x) => x.kind === 'cloud' && !out.some((h) => h.homeyId === x.homeyId)));
-  return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
+  // Fiks 70.10: lista krymper aldri av en innlogging – alle Homeyene appen kjente fra før er med (også API-nøkkel)
+  out.push(...homeys().filter((x) => !out.some((h) => h.homeyId === x.homeyId)));
+  // granted = Homeyene denne innloggingen ga tilgang til; again = de var logget inn fra før (Athom valgte samme Homey)
+  const granted = [...mine];
+  return { granted, again: granted.filter((id) => before.has(id)), added: granted.filter((id) => !before.has(id)), user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
 }
 // Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
 async function cloudSession(a) {
@@ -737,7 +755,10 @@ export async function connect(onChange, opts) {
   if (typeof window !== 'undefined') {
     window.kiHomeySteder = {
       aktiv: () => (lsGet(AUTH_KEY, null) || {}).homeyId || '',
-      liste: () => homeys().map((h) => ({ id: h.homeyId, navn: h.name || 'Homey' })),
+      liste: () => homeys().map((h) => { const st = homeyStyle(h.homeyId); return { id: h.homeyId, navn: st.navn || h.name || 'Homey', homeyNavn: h.name || 'Homey', ikon: st.ikon || '', farge: st.farge || '' }; }),
+      // Fiks 70.10: eget navn, ikon og bakgrunnsfarge per Homey (lagres i appen, ikke på Homeyen)
+      stil: (id) => homeyStyle(id),
+      settStil: (id, st) => { setHomeyStyle(id, st); try { window.dispatchEvent(new CustomEvent('ki-homey-stil', { detail: { id } })); } catch (e) { /* */ } },
       sky: () => !!(auth.remote && url === auth.remote),
       bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
       leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
@@ -785,7 +806,7 @@ export async function connect(onChange, opts) {
   Object.assign(raw, { zones: zones || {}, flows: flows || {}, advflows: adv || {}, folders: folders || {}, users: users || {}, variables: vars || {} });
   if (geo && geo.latitude != null) raw.geo = { latitude: Number(geo.latitude), longitude: Number(geo.longitude) };
   if (me && me.id) user = { id: me.id, name: me.name || user.name, is_admin: me.role === 'owner' || me.role === 'manager', is_owner: me.role === 'owner', homey_role: me.role };
-  const homeyName = (sys && (sys.homeyName || sys.name)) || auth.name || 'Homey';
+  const homeyName = homeyStyle(auth.homeyId).navn || (sys && (sys.homeyName || sys.name)) || auth.name || 'Homey';
   config = {
     location_name: homeyName, latitude: raw.geo ? raw.geo.latitude : null, longitude: raw.geo ? raw.geo.longitude : null, elevation: 0,
     unit_system: { length: 'km', mass: 'kg', temperature: '°C', volume: 'L', pressure: 'hPa', wind_speed: 'm/s', accumulated_precipitation: 'mm' },

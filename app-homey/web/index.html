@@ -52,7 +52,18 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
 .step>*,.step .list{flex-shrink:0} /* lista krymper ikke (ble kuttet nederst) – .step scroller i stedet */
 .list{border-radius:24px;background:var(--surface);overflow:hidden}
 .list button{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 14px 8px 8px;border:0;background:none;color:var(--text);font:inherit;text-align:left}
-.list button+button{border-top:1px solid rgba(255,255,255,.06)}
+.list .row{display:flex;align-items:center}.list .row+.row{border-top:1px solid rgba(255,255,255,.06)}
+.list .row>button.pk{flex:1;min-width:0}
+.list .row>button.ed{width:44px;height:44px;min-height:0;flex:none;padding:0;margin-right:8px;justify-content:center;border-radius:22px;font-size:20px;color:var(--text-3)}
+.note{display:flex;gap:10px;align-items:flex-start;padding:12px 16px;border-radius:20px;background:var(--surface);font-size:14px;line-height:1.4;color:var(--text-2)}.note i{font-size:20px;color:var(--text)}
+.pv{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:24px;background:var(--surface)}.pv .ic{width:56px;height:56px;font-size:28px}.pv b{font-size:17px;font-weight:500}
+.icg{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;padding:12px;border-radius:24px;background:var(--surface)}
+.icg button{height:52px;border:0;border-radius:26px;background:var(--surface-2);color:var(--text);font-size:24px;display:flex;align-items:center;justify-content:center}
+.icg button.on{background:var(--pink);color:var(--on-accent)}
+.cog{display:flex;flex-wrap:wrap;gap:10px;padding:14px;border-radius:24px;background:var(--surface)}
+.cog button{width:40px;height:40px;border:0;border-radius:20px;padding:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.cog button.on{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--text)}
+.cog button.def{background:var(--text);color:#232323;font-size:18px;display:flex;align-items:center;justify-content:center}
 .list .ic{width:44px;height:44px;font-size:22px}
 .list .go{font-size:22px;color:var(--text-3)}
 .sec{font-size:13px;font-weight:600;color:var(--text-3);padding:6px 10px 0}
@@ -83,20 +94,31 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
   const saved0 = H.savedAuth() || {};
   const st = { step: 0, url: saved0.local || saved0.url || load().url || '', token: '', showKey: false, busy: false, err: '', homey: null, cloud: null, cid: '', csecret: '', credir: '' };
   // 4 = Homeyene på Homey-kontoen, 5 = egen Homey-klient (avansert)
-  const STEPS = ['welcome', 'address', 'key', 'done', 'homeys', 'client'];
+  const STEPS = ['welcome', 'address', 'key', 'done', 'homeys', 'client', 'edit'];
   const go = (n) => { st.step = n; st.err = ''; render(); };
+  // Tilpass en Homey: utkast i st.ed, lagres med «Lagre»; tilbake går dit du kom fra
+  function editOpen(id) { const s = sty(id); st.ed = { id, from: st.step, navn: s.navn || '', ikon: s.ikon || '', farge: s.farge || '' }; go(6); }
+  function editSave(reset) { const e = st.ed; if (!e) return; H.setHomeyStyle(e.id, reset ? { navn: '', ikon: '', farge: '' } : { navn: e.navn.trim(), ikon: e.ikon, farge: e.farge }); hap('success'); const f = e.from; st.ed = null; go(f); }
 
   // Homey-konto: OAuth i samme webvisning; Athom sender oss tilbake til index.html?code=…
   function cloudLogin() {
     if (!H.cloudClient()) { st.cid = ''; st.csecret = ''; st.credir = H.cloudRedirect(); return go(5); }
     const state = Math.random().toString(36).slice(2);
-    try { sessionStorage.setItem('ki-homey-oauth', state); } catch (e) { /* */ }
+    try { sessionStorage.setItem('ki-homey-oauth', state); if (H.cloudLoggedIn()) sessionStorage.setItem('ki-homey-add', '1'); else sessionStorage.removeItem('ki-homey-add'); } catch (e) { /* */ }
     location.href = H.cloudAuthUrl(state);
   }
   async function cloudList() {
     st.busy = true; st.err = ''; st.step = 4; render();
-    try { st.cloud = await H.cloudHomeys(); hap('success'); }
-    catch (e) { st.cloud = null; st.err = e instanceof H.InvalidAuth ? T('Logg inn med Homey-kontoen på nytt.', 'Log in with your Homey account again.') : T('Fikk ikke hentet Homeyene: ', 'Could not fetch your Homeys: ') + (e.message || e); hap('failure'); }
+    try {
+      st.cloud = await H.cloudHomeys(); hap('success');
+      // Fiks 70.10: si hvilken Homey innloggingen ga tilgang til. Athom kan huske forrige valg og gi samme Homey igjen.
+      const nm = (id) => { const h = st.cloud.homeys.find((x) => x.homeyId === id); return '<b data-noi18n>' + esc(h ? hyName(h) : 'Homey') + '</b>'; };
+      const c = st.cloud;
+      st.note = c.added && c.added.length ? { html: T('Lagt til: ', 'Added: ') + c.added.map(nm).join(', ') + '.' }
+        : c.again && c.again.length && st.fromAdd ? { warn: true, html: T('Homey-innloggingen ga tilgang til ', 'The Homey login gave access to ') + c.again.map(nm).join(', ') + T(' igjen. Trykk «Legg til en Homey til» og velg en annen Homey i lista i innloggingen (ikke den som er valgt fra før).', ' again. Tap «Add another Homey» and choose a different Homey in the list in the login (not the one already selected).') }
+        : null;
+    }
+    catch (e) { st.cloud = null; st.note = null; st.err = e instanceof H.InvalidAuth ? T('Logg inn med Homey-kontoen på nytt.', 'Log in with your Homey account again.') : T('Fikk ikke hentet Homeyene: ', 'Could not fetch your Homeys: ') + (e.message || e); hap('failure'); }
     st.busy = false; render();
   }
   async function pick(id) {
@@ -114,9 +136,18 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     }
     st.busy = false; render();
   }
-  const homeyRows = (list, cur) => '<div class="list">' + list.map((h) => '<button data-a="pick" data-id="' + esc(h.homeyId) + '"' + (st.busy ? ' disabled' : '') + '><span class="ic hy"><i class="mdi mdi-hexagon-outline"></i></span><span class="rt"><b data-noi18n>' + esc(h.name || 'Homey') + '</b><small>' +
+  // Fiks 70.10: eget navn, ikon og bakgrunnsfarge per Homey (H.homeyStyle / H.setHomeyStyle – egen nøkkel i appen)
+  const ICONS = ['mdi:hexagon-outline', 'mdi:home', 'mdi:home-variant', 'mdi:home-modern', 'mdi:home-heart', 'mdi:home-city', 'mdi:home-roof', 'mdi:barn', 'mdi:castle', 'mdi:office-building', 'mdi:tent', 'mdi:pine-tree', 'mdi:beach', 'mdi:island', 'mdi:sail-boat', 'mdi:snowflake'];
+  const COLORS = [['red', '#f28073'], ['orange', '#f2b573'], ['yellow', '#f2d26f'], ['lime', '#b8e674'], ['green', '#66d19e'], ['teal', '#5fc4c4'], ['blue', '#73b9f2'], ['purple', '#ad99e6'], ['pink', '#f285c9'], ['brown', '#8c794d']].map(([k, hex]) => 'var(--' + k + ', ' + hex + ')');
+  const mdiCls = (n) => 'mdi mdi-' + (/^mdi:[a-z0-9-]+$/.test(n || '') ? n.slice(4) : 'hexagon-outline');
+  const sty = (id) => (H.homeyStyle ? H.homeyStyle(id) : {});
+  const hyIc = (id, o) => { const s = { ...sty(id), ...(o || {}) }; return '<span class="ic hy"' + (s.farge ? ' style="background:' + esc(s.farge) + ';color:var(--on-accent)"' : '') + '><i class="' + mdiCls(s.ikon) + '"></i></span>'; };
+  const hyName = (h) => sty(h.homeyId).navn || h.name || 'Homey';
+  const homeyRows = (list, cur) => '<div class="list">' + list.map((h) => '<div class="row"><button class="pk" data-a="pick" data-id="' + esc(h.homeyId) + '"' + (st.busy ? ' disabled' : '') + '>' + hyIc(h.homeyId) + '<span class="rt"><b data-noi18n>' + esc(hyName(h)) + '</b><small>' +
     (h.kind === 'cloud' && !h.grant ? T('Trykk for å logge inn på denne', 'Tap to log in to this one') : h.kind === 'cloud' ? T('Homey-konto', 'Homey account') : T('API-nøkkel', 'API key')) + (h.model ? ' · <span data-noi18n>' + esc(h.model) + '</span>' : '') + (cur && h.homeyId === cur ? ' · ' + T('valgt nå', 'current') : '') + '</small></span>' +
-    (st.busy === h.homeyId ? '<span class="spin" style="width:22px;height:22px"></span>' : '<i class="mdi mdi-chevron-right go"></i>') + '</button>').join('') + '</div>';
+    (st.busy === h.homeyId ? '<span class="spin" style="width:22px;height:22px"></span>' : '<i class="mdi mdi-chevron-right go"></i>') + '</button>' +
+    '<button class="ed" data-a="edit" data-id="' + esc(h.homeyId) + '" aria-label="' + T('Tilpass', 'Customize') + '"><i class="mdi mdi-pencil-outline"></i></button></div>').join('') + '</div>';
+  const note = () => (st.note ? '<div class="note"><i class="mdi ' + (st.note.warn ? 'mdi-information-outline' : 'mdi-check-circle-outline') + '"></i><span>' + st.note.html + '</span></div>' : '');
   const plain = (title) => '<div class="top"><button class="ibtn" data-a="home" aria-label="' + T('Tilbake', 'Back') + '"><i class="mdi mdi-chevron-left"></i></button><div class="bar"></div></div>';
 
   async function checkAddress() {
@@ -175,9 +206,21 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
       h = plain() + '<div class="step"><h1>' + T('Velg Homey', 'Choose Homey') + '</h1><p class="lead">' +
         (st.cloud && st.cloud.user && st.cloud.user.name ? T('Logget inn som ', 'Logged in as ') + '<span data-noi18n>' + esc(st.cloud.user.name) + '</span>. ' : '') +
         T('Homey gir tilgang til én Homey per innlogging. Vil du ha flere, trykk «Legg til en Homey til» og velg en annen Homey i Homey-innloggingen. Bytt mellom dem fra navnet øverst i dashbordet.', 'Homey grants access to one Homey per login. For more, tap «Add another Homey» and choose a different Homey in the Homey login. Switch between them from the name at the top of the dashboard.') + '</p>' +
-        (st.busy === true ? '<div class="center" style="padding:40px 0"><div class="spin"></div></div>' : list.length ? homeyRows(list, (H.savedAuth() || {}).homeyId) : (!st.err ? '<p class="lead">' + T('Fant ingen Homeyer på kontoen.', 'No Homeys found on the account.') + '</p>' : '')) +
+        note() + (st.busy === true ? '<div class="center" style="padding:40px 0"><div class="spin"></div></div>' : list.length ? homeyRows(list, (H.savedAuth() || {}).homeyId) : (!st.err ? '<p class="lead">' + T('Fant ingen Homeyer på kontoen.', 'No Homeys found on the account.') + '</p>' : '')) +
         (st.err ? '<div class="err"><i class="mdi mdi-alert-circle-outline"></i>' + esc(st.err) + '</div>' : '') +
         '</div>' + (st.err ? '<button class="primary" data-a="cloud">' + T('Logg inn på nytt', 'Log in again') + '</button>' : st.busy === true ? '' : '<button class="ghost" data-a="cloud"><i class="mdi mdi-plus"></i>' + T('Legg til en Homey til', 'Add another Homey') + '</button>');
+    } else if (s === 'edit') {
+      const e = st.ed;
+      const hy = H.homeys().find((x) => x.homeyId === (e && e.id)) || { name: 'Homey' };
+      h = plain() + '<div class="step"><h1>' + T('Tilpass ', 'Customize ') + '<span data-noi18n>' + esc(e.navn || hy.name || 'Homey') + '</span></h1><p class="lead">' +
+        T('Navn, ikon og bakgrunnsfarge for denne Homeyen i appen («Bytt sted», Innstillinger og her). Homeyen selv endres ikke.', 'Name, icon and background colour for this Homey in the app («Switch place», Settings and here). The Homey itself is not changed.') + '</p>' +
+        '<div class="pv">' + hyIc(e.id, { ikon: e.ikon, farge: e.farge }) + '<span class="rt"><b data-noi18n>' + esc(e.navn || hy.name || 'Homey') + '</b><small data-noi18n>' + esc(hy.name || 'Homey') + (hy.model ? ' · ' + esc(hy.model) : '') + '</small></span></div>' +
+        '<label>' + T('Navn', 'Name') + '</label><input id="ednavn" value="' + esc(e.navn) + '" placeholder="' + esc(hy.name || 'Homey') + '" autocapitalize="words" autocorrect="off" spellcheck="false" data-noi18n>' +
+        '<label>' + T('Ikon', 'Icon') + '</label><div class="icg">' + ICONS.map((n) => '<button class="' + ((e.ikon || ICONS[0]) === n ? 'on' : '') + '" data-a="ed-ic" data-v="' + n + '" aria-label="' + esc(n.slice(4)) + '"><i class="' + mdiCls(n) + '"></i></button>').join('') + '</div>' +
+        '<label>' + T('Bakgrunnsfarge', 'Background colour') + '</label><div class="cog"><button class="def ' + (!e.farge ? 'on' : '') + '" data-a="ed-co" data-v="" aria-label="' + T('Standard', 'Default') + '"><i class="mdi mdi-hexagon-outline"></i></button>' +
+        COLORS.map((c) => '<button class="' + (e.farge === c ? 'on' : '') + '" style="background:' + c + '" data-a="ed-co" data-v="' + esc(c) + '"></button>').join('') + '</div>' +
+        '<button class="ghost" data-a="ed-reset" style="height:40px;font-size:13px"><i class="mdi mdi-restore"></i> ' + T('Tilbakestill', 'Reset') + '</button>' +
+        '</div><button class="primary" data-a="ed-save">' + T('Lagre', 'Save') + '</button>';
     } else if (s === 'client') {
       h = plain() + '<div class="step"><h1>' + T('Homey-klient', 'Homey client') + '</h1><p class="lead">' +
         T('Innlogging med Homey-konto bruker en Homey Web API-klient. Lag én gratis og lim inn ID og hemmelighet.', 'Logging in with a Homey account uses a Homey Web API client. Create one for free and paste the ID and secret.') + '</p>' +
@@ -214,8 +257,8 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     app.innerHTML = h;
   }
 
-  const sync = () => { ['url', 'token', 'cid', 'csecret', 'credir'].forEach((k) => { const el = document.getElementById(k); if (el) st[k] = el.value; }); };
-  app.addEventListener('input', sync);
+  const sync = () => { ['url', 'token', 'cid', 'csecret', 'credir'].forEach((k) => { const el = document.getElementById(k); if (el) st[k] = el.value; }); const n = document.getElementById('ednavn'); if (n && st.ed) st.ed.navn = n.value; };
+  app.addEventListener('input', () => { sync(); const b = st.ed && app.querySelector('.pv b'); if (b) { const hy = H.homeys().find((x) => x.homeyId === st.ed.id) || {}; b.textContent = st.ed.navn.trim() || hy.name || 'Homey'; } });
   app.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; sync(); if (STEPS[st.step] === 'address') checkAddress(); else if (STEPS[st.step] === 'key') connect(); });
   app.addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return; sync(); hap('light');
@@ -228,9 +271,14 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     else if (a === 'address') checkAddress();
     else if (a === 'connect') connect();
     else if (a === 'show') { st.showKey = !st.showKey; render(); }
-    else if (a === 'home') go(0);
+    else if (a === 'home') { if (STEPS[st.step] === 'edit' && st.ed) { const f = st.ed.from; st.ed = null; go(f); } else go(0); }
     else if (a === 'cloud') cloudLogin(); // alltid ny innlogging: Athom gir én Homey per innlogging
     else if (a === 'pick') pick(b.dataset.id);
+    else if (a === 'edit') editOpen(b.dataset.id);
+    else if (a === 'ed-ic') { st.ed.ikon = b.dataset.v === ICONS[0] ? '' : b.dataset.v; render(); }
+    else if (a === 'ed-co') { st.ed.farge = b.dataset.v; render(); }
+    else if (a === 'ed-save') editSave(false);
+    else if (a === 'ed-reset') editSave(true);
     else if (a === 'logout') { H.cloudLogout(); render(); }
     else if (a === 'client') { st.credir = H.cloudRedirect(); go(5); }
     else if (a === 'client-save') {
@@ -245,6 +293,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
   if (q.get('code') || q.get('error')) {
     // Tilbake fra Homey-innloggingen
     let ok = true; try { const want = sessionStorage.getItem('ki-homey-oauth'); ok = !want || want === q.get('state'); sessionStorage.removeItem('ki-homey-oauth'); } catch (e) { /* */ }
+    try { st.fromAdd = sessionStorage.getItem('ki-homey-add') === '1'; sessionStorage.removeItem('ki-homey-add'); } catch (e) { /* */ }
     history.replaceState(null, '', location.pathname);
     if (!ok || q.get('error')) { st.err = T('Innloggingen ble avbrutt.', 'The login was cancelled.') + (q.get('error_description') ? ' ' + q.get('error_description') : ''); render(); }
     else { st.step = 4; st.busy = true; render(); H.cloudExchange(q.get('code')).then(cloudList, (e) => { st.busy = false; st.err = T('Innloggingen ble ikke godtatt: ', 'The login was not accepted: ') + (e.message || e); render(); }); }

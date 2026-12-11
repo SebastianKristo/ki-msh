@@ -11,6 +11,8 @@
 - **Prosa:** «og vi bruker … W» bruker husets effektmåler også uten KI Rom (AMS/HAN, KI Energi, Homey) – samme sensor som Strøm-popupen.
 - **Modellen:** valg for Hjem-visning (Standard/Fliser), og Homey-demoen har strømmåler, strømpris og tre personer med bilder.
 - **Homey:** profilbilder som data-URI vises (ikke bare nettadresser).
+- **Homey – eget navn, ikon og bakgrunnsfarge per Homey:** blyanten ved hver Homey i «Velg Homey» og i Innstillinger → Homeyer åpner «Tilpass <Homey>». Vises i «Bytt sted», Innstillinger og som stedsnavn. Lagres i appen (egen nøkkel), så en ny innlogging visker det ikke ut.
+- **Homey – flere Homeyer fra kontoen:** en ny innlogging fjerner aldri Homeyer fra lista, og Homeyer som aldri er logget inn får ikke lenger den forrige Homeyens innlogging. Etter innloggingen står det hvilken Homey du fikk tilgang til – og om Homey-innloggingen ga samme Homey igjen (velg en annen i lista i innloggingen).
 
 ## 1.13.5 · Fliser – ny Hjem-visning, ny navbar og ingen zoom
 - **Fliser:** ny Hjem-visning med rutenett – lås og alarm som piller, rom med temperatur, fukt og termostat-stepper, strømpris med søyler, vær med kurve, musikk (rosa når den spiller, spill/pause), støvsuger (Start/Stopp), alle lys (gul når noe er på, bryter), elbil (rekkevidde og batteri) og ventilasjon (nivå 1–3). Etasjefanene viser romflisene i etasjen. Alt fylles ut automatisk fra Home Assistant / Homey.
