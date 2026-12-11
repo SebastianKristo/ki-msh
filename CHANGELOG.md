@@ -2,6 +2,16 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.3 · Homey-appene KI Energi, KI Utelys og OpenSprinkler
+- **KI Energi i Homey-appen:** Energimotoren fra KI Energi-appen (`no.kristo.kienergi`) gir nå `sensor.ki_energi_status` som i HA-integrasjonen (sonen fra statusteksten, timens grense, brukt, tillatt og forventet effekt, forklaring, modus) – Klima viser ikke lenger «Venter på KI Energi».
+- **KI Utelys i Homey-appen:** Utelys-fanen i Lys leser KI Utelys-appen (`no.kristo.utelys`): automatikken (av/på skrives tilbake til appen), neste tenning og slukking («I dag 16:23» / «I morgen 07:10» → tidspunkt) og status. «Mangler tid» er oversatt.
+- **OpenSprinkler i Homey-appen:** Vanning leser OpenSprinkler-appen (`no.kristo.opensprinkler`) i samme form som HA-integrasjonen: hver sone med status og tid igjen, kontrolleren som kontroller (ikke som en sone som «vanner»), regnforsinkelse. Kjør bruker sonens hurtigknapp nærmest valgt tid, Stopp stopper sonene.
+- **Bytt sted:** Homeyen får navnet fra Homey-kontoen (ikke «Homey»), og radene holder seg innenfor menyen («Fra Homey-kontoen»).
+- **Navbar:** «Krymp ved scrolling» kan slås av i Tilpass → Navbar.
+- **Tilpass-arket** starter like langt ned som de andre arkene (ikke rett under statuslinja), og teksten nederst er sentrert. «1 skjerm», ikke «1 skjermer».
+- **Rom-popup:** ikon-sirkelen i headeren har fast størrelse (iOS tegnet den kuttet).
+- **Tilpass media:** nytt oppsett – tekstfaner (Faner · TV · Musikk), spillerne som én liste (hold og dra håndtaket for rekkefølgen, øye = vis/skjul, nr. 1 vises først), og trykk på en spiller åpner dens egen side med «spilles nå», «Vises som» (Musikk · TV · Skjul · Auto), alle innstillingene og «Nullstill denne spilleren». Felles valg ligger under lista.
+
 ## 1.13.2 · Spoling med pilene i Homey-appen
 - **Homey-apper med Homey-konto:** en Web API-klient får bare `homey.app.readonly`, så innstillingene til appene (KI Strøm, Smart utelys …) kunne ikke endres. Nå kan du legge til en API-nøkkel (med «Apper») på en konto-Homey: Innstillinger → Homey-apper → «Legg til API-nøkkel». Nøkkelen sjekkes mot Homeyen og brukes som økt, hjemme og ute. Appens egen side tilbyr nøkkelen når et kall mangler tilgang.
 - Onboarding (Homey-klient): kryss av for alle scopes, og forklaring om apper.

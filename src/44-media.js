@@ -570,40 +570,113 @@
   // Fiks 17.22 → 47 G: «Tilpass media» viser én fane om gangen (Faner | TV | Musikk, ikonfaner der aktiv viser navnet –
   // Media v4 cfgTabs). Valgt fane er UI-tilstand for editoren (ikke config) og huskes mens siden er åpen (designets cfgTab).
   let ED_TAB = 'faner';
+  let ED_PLAYER = null; // Fiks 70 · åpen spillerside i «Tilpass media» (players.<obj>) – null = lista
   const ED_TABS = [['faner', 'Faner', 'tab'], ['tv', 'TV', 'tv'], ['musikk', 'Musikk', 'music_note']];
+  // Fiks 70 · tekstfaner (Faner · TV · Musikk) i ett 3-delt segment; bytte lukker en åpen spillerside
   const sheetTabs = () => ({
     type: 'html',
-    click: (d, ed) => { if (d.t && d.t !== ED_TAB && ED_TABS.some((t) => t[0] === d.t)) { ED_TAB = d.t; M.haptic('light'); ed._render(); } },
-    html: (h, c, key) => `<style>.chips.sg.tabs.mmt{padding:4px;border-radius:24px;box-shadow:inset 0 0 0 1px ${WA(0.05)}}
-      :host([inline]) .wrap>.chips.sg.tabs.mmt{box-shadow:inset 0 0 0 1px ${WA(0.05)},0 0 0 8px var(--ki-sheet-bg,#282828)}
-      .chips.sg.tabs.mmt>.itab{font-size:14px;font-weight:500;transition:color .25s,background .2s}</style>
-      <div class="chips sg tabs itabs mmt" role="tablist" data-key="mmt">${ED_TABS.map(([k, l, i]) => M.iconTabs.btn({ label: l, icon: i }, k === ED_TAB, `data-a="fn" data-k="${key}" data-t="${k}" data-key="mmt-${k}"`, `chip${k === ED_TAB ? ' on' : ''}`)).join('')}</div>`,
+    click: (d, ed) => { if (d.t && ED_TABS.some((t) => t[0] === d.t) && (d.t !== ED_TAB || ED_PLAYER)) { ED_TAB = d.t; ED_PLAYER = null; M.haptic('light'); ed._render(); } },
+    html: (h, c, key) => `<style>.mmt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:22px;background:var(--ki-surface, #3a3a3a)}
+      :host([inline]) .wrap>.mmt{box-shadow:0 0 0 8px var(--ki-sheet-bg,#282828)}
+      .mmt>button{height:36px;min-width:0;border-radius:18px;font-size:14px;font-weight:500;color:var(--ki-text-2, #afafaf);background:transparent;transition:color .25s,background .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .mmt>button.on{background:${PINK};color:var(--ki-on-accent, #2a1720)}</style>
+      <div class="mmt" role="tablist" data-key="mmt">${ED_TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === ED_TAB}" class="${k === ED_TAB ? 'on' : ''}" data-a="fn" data-k="${key}" data-t="${k}" data-key="mmt-${k}">${esc(l)}</button>`).join('')}</div>`,
   });
   const tabOf = (p) => (p.kind === 'skjul' ? p.auto : p.kind);
-  // Fane-segment + rekkefølge-kort for valgt fane → config.order.<fane> = [id …], config.hidden = { id: true }
+  // Fiks 70 · «Tilpass media»: spillerne som én liste (gruppe med rader) – håndtak = dra for rekkefølge (M.tp.dragList →
+  // order.<fane>), øye = vis/skjul i karusellen (hidden), raden/chevron åpner spillerens egen side (ED_PLAYER).
+  const LIST_CSS = `<style>.mpl-t{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:var(--ki-text-2, #afafaf);padding:8px 6px 0}
+    .mpl-t i{font-style:normal;font-weight:400;color:var(--ki-text-3, #7f7f7f)}
+    .mpl{background:var(--ki-surface, #3a3a3a);border-radius:22px;overflow:hidden}
+    .mrw{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 8px 8px 6px;transition:transform .2s,opacity .2s;background:var(--ki-surface, #3a3a3a);position:relative}
+    .mrw+.mrw{box-shadow:inset 0 1px 0 var(--ki-line, rgba(255,255,255,.07))}
+    .mrw.drag{z-index:2;transition:none;box-shadow:0 8px 24px rgb(0 0 0 / .35);border-radius:16px}
+    .mrw.off .op{opacity:.45}
+    .mrw .hd{width:32px;height:40px;display:grid;place-items:center;color:var(--ki-text-lo, #696969);touch-action:none;cursor:grab;flex:none;background:none}
+    .mrw .op{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:none;text-align:left;padding:0;color:inherit}
+    .mrw .mi{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;background:var(--ki-surface-2, #404040);color:var(--ki-text, #fafafa)}
+    .mrw .mi.on{background:color-mix(in srgb, var(--pink, #f285c9) calc(18% * var(--ki-tone-k, 1)), transparent);color:var(--ki-pink-text, var(--pink, #f285c9))}
+    .mrw .mn{width:22px;height:22px;border-radius:50%;background:${PINK};color:var(--ki-on-accent, #2a1720);font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+    .mrw .tx{flex:1;min-width:0}
+    .mrw .tx b{display:block;font-size:15px;font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mrw .tx small{display:block;font-size:13px;color:var(--ki-text-2, #afafaf);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .mrw .ey,.mrw .ch{width:36px;height:40px;display:grid;place-items:center;flex:none;background:none;color:var(--ki-text-2, #afafaf)}
+    .mpl-h{font-size:13px;color:var(--ki-text-3, #7f7f7f);padding:2px 8px;line-height:1.4}</style>`;
   const orderField = () => ({
     type: 'html',
-    html: (h, c, key) => {
+    click: (d, ed) => { if (d.op === 'open' && d.p) { ED_PLAYER = d.p; M.haptic('light'); ed._render(); } },
+    html: (h, c, key, ed) => {
       const P = h ? M.mediaPlayers(h, c, true) : { tv: [], musikk: [] }, L = P[ED_TAB] || [];
       const hid = c.hidden && typeof c.hidden === 'object' ? c.hidden : {}, ids = L.map((p) => p.id), vis = L.filter((p) => !hid[p.id]).length;
-      const row = (p, i) => {
-        const off = !!hid[p.id], last = !off && vis <= 1, nh = { ...hid };
+      const first = L.find((p) => !hid[p.id]);
+      if (ed && ed.shadowRoot && !ed.__mdrag) {
+        ed.__mdrag = 1;
+        M.tp.dragList(ed.shadowRoot, '.mrw', (from, to, list) => {
+          const o = String(list.dataset.ord || '').split(',').filter(Boolean);
+          if (list.dataset.tab && o.length) { M.haptic('selection'); ed._set('order.' + list.dataset.tab, M.tp.moveArr(o, from, to)); }
+        });
+      }
+      const row = (p) => {
+        const off = !!hid[p.id], last = !off && vis <= 1, nh = { ...hid }, top = p === first;
         if (off) delete nh[p.id]; else nh[p.id] = true;
-        const num = `<span style="width:24px;height:24px;border-radius:12px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:600;${i === 0 ? `background:${PINK};color:#2a1720` : 'background:var(--ki-surface-2, #404040);color:#c7c7c7'}">${i + 1}</span>`;
         const ic = p.pc.icon || (p.kind === 'tv' ? 'mdi:television' : 'mdi:speaker');
-        return `<div class="ent ${off ? 'off' : ''}" data-key="mo-${esc(p.id)}">${num}${M.icon(ic, 20, 'color:var(--ki-text-2, #afafaf)')}<span class="nm"><b>${esc(p.name)}</b><i>${i === 0 ? 'Vises først · ' : ''}${esc(p.id)}</i></span>
-          <button class="ib" data-a="mv" data-name="order.${ED_TAB}" data-ord="${esc(ids.join(','))}" data-i="${i}" data-d="-1" title="Flytt opp" ${i ? '' : 'disabled style="opacity:.3"'}>${M.icon('mdi:chevron-up', 20)}</button>
-          <button class="ib" data-a="mv" data-name="order.${ED_TAB}" data-ord="${esc(ids.join(','))}" data-i="${i}" data-d="1" title="Flytt ned" ${i < L.length - 1 ? '' : 'disabled style="opacity:.3"'}>${M.icon('mdi:chevron-down', 20)}</button>
-          <button class="ib" data-a="sel" data-name="hidden" data-json="1" data-v="${esc(JSON.stringify(Object.keys(nh).length ? nh : null))}" title="${off ? 'Vis' : last ? 'Minst én spiller må vises' : 'Skjul'}" ${last ? 'disabled style="opacity:.3"' : ''}>${M.icon(off ? 'mdi:eye-off' : 'mdi:eye', 18)}</button></div>`;
+        const st = h && h.states[p.id], a = (st && st.attributes) || {}, play = st && st.state === 'playing';
+        const sub = off ? 'Skjult i karusellen' : top ? 'Vises først' : play && (a.media_title || a.app_name) ? `${a.media_title || a.app_name}` : (p.areaName || p.id);
+        return `<div class="mrw${off ? ' off' : ''}" data-key="mo-${esc(p.id)}">
+          <button type="button" class="hd" title="Dra for å flytte" aria-label="Dra for å flytte">${M.icon('mdi:drag-vertical', 20)}</button>
+          <button type="button" class="op" data-a="fn" data-k="${key}" data-op="open" data-p="${esc(p.obj)}"><span class="mi${top ? ' on' : ''}">${M.icon(ic, 20)}</span>
+            <span class="tx"><b data-noi18n>${esc(p.name)}</b><small${top || off ? '' : ' data-noi18n'}>${esc(sub)}</small></span>${top ? '<span class="mn">1</span>' : ''}</button>
+          <button type="button" class="ey" data-a="sel" data-name="hidden" data-json="1" data-v="${esc(JSON.stringify(Object.keys(nh).length ? nh : null))}" title="${off ? 'Vis' : last ? 'Minst én spiller må vises' : 'Skjul'}" ${last ? 'disabled style="opacity:.3"' : ''}>${M.icon(off ? 'mdi:eye-off' : 'mdi:eye', 20)}</button>
+          <button type="button" class="ch" data-a="fn" data-k="${key}" data-op="open" data-p="${esc(p.obj)}" title="Åpne">${M.icon('mdi:chevron-right', 22)}</button></div>`;
       };
       const tl = ED_TAB === 'tv' ? 'TV-er' : 'musikkspillere';
-      return `<div class="sec" data-key="mord-${ED_TAB}" style="display:flex;flex-direction:column;gap:6px;padding:12px"><div class="line" style="padding:2px 4px 4px">${M.icon('mdi:sort', 20)}<span style="flex:1;font-size:14px;font-weight:500">Rekkefølge</span><span class="small">${L.length} ${tl}</span></div>
-          ${L.length ? L.map(row).join('') : `<div class="small" style="padding:4px">Ingen ${tl} funnet</div>`}
-          <div class="small" style="padding:2px 4px">Nr. 1 vises når fanen åpnes. Øye = vis/skjul i karusellen, piler = rekkefølge.</div></div>
+      return `${LIST_CSS}<div class="mpl-t" data-key="mpl-t">Spillere<i>${L.length} ${tl}</i></div>
+        ${L.length ? `<div class="mpl" data-key="mord-${ED_TAB}" data-tab="${ED_TAB}" data-ord="${esc(ids.join(','))}">${L.map(row).join('')}</div>` : `<div class="mpl-h">Ingen ${tl} funnet</div>`}
+        <div class="mpl-h" data-key="mpl-h">Hold og dra for å endre rekkefølgen. Øverst vises når fanen åpnes.</div>`;
+    },
+  });
+  // Spillerens side: tilbake + navn + entity_id, «spilles nå», «Vises som»-chips (players.<obj>.type)
+  const TYPE_CHIPS = [['musikk', 'Musikk', 'mdi:music-note'], ['tv', 'TV', 'mdi:television'], ['skjul', 'Skjul', 'mdi:eye-off'], ['auto', 'Auto', 'mdi:auto-fix']];
+  const playerHead = (p) => ({
+    type: 'html',
+    click: (d, ed) => { if (d.op === 'back') { ED_PLAYER = null; M.haptic('light'); ed._render(); } },
+    html: (h, c, key, ed) => {
+      const st = h && h.states[p.id], a = (st && st.attributes) || {}, cur = ((c.players || {})[p.obj] || {}).type || 'auto';
+      const ic = p.pc.icon || (p.kind === 'tv' ? 'mdi:television' : 'mdi:speaker');
+      const play = st && ['playing', 'paused'].includes(st.state), t = a.media_title || a.app_name || '';
+      const art = a.entity_picture ? `<img src="${esc(a.entity_picture)}" alt="" style="width:100%;height:100%;object-fit:cover">` : M.icon(ic, 24);
+      return `${LIST_CSS}<style>.mph{display:flex;align-items:center;gap:10px;padding:2px 2px 4px}
+        .mph .bk{width:40px;height:40px;border-radius:50%;background:var(--ki-surface-2, #404040);display:grid;place-items:center;flex:none;color:var(--ki-text, #fafafa)}
+        .mph .tx b{display:block;font-size:18px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .mph .tx small{display:block;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--ki-text-2, #afafaf);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .mnp{display:flex;align-items:center;gap:12px;padding:12px;background:var(--ki-surface-2, #404040);border-radius:18px;margin:12px 12px 2px}
+        .mnp .ar{width:48px;height:48px;border-radius:12px;overflow:hidden;display:grid;place-items:center;flex:none;background:var(--ki-surface-3, #2f2f2f);color:var(--ki-text-2, #afafaf)}
+        .mvc{display:flex;gap:6px;padding:10px 12px 12px;flex-wrap:wrap}
+        .mvc button{height:34px;padding:0 14px;border-radius:17px;background:var(--ki-surface-2, #404040);font-size:14px;display:flex;align-items:center;gap:6px;color:var(--ki-text-2, #afafaf)}
+        .mvc button.on{background:${PINK};color:var(--ki-on-accent, #2a1720)}</style>
+        <div class="mph" data-key="mph"><button type="button" class="bk" data-a="fn" data-k="${key}" data-op="back" title="Tilbake" aria-label="Tilbake">${M.icon('mdi:chevron-left', 24)}</button>
+          <span class="tx" style="flex:1;min-width:0"><b data-noi18n>${esc(p.name)}</b><small data-noi18n>${esc(p.id)}</small></span></div>
+        <div class="mpl" data-key="mph-g"><div class="mnp"><span class="ar">${art}</span><span class="tx" style="flex:1;min-width:0;display:block">
+          <b style="display:block;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"${play && t ? ' data-noi18n' : ''}>${esc(play && t ? t : 'Ingenting spilles')}</b>
+          <small style="display:block;font-size:13px;color:var(--ki-text-2, #afafaf)" data-noi18n>${esc(play ? (a.media_artist || a.source || p.areaName || '') : (p.areaName || ''))}</small></span></div>
+          <div class="mpl-t" style="padding:12px 14px 0">Vises som</div>
+          <div class="mvc" role="radiogroup">${TYPE_CHIPS.map(([v, l, i]) => `<button type="button" role="radio" aria-checked="${v === cur}" class="${v === cur ? 'on' : ''}" data-a="sel" data-name="players.${esc(p.obj)}.type" data-v="${v}" data-key="mvc-${v}">${M.icon(i, 18)}${esc(l)}${v === 'auto' ? ` · ${p.auto === 'tv' ? 'TV' : 'Musikk'}` : ''}</button>`).join('')}</div></div>
         <datalist id="mm-ic" data-key="mm-ic" data-nomorph></datalist>`;
     },
   });
-
+  // «Nullstill denne spilleren»: fjerner players.<obj> og seertid-sensorene for spilleren (= autokonfig)
+  const playerReset = (p) => ({
+    type: 'html',
+    click: (d, ed) => {
+      const n = { ...(ed._config || {}) };
+      if (n.players && typeof n.players === 'object') { const o = { ...n.players }; delete o[p.obj]; if (Object.keys(o).length) n.players = o; else delete n.players; }
+      if (n.watch_time && typeof n.watch_time === 'object') { const o = { ...n.watch_time }; delete o[p.obj]; delete o[p.id]; if (Object.keys(o).length) n.watch_time = o; else delete n.watch_time; }
+      M.haptic('medium');
+      ed._config = n;
+      ed._set('card_id', n.card_id || M.uid());
+    },
+    html: (h, c, key) => `<button class="btn" data-a="fn" data-k="${key}" data-key="mpreset" style="height:48px;border-radius:24px;background:var(--ki-surface, #3a3a3a);display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500;color:var(--ki-red-text, var(--red, #f28073))">${M.icon('mdi:restore', 20)}Nullstill denne spilleren</button>`,
+  });
   /* Fiks 21.6 · editor-blokk per spiller (Media v4 · Oppsett cfgSrc/cfgMus): lister med navn/ikon/farge/kilde/app-ID,
    * rekkefølge, slett, «Legg til …», «Tilbakestill» (= autokonfig) + chip-felt fra HA (✓ = med, + = ikke med).
    * Samme felt i kortets egen editor og GUI-editoren (schema) → lagres i players.<obj>.apps | inputs | presets. */
@@ -936,10 +1009,19 @@
     let P = [];
     try { P = h ? M.mediaPlayers(h, c, true).all : []; } catch (e) { console.error('[msh-media] spillere', e); }
     const tab = ED_TAB;
+    // Fiks 70 · spillerens egen side (trykk i lista): samme felt som før, uten «Type» (chipsene øverst)
+    if (ED_PLAYER) {
+      const p = P.find((x) => x.obj === ED_PLAYER && tabOf(x) === tab);
+      if (p) {
+        let F;
+        try { F = playerSec(h, c, p).fields.filter((f) => !(f && f.name === `players.${p.obj}.type`)); } catch (e) { F = failSec(p, e).fields; }
+        return [sheetTabs(), playerHead(p), { type: 'section', flat: true, id: 'p_' + p.obj, label: 'Innstillinger', fields: F }, playerReset(p)];
+      }
+      ED_PLAYER = null;
+    }
     return [
       sheetTabs(),
       orderField(),
-      ...P.filter((p) => tabOf(p) === tab).map((p) => { try { return playerSec(h, c, p); } catch (e) { return failSec(p, e); } }),
       ...(tab === 'musikk' ? [slField()] : []),
       ...commonSchema(),
       guiReset(),
@@ -1056,7 +1138,7 @@
     ...(M.tabH ? [M.tabH.field({ items: (hh, cc) => { const o = Array.isArray(cc.tab_order) ? cc.tab_order.filter((k) => TABS.some((t) => t[0] === k)) : []; TABS.forEach((t) => { if (!o.includes(t[0])) o.push(t[0]); }); return o.filter((k) => !(cc.hidden_tabs || []).includes(k)).map((k) => TABS.find((t) => t[0] === k)[1]); }, native: 38, gear: true, preview: false })] : []), // 33.4: fanehøyde
   ];
   const commonSchema = () => [
-      { type: 'info', label: 'Felles for begge faner' },
+      { type: 'info', label: 'Felles for TV og Musikk' },
       { type: 'lists', label: 'Mediaspillere', lists: (hh) => [{ key: 'spillere', label: 'Mediaspillere', ids: M.all(hh, 'media_player'), domains: ['media_player'] }] },
       { type: 'area', name: 'area', label: 'Begrens til område', help: 'Tomt = alle media_player.* i huset, sortert per område' },
       { type: 'select', name: 'now_playing.style', label: 'Spilles nå-kort', options: [['album', 'Album'], ['detailed', 'Detaljert']], default: 'album', help: 'Album: farget kort med bilde og seertid · Detaljert: kortet fra 19.5 med chips og fremdrift' },
@@ -1803,8 +1885,13 @@
     }
     // 47 G: tannhjulet åpner på sist valgte fane i arket (start: Faner, Media v4 cfgTab). Fokus 'faner'/'tabs'/'start_tab' →
     // Faner; 'tv'/'musikk' → den fanen; annet fokus (f.eks. «Velg entitet») → fanen som vises nå (Fiks 17.22).
+    static getConfigElement() { ED_PLAYER = null; return super.getConfigElement(); } // ny GUI-editor starter på lista
     customize(focus, opts) {
-      if (focus === 'faner' || focus === 'tabs' || focus === 'start_tab') ED_TAB = 'faner';
+      ED_PLAYER = null;
+      if (typeof focus === 'string' && focus.startsWith('p_')) { // spillerens egen side (f.eks. «Velg entitet» for én spiller)
+        const pl = this._hass ? M.mediaPlayers(this._hass, this._config || {}, true).all.find((x) => 'p_' + x.obj === focus) : null;
+        if (pl) { ED_TAB = tabOf(pl); ED_PLAYER = pl.obj; }
+      } else if (focus === 'faner' || focus === 'tabs' || focus === 'start_tab') ED_TAB = 'faner';
       else if (TABS.some((t) => t[0] === focus)) ED_TAB = focus;
       else if (focus && this._R && TABS.some((t) => t[0] === this._R.tab)) ED_TAB = this._R.tab;
       return super.customize(focus, { ...(opts || {}), sheet: { css: `.sh.tp{box-shadow:0 -12px 40px ${BA(0.45)}}

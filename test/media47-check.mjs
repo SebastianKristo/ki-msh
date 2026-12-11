@@ -79,8 +79,8 @@ const S1 = await p.evaluate(() => {
   if (!sh || !ER) return { open: false };
   const r = sh.getBoundingClientRect(), g = R.querySelector('.grab').getBoundingClientRect();
   const tt = ER.querySelector('.ttl .tt'), rs = ER.querySelector('.ttl [data-a="hreset"]'), dn = ER.querySelector('.ttl .done');
-  const bar = ER.querySelector('.mmt'), btns = [...bar.querySelectorAll('.itab')];
-  const lbl = (bt) => { const l = bt.querySelector('.itl'); return { t: bt.title, sel: bt.getAttribute('aria-selected'), op: +cs(l).opacity, w: Math.round(l.getBoundingClientRect().width), ic: !!bt.querySelector('ha-icon'), bg: cs(bt).backgroundImage, fg: cs(bt).color }; };
+  const bar = ER.querySelector('.mmt'), btns = [...bar.querySelectorAll(':scope > button')]; // Fiks 70: tekstfaner
+  const lbl = (bt) => ({ t: bt.textContent.trim(), sel: bt.getAttribute('aria-selected'), w: Math.round(bt.getBoundingClientRect().width), bg: cs(bt).backgroundImage, fg: cs(bt).color });
   return {
     open: true, top: Math.round(r.top - dash.top), w: Math.round(r.width), dashW: Math.round(dash.width), rad: cs(sh).borderTopLeftRadius, h: Math.round(r.height), dashH: Math.round(dash.height),
     grab: [Math.round(g.width), Math.round(g.height)],
@@ -94,7 +94,7 @@ ok('arket åpnes fra tannhjulet (portalt Tilpass-ark)', S1.open, S1);
 ok('arket: felles størrelse – top 52 mot dashbordflaten, maks 440 bred, radius 38, til bunnen, håndtak 40×5', S1.top === 52 && S1.w === Math.min(440, S1.dashW) && S1.rad === '38px' && Math.abs(S1.h - (S1.dashH - 52)) <= 2 && S1.grab.join() === '40,5', S1);
 ok('header (felles MSH.tp): × Avbryt, «Tilpass media» ≤ 24/600 (_fitTitle krymper på smal skjerm), ↺ Nullstill #3a3a3a, «Ferdig» rosa gradient med mørk tekst', S1.title === 'Tilpass media' && S1.v2 && S1.cancel && parseFloat(S1.tfs) <= 24 && parseFloat(S1.tfs) >= 16 && S1.tfw === '600' && S1.reset === 'Nullstill' && S1.resetBg === 'rgb(58, 58, 58)' && S1.done === 'Ferdig' && /linear-gradient/.test(S1.doneBg) && S1.doneFg !== 'rgb(255, 255, 255)', S1);
 const T1 = S1.bar && S1.bar.tabs;
-ok('ikonfaner Faner · TV · Musikk: #3a3a3a r24 pad 4, alle med ikon, bare aktiv (Faner) viser navnet', T1 && T1.map((t) => t.t).join() === 'Faner,TV,Musikk' && T1.every((t) => t.ic) && T1[0].sel === 'true' && T1[0].op === 1 && T1[0].w > 20 && T1.slice(1).every((t) => t.sel === 'false' && t.op === 0) && /linear-gradient/.test(T1[0].bg) && S1.bar.bg === 'rgb(58, 58, 58)' && S1.bar.pad === '4px' && S1.bar.rad === '24px', S1.bar);
+ok('tekstfaner Faner · TV · Musikk (Fiks 70): #3a3a3a r22 pad 4, like brede, aktiv (Faner) rosa', T1 && T1.map((t) => t.t).join() === 'Faner,TV,Musikk' && T1[0].sel === 'true' && T1.slice(1).every((t) => t.sel === 'false' && t.bg === 'none') && Math.abs(T1[0].w - T1[2].w) <= 1 && /linear-gradient/.test(T1[0].bg) && S1.bar.bg === 'rgb(58, 58, 58)' && S1.bar.pad === '4px' && S1.bar.rad === '22px', S1.bar);
 ok('haptic: én ved trykk på tannhjulet', S1.hap.length === 1, S1.hap);
 
 // ---------- 2 · Faner: forhåndsvisning + segmentkort
@@ -219,20 +219,26 @@ const S7 = await p.evaluate(async () => {
   const wait2 = (ms) => new Promise((q) => setTimeout(q, ms));
   window.__M().customize(); await wait2(600);
   const E = window.__ed(), ER = E.shadowRoot, o = {};
-  o.startTab = (ER.querySelector('.mmt .itab[aria-selected="true"]') || {}).title; // husker sist valgte fane (Faner)
+  o.startTab = (ER.querySelector('.mmt button[aria-selected="true"]') || { textContent: '' }).textContent.trim(); // husker sist valgte fane (Faner)
   const vis = () => [...ER.querySelectorAll('.wrap > *')].filter((x) => x.getBoundingClientRect().height > 0 && x.localName !== 'style' && !x.classList.contains('ttl')).map((x) => x.getAttribute('data-key') || x.getAttribute('data-focus') || x.className);
   ER.querySelector('.mmt [data-t="tv"]').click(); await wait2(250);
-  o.tvSel = (ER.querySelector('.mmt .itab[aria-selected="true"]') || {}).title;
+  o.tvSel = (ER.querySelector('.mmt button[aria-selected="true"]') || { textContent: '' }).textContent.trim();
   o.tvVis = vis().slice(0, 3);
   o.tvRows = [...ER.querySelectorAll('[data-key^="mo-"]')].map((x) => x.dataset.key.slice(3));
-  const mv = () => ER.querySelector('[data-key^="mo-"] [data-a="mv"][data-d="1"]');
-  if (mv()) { mv().click(); await wait2(150); }
+  const drag = async () => { // Fiks 70: håndtaket på første rad dras én rad ned (M.tp.dragList)
+    const hd = ER.querySelector('[data-key^="mo-"] .hd'); if (!hd) return;
+    const y = hd.getBoundingClientRect().top + 5, H = hd.closest('.mrw').getBoundingClientRect().height + 6;
+    hd.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, cancelable: true, clientY: y, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { cancelable: true, clientY: y + H, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientY: y + H, pointerId: 1 })); await wait2(150);
+  };
+  await drag();
   const eye = ER.querySelector('[data-key^="mo-"] [data-a="sel"][data-name="hidden"]');
   if (eye) { eye.click(); await wait2(150); }
   ER.querySelector('.mmt [data-t="musikk"]').click(); await wait2(250);
   o.musVis = vis().slice(0, 3);
   o.musRows = [...ER.querySelectorAll('[data-key^="mo-"]')].map((x) => x.dataset.key.slice(3));
-  if (mv()) { mv().click(); await wait2(150); }
+  await drag();
   o.before = { order: JSON.parse(JSON.stringify(E._config.order || null)), hidden: JSON.parse(JSON.stringify(E._config.hidden || null)), tabs: E._config.tabs };
   // Nullstill i TV-fanen: bare TV
   ER.querySelector('.mmt [data-t="tv"]').click(); await wait2(250);
@@ -248,8 +254,8 @@ const S7 = await p.evaluate(async () => {
   return o;
 });
 ok('arket husker sist valgte fane (Faner) ved ny åpning', S7.startTab === 'Faner', S7);
-ok('TV-fanen: «Rekkefølge» øverst, deretter spillerne', S7.tvSel === 'TV' && S7.tvVis[0] === 'mmt' && S7.tvVis[1] === 'mord-tv' && /^p_/.test(S7.tvVis[2] || ''), S7.tvVis);
-ok('Musikk-fanen: «Rekkefølge» øverst, deretter spillerne', S7.musVis[0] === 'mmt' && S7.musVis[1] === 'mord-musikk' && /^p_/.test(S7.musVis[2] || ''), S7.musVis);
+ok('TV-fanen: «Spillere» øverst som én liste', S7.tvSel === 'TV' && S7.tvVis[0] === 'mmt' && S7.tvVis[1] === 'mpl-t' && S7.tvVis[2] === 'mord-tv', S7.tvVis);
+ok('Musikk-fanen: «Spillere» øverst som én liste', S7.musVis[0] === 'mmt' && S7.musVis[1] === 'mpl-t' && S7.musVis[2] === 'mord-musikk', S7.musVis);
 ok('Nullstill (TV) fjerner bare TV-rekkefølge og skjulte TV-er – Musikk og fanedesign urørt', S7.before.order && S7.before.order.tv && S7.before.order.musikk && S7.before.hidden
   && S7.afterTv.order && !S7.afterTv.order.tv && JSON.stringify(S7.afterTv.order.musikk) === JSON.stringify(S7.before.order.musikk) && !S7.afterTv.hidden && S7.afterTv.tabs && S7.afterTv.tabs.style === 'fylt', S7);
 ok('Nullstill (Faner) gir standard fanedesign (Kontur · Tekst · første fane), rekkefølge urørt', !S7.afterFaner.tabs && !S7.afterFaner.st && S7.afterFaner.on.join() === 'Kontur,Tekst,TV' && /ts-kontur/.test(S7.afterFaner.pv) && /ts-kontur/.test(S7.liveCls) && S7.afterFaner.order && S7.afterFaner.order.musikk, S7.afterFaner);
@@ -265,7 +271,7 @@ const S8 = await p.evaluate(async () => {
   const R = ed.shadowRoot, out = { changes: [] };
   ed.addEventListener('config-changed', (e) => out.changes.push(e.detail.config));
   R.querySelector('.mmt [data-t="faner"]').click(); await wait2(150);
-  out.tabs = [...R.querySelectorAll('.mmt .itab')].map((x) => x.title);
+  out.tabs = [...R.querySelectorAll('.mmt > button')].map((x) => x.textContent.trim());
   out.on = [...R.querySelectorAll('.mso.on')].map((x) => x.textContent.trim());
   out.pv = R.querySelector('.mtpv .seg').className;
   out.reset = !!R.querySelector('[data-key="mreset"]');

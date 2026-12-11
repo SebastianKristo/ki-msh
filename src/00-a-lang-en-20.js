@@ -39,4 +39,8 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Tema, Hjem, navbar, rom og mer": "Theme, Home, navbar, rooms and more",
   "Enheter og system": "Devices and system",
   "Endringen er angret": "The change was undone", "Angre": "Undo", "Hjem er lagret": "Home was saved",
+  "Mangler tid": "No time yet", "Mangler tider": "No times yet",
+  "Vises som": "Show as", "Nullstill denne spilleren": "Reset this player", "Skjult i karusellen": "Hidden in the carousel",
+  "Hold og dra for å endre rekkefølgen. Øverst vises når fanen åpnes.": "Hold and drag to change the order. The top one is shown when the tab opens.",
+  "Felles for TV og Musikk": "Shared by TV and Music", "musikkspillere": "music players",
 });

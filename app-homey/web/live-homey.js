@@ -165,7 +165,12 @@ export async function cloudHomeys() {
   }).filter((h) => h.homeyId);
   const list = lsGet(HOMEYS_KEY, []);
   // Behold en API-nøkkel brukeren har lagt til på en konto-Homey (gir tilgang til apper, se kiHomeySteder.nokkel)
-  out.forEach((h) => { if (list.some((x) => x && x.homeyId === h.homeyId && x.kind === 'key')) return; const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h); });
+  out.forEach((h) => {
+    // Lagt til med API-nøkkel: behold oppføringen, men ta navnet fra kontoen (ellers står den som «Homey» i «Bytt sted»)
+    const k = list.find((x) => x && x.homeyId === h.homeyId && x.kind === 'key');
+    if (k) { if (h.name && k.name !== h.name) { remember({ ...k, name: h.name }); const a = lsGet(AUTH_KEY, null); if (a && a.homeyId === h.homeyId) lsSet(AUTH_KEY, { ...a, name: h.name }); } return; }
+    const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h);
+  });
   return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
 }
 // Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
@@ -533,6 +538,85 @@ export function buildModel(raw, ids, now) {
     });
   });
 
+  // KI Energi-appen (no.kristo.kienergi, «Energimotor»): Klima-kortet leser sensor.ki_energi_status som i HA-integrasjonen.
+  // Bygges av motorens egne verdier – statusteksten (lib/sensorer.js STATUSTEKST) tilbake til sonen, og tillatt/forventet
+  // effekt regnet som motoren selv gjør (lib/motor.js: igjen / timer igjen, kuttet ved timegrensen).
+  {
+    const SONE = { 'god margin': 'gronn', 'følger med': 'gul', 'nær grensen': 'oransje', 'på grensen': 'rod', 'over grensen': 'kritisk', av: 'av' };
+    const m = devs.find((d) => KI_ENERGI_APP.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.ki_motor_status);
+    if (m && !states['sensor.ki_energi_status']) {
+      const co = m.capabilitiesObj, v = (c) => (co[c] ? co[c].value : null), n = (c) => (typeof v(c) === 'number' ? v(c) : null);
+      const txt = v('ki_motor_status'), on = v('onoff');
+      const sone = on === false ? 'av' : txt == null ? 'unknown' : SONE[String(txt).trim().toLowerCase()] || String(txt);
+      const d = new Date(), min = Math.max(0, 60 - d.getMinutes() - d.getSeconds() / 60), t = min / 60;
+      const grense = n('ki_time_grense'), brukt = n('ki_time_brukt'), fv = n('ki_time_forventet'), r3 = (x) => Math.round(x * 1000) / 1000;
+      const a = { friendly_name: 'KI Energi Status', icon: 'mdi:flash', minutter_igjen: Math.floor(min) };
+      if (grense != null) a.grense_kwh = grense;
+      if (brukt != null) a.forbrukt_kwh = brukt;
+      if (grense != null && brukt != null) a.tillatt_effekt_kw = r3(Math.min(Math.max(0, grense - brukt) / Math.max(t, 0.25), grense));
+      if (fv != null && brukt != null && t > 0.01) a.forventet_effekt_kw = r3(Math.max(0, fv - brukt) / t);
+      if (n('ki_ledig_effekt') != null) a.ledig_kw = n('ki_ledig_effekt');
+      if (v('ki_motor_forklaring')) a.forklaring = v('ki_motor_forklaring');
+      if (v('ki_modus')) a.modus = v('ki_modus');
+      const when = iso(Math.max(0, ...Object.values(co).map((c) => (c && c.lastUpdated ? new Date(c.lastUpdated).valueOf() : 0))) || null);
+      put('sensor.ki_energi_status', { state: m.available === false ? 'unavailable' : sone, attributes: a, last_changed: when, last_updated: when },
+        { device_id: m.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: m.id, cap: 'ki_motor_status' });
+    }
+  }
+
+  // KI Utelys-appen (no.kristo.utelys, «status»-enheten): Lys-kortets Utelys-fane leser KI Utelys-entitetene som i HA
+  // (switch.ki_utelys_auto, sensor.ki_utelys_neste_paa/_av/_status). Appen gir neste tid som tekst («I dag 16:23»,
+  // «I morgen 07:10», «Ikke innen 36 t») → tidsstempel; automatikken skrives tilbake til automation_enabled.
+  {
+    const u = devs.find((d) => /(^|\.)utelys$/i.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.automation_enabled);
+    if (u) {
+      const co = u.capabilitiesObj, v = (c) => (co[c] ? co[c].value : null), un = u.available === false;
+      const lu = (c) => iso(co[c] && co[c].lastUpdated);
+      const tid = (t) => {
+        const m = /(i\s*dag|i\s*morgen|today|tomorrow)\D*(\d{1,2})[:.](\d{2})/i.exec(String(t || ''));
+        if (!m) return 'unknown';
+        const d = new Date(); d.setHours(Number(m[2]), Number(m[3]), 0, 0);
+        if (/morgen|tomorrow/i.test(m[1])) d.setDate(d.getDate() + 1);
+        return d.toISOString();
+      };
+      const reg = (k) => ({ device_id: u.id, area_id: null, platform: 'ki_utelys', unique_id: 'ki_utelys_' + k });
+      if (!states['switch.ki_utelys_auto']) put('switch.ki_utelys_auto', { state: un ? 'unavailable' : v('automation_enabled') ? 'on' : 'off', attributes: { friendly_name: 'KI Utelys Automatikk', icon: 'mdi:robot' }, last_changed: lu('automation_enabled'), last_updated: lu('automation_enabled') },
+        reg('auto'), { kind: 'device', id: u.id, cap: 'automation_enabled', dom: 'switch', generic: true });
+      [['neste_paa', 'next_on', 'Neste tenning'], ['neste_av', 'next_off', 'Neste slukking']].forEach(([k, c, nm]) => {
+        if (!states['sensor.ki_utelys_' + k]) put('sensor.ki_utelys_' + k, { state: un ? 'unavailable' : tid(v(c)), attributes: { friendly_name: 'KI Utelys ' + nm, device_class: 'timestamp', tekst: v(c) }, last_changed: lu(c), last_updated: lu(c) }, reg(k), { kind: 'device', id: u.id, cap: c });
+      });
+      if (!states['sensor.ki_utelys_status']) put('sensor.ki_utelys_status', { state: un ? 'unavailable' : v('onoff') ? 'på' : 'av', attributes: { friendly_name: 'KI Utelys Status', mork: v('is_dark'), lux: v('measure_luminance'), solhoyde: v('sun_altitude') }, last_changed: lu('onoff'), last_updated: lu('onoff') }, reg('status'), { kind: 'device', id: u.id, cap: 'onoff' });
+    }
+  }
+
+  // OpenSprinkler-appen (no.kristo.opensprinkler): Vanning-kortet leser HA-integrasjonens form (platform opensprinkler):
+  // sone = sensor.<sone>_station_status (+ binary_sensor.<sone>_station_running), kontrolleren = switch.<navn>_controller_enabled,
+  // regnforsinkelse = binary_sensor.<navn>_rain_delay_active. Enhetenes egne av/på-brytere fjernes, så kontrolleren ikke
+  // blir en sone. Kjør/stopp går via tjenestene opensprinkler.run/stop (act → onoff / button.run_<min>).
+  {
+    const OS = devs.filter((d) => /(^|\.)opensprinkler$/i.test(appOf(d)));
+    const osIds = new Set(OS.map((d) => d.id));
+    if (OS.length) Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && osIds.has(e.device_id) && /^switch\./.test(eid) && index[eid] && index[eid].cap === 'onoff') { delete states[eid]; delete entities[eid]; delete index[eid]; } });
+    OS.forEach((d) => {
+      const co = d.capabilitiesObj || {}, v = (c) => (co[c] ? co[c].value : null), un = d.available === false, ds = slug(d.name), dn = d.name || 'OpenSprinkler';
+      const lu = (c) => iso(co[c] && co[c].lastUpdated), area = zArea[d.zone] || null;
+      const reg = { device_id: d.id, area_id: area, platform: 'opensprinkler' };
+      const st = (c, x) => (un ? 'unavailable' : x);
+      if (co.os_remaining !== undefined || co['button.run_10'] !== undefined || /station/.test(String(d.driverId || ''))) {
+        const run = v('onoff') === true;
+        put('sensor.' + ds + '_station_status', { state: st('onoff', run ? 'running' : 'idle'), attributes: { friendly_name: dn, seconds_remaining: run ? Math.round((Number(v('os_remaining')) || 0) * 60) : 0, status: v('os_status') || '' }, last_changed: lu('onoff'), last_updated: lu('os_remaining') || lu('onoff') },
+          { ...reg, unique_id: d.id + '_status' }, { kind: 'device', id: d.id, cap: 'onoff', os: 'station' });
+        put('binary_sensor.' + ds + '_station_running', { state: st('onoff', run ? 'on' : 'off'), attributes: { friendly_name: dn + ' kjører', device_class: 'running' }, last_changed: lu('onoff'), last_updated: lu('onoff') },
+          { ...reg, unique_id: d.id + '_running' }, { kind: 'device', id: d.id, cap: 'onoff', os: 'station' });
+      } else {
+        put('switch.' + ds + '_controller_enabled', { state: st('onoff', v('onoff') ? 'on' : 'off'), attributes: { friendly_name: dn, icon: 'mdi:sprinkler-variant' }, last_changed: lu('onoff'), last_updated: lu('onoff') },
+          { ...reg, unique_id: d.id + '_enabled' }, { kind: 'device', id: d.id, cap: 'onoff', dom: 'switch', generic: true, os: 'controller' });
+        if (co.os_rain_delay !== undefined) put('binary_sensor.' + ds + '_rain_delay_active', { state: st('os_rain_delay', v('os_rain_delay') ? 'on' : 'off'), attributes: { friendly_name: dn + ' regnforsinkelse', slutt: v('os_rain_delay_end') || null }, last_changed: lu('os_rain_delay'), last_updated: lu('os_rain_delay') },
+          { ...reg, unique_id: d.id + '_rain' }, { kind: 'device', id: d.id, cap: 'os_rain_delay' });
+      }
+    });
+  }
+
   // Flows som kan startes → skript (mappe «Scener»/«Scenes» → scene)
   const folders = raw.folders || {};
   const fl = [...vals(raw.flows).map((f) => ({ ...f, adv: false })), ...vals(raw.advflows).map((f) => ({ ...f, adv: true }))];
@@ -771,6 +855,17 @@ export async function connect(onChange, opts) {
     const co = d.capabilitiesObj || {}, has = (c) => !!co[c], cur = (c) => (co[c] ? co[c].value : undefined);
     const on = s.state === 'on' || s.state === 'open' || s.state === 'playing' || s.state === 'locked' || s.state === 'cleaning' || (dom === 'climate' && s.state !== 'off');
     const W = [];
+    if (dom === 'opensprinkler') {
+      // HA-integrasjonens tjenester mot Homey-appen: run (sone: button.run_<min> nærmest ønsket tid, ellers onoff), stop
+      const stations = ix.os === 'controller' ? Object.values(raw.devices).filter((x) => x && x.id !== d.id && /(^|\.)opensprinkler$/i.test(appOf(x)) && x.capabilitiesObj && x.capabilitiesObj.onoff && x.capabilitiesObj.onoff.value === true) : [d];
+      if (svc === 'stop') { for (const x of stations) await setCap(x.id, 'onoff', false); return; }
+      if (svc === 'run' && ix.os === 'station') {
+        const want = Number(sd.run_seconds) / 60, Q = [5, 10, 15, 30, 60].filter((m) => has('button.run_' + m));
+        const m = want > 0 && Q.length ? Q.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a)) : null;
+        await setCap(d.id, m ? 'button.run_' + m : 'onoff', true); return;
+      }
+      const e = new Error('Ikke tilgjengelig med Homey: opensprinkler.' + svc); e.code = 'not_supported'; throw e;
+    }
     if (dom === 'homeassistant') dom = eid.split('.')[0];
     if (svc === 'toggle') svc = dom === 'cover' ? (on ? 'close_cover' : 'open_cover') : dom === 'lock' ? (on ? 'unlock' : 'lock') : dom === 'media_player' && s.state !== 'off' && has('speaker_playing') ? 'media_play_pause' : on ? 'turn_off' : 'turn_on';
     const onoff = ix.cap && /^onoff/.test(ix.cap) ? ix.cap : 'onoff';

@@ -49,6 +49,13 @@ ok(m.entities['light.taklampe'].device_id === 'd1' && m.devices.d1.area_id === '
 ok(S['sensor.bambu_lab_p1s_print_status'] && S['sensor.bambu_lab_p1s_print_status'].state === 'Printing' && S['sensor.bambu_lab_p1s_print_progress'].state === '42' && S['sensor.bambu_lab_p1s_nozzle_temperature'].attributes.device_class === 'temperature', 'egne capabilities → sensorer (enum-tittel, tall, temperatur)', Object.keys(S).filter((k) => /bambu/.test(k)));
 ok(S['switch.bambu_lab_p1s_chamber_light'] && S['select.bambu_lab_p1s_print_speed'] && S['select.bambu_lab_p1s_print_speed'].attributes.options.join() === 'Stille,Standard,Sport' && S['number.creality_k2_fan_speed'] && S['button.bambu_lab_p1s_pause'], 'egne capabilities → switch / select / number / button');
 ok(S['sensor.ki_energi_status'] && S['sensor.ki_energi_status'].state === 'gronn' && m.entities['sensor.ki_energi_status'].platform === 'ki_energi' && m.entities['sensor.ki_energi_status'].unique_id === 'ki_energi_status', 'KI Energi-appen → sensor.ki_energi_* (platform ki_energi, samme unique_id som integrasjonen)');
+{ const a = S['sensor.ki_energi_status'].attributes; ok(a.grense_kwh === 5 && a.forbrukt_kwh === 1.2 && a.tillatt_effekt_kw > 0 && a.forklaring && a.modus === 'Hjemme' && S['sensor.ki_energi_ki_time_grense'], 'Energimotor (no.kristo.kienergi) → sensor.ki_energi_status: «God margin» = gronn, grense/forbrukt/tillatt/forklaring', a); }
+{ const on = S['sensor.ki_utelys_neste_paa'], off = S['sensor.ki_utelys_neste_av'], d1 = new Date(on && on.state), d2 = new Date(off && off.state);
+  ok(S['switch.ki_utelys_auto'] && S['switch.ki_utelys_auto'].state === 'on' && d1.getHours() === 16 && d1.getMinutes() === 23 && d2.getHours() === 7 && d2.getDate() !== d1.getDate() && on.attributes.device_class === 'timestamp' && S['sensor.ki_utelys_status'].state === 'av',
+    'KI Utelys (no.kristo.utelys) → switch.ki_utelys_auto + sensor.ki_utelys_neste_paa/_av som tidsstempel («I dag 16:23», «I morgen 07:10»)', [on && on.state, off && off.state]); }
+ok(S['sensor.plen_station_status'] && S['sensor.plen_station_status'].state === 'running' && S['sensor.plen_station_status'].attributes.seconds_remaining === 360 && S['sensor.bed_station_status'].state === 'idle'
+  && m.entities['sensor.plen_station_status'].platform === 'opensprinkler' && Object.keys(S).some((k) => /_controller_enabled$/.test(k)) && !S['switch.plen'] && !Object.keys(S).some((k) => /^switch\.s02_opensprinkler[a-z0-9_]*$/.test(k) && !/_controller_enabled$/.test(k)),
+  'OpenSprinkler (no.kristo.opensprinkler) → sensor.<sone>_station_status (platform opensprinkler), kontrolleren er ikke en sone', Object.keys(S).filter((k) => /plen|bed|opensprinkler/.test(k)));
 ok(/bambu/i.test(m.devices.d16.manufacturer) && /creality/i.test(m.devices.d17.manufacturer), 'printerne gjenkjennes på app-ID-en (produsent)');
 
 // Stabile ID-er: nytt navn på enheten gir samme entity_id; ny enhet med samme navn får _2
@@ -119,6 +126,10 @@ reset(); await hass.callService('cover', 'stop_cover', {}, { entity_id: 'cover.g
 ok(capPut('d4', 'windowcoverings_state').body.value === 'idle', 'stop_cover (target) → windowcoverings_state idle');
 reset(); await hass.callService('lock', 'unlock', { entity_id: 'lock.ytterdor' });
 ok(capPut('d8', 'locked').body.value === false, 'lock.unlock → locked false');
+reset(); await hass.callService('opensprinkler', 'run', { entity_id: 'sensor.bed_station_status', run_seconds: 900 });
+ok(capPut('d22', 'button.run_15') && capPut('d22', 'button.run_15').body.value === true, 'opensprinkler.run (15 min) → button.run_15 på sonen', last());
+reset(); await hass.callService('opensprinkler', 'stop', { entity_id: 'switch.s02_opensprinkler_10_0_0_5_controller_enabled' });
+ok(capPut('d21', 'onoff') && capPut('d21', 'onoff').body.value === false && !capPut('d22', 'onoff'), 'opensprinkler.stop på kontrolleren → stopper sonene som går', last());
 reset(); await hass.callService('media_player', 'media_play_pause', { entity_id: 'media_player.sonos' });
 ok(capPut('d5', 'speaker_playing').body.value === false, 'media_play_pause → speaker_playing');
 reset(); await hass.callService('media_player', 'volume_set', { entity_id: 'media_player.sonos', volume_level: 0.5 });
@@ -256,6 +267,8 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.waitForTimeout(300);
   ok(puts.some((x) => x.p === 'manager/devices/device/d2/capability/onoff'), 'trykk i dashbordet → PUT capability mot Homey', puts);
   ok(!errors.length, 'ingen JS-feil i dashbordet', errors.slice(0, 5));
+  { const v = await page.evaluate(() => { const a = window.MSH.vanAuto(window.__H, {}); return { zones: a.zones, ctrl: a.os_controller }; });
+    ok(v.zones.filter((z) => /_station_status$/.test(z)).length === 2 && !v.zones.some((z) => /opensprinkler/.test(z)) && /_controller_enabled$/.test(v.ctrl || ''), 'Vanning: sonene fra OpenSprinkler-appen, kontrolleren som kontroller', v); }
   // Demo uten Homey (samme runtime, testdataene) virker fortsatt
   const p2 = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'nb-NO' });
   const e2 = []; p2.on('pageerror', (e) => e2.push(String(e.message || e)));
