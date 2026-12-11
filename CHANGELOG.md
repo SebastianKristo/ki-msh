@@ -3,6 +3,7 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## 1.13.6 · Ingen krymping, ingen bekreftelsespiller, prosa med strømforbruk
+- **Homey-appen · større hilsen:** det gamle header-oppsettet (Stor hilsen + fast 26–30 px på telefon) i appens eget lager (`ki-homey-userdata`) gjøres om til Hilsen med 44 px én gang – 70.12 gjorde det bare i HA-demoen.
 - **Homey · varmtvannsbereder fra KI Energi:** Klima → Vann og bad og «Varmtvann» fylles fra KI Energi-appens eget API (`/hus`, `/husinnstillinger`): status, forklaring, bryter/effekt, legionella, dager siden varm og boost. Boost/Avbryt/Tving går til appens `/bereder`; svarer ikke API-et brukes Energimotorens `ki_bereder_*`-capabilities og `ki_bereder_overstyr` (boost = på 2 t). Energimotoren kjennes også på det nye driverId-formatet `homey:app:no.kristo.kienergi:energimotor`.
 - **Oppstart som Home Assistant/Homey:** appens merke midt på og «Et prosjekt fra Skjold Lab» med Skjold Lab-merket nederst – både i splash-bildet (iOS og Android, `node app/scripts/icons.mjs`) og på lasteskjermen etterpå.
 - **Hjem-fanen:** standardoppsettet har kamera-flisen over gjøremål til høyre (sveip-gruppen står der første kort i rekkefølgen står). Kamera og Gjøremål vises alltid – også uten kamera/liste (Homey) med «Velg kamera»/«Velg liste»; kan fortsatt skjules i Tilpass Hjem.

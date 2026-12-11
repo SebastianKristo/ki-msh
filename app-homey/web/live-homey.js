@@ -885,6 +885,19 @@ export async function connect(onChange, opts) {
 
   // ki-store og andre brukerdata lagres lokalt i appen (samme svar som frontend/get_user_data)
   const ud = lsGet(UD_KEY, {});
+  // Fiks 70.14: det gamle standardoppsettet for headeren (Stor hilsen + fast 26–30 px på telefon) → Hilsen med 44 px
+  // (bildene krymper før teksten), som i HA-demoen (70.12). Én gang per installasjon; andre valg røres ikke.
+  try {
+    const hd = ud.ki_dashboard && ud.ki_dashboard.cards && ud.ki_dashboard.cards['ki-home-header'];
+    const ph = hd && hd.per_screen && hd.per_screen.phone;
+    if (hd && !localStorage.getItem('ki-hdr-7014') && hd.mode === 'stor' && ph && Number(ph.size) <= 30) {
+      hd.mode = 'hilsen'; delete ph.size;
+      if (!Object.keys(ph).length) delete hd.per_screen.phone;
+      if (!Object.keys(hd.per_screen).length) delete hd.per_screen;
+      lsSet(UD_KEY, ud);
+    }
+    localStorage.setItem('ki-hdr-7014', '1');
+  } catch (e) { /* */ }
   const udSubs = new Map();
   const udSet = (key, value) => { ud[key] = value; lsSet(UD_KEY, ud); (udSubs.get(key) || new Set()).forEach((f) => f({ value })); };
 
