@@ -79,6 +79,18 @@ const CLIENT_KEY = 'ki-homey-client';
 const ATHOM = 'https://api.athom.com';
 export const remoteUrl = (id) => (id ? 'https://' + id + '.connect.athom.com' : '');
 export const homeys = () => lsGet(HOMEYS_KEY, []).filter((h) => h && h.homeyId);
+/* Fiks 70.10: eget navn, ikon og bakgrunnsfarge per Homey – i en egen nøkkel, så ny innlogging/henting fra kontoen
+ * (som skriver lista på nytt) aldri visker dem ut. { <homeyId>: { navn, ikon, farge } } */
+const STYLE_KEY = 'ki-homey-stil';
+export const homeyStyle = (id) => (id && lsGet(STYLE_KEY, {})[id]) || {};
+export function setHomeyStyle(id, st) {
+  if (!id) return;
+  const all = lsGet(STYLE_KEY, {}), cur = { ...(all[id] || {}), ...(st || {}) };
+  Object.keys(cur).forEach((k) => { if (cur[k] == null || cur[k] === '') delete cur[k]; });
+  if (Object.keys(cur).length) all[id] = cur; else delete all[id];
+  lsSet(STYLE_KEY, all);
+}
+export const homeyLabel = (h) => (h && (homeyStyle(h.homeyId).navn || h.name)) || 'Homey';
 const sameHomey = (a, b) => a && b && ((a.homeyId && a.homeyId === b.homeyId) || (!a.homeyId && a.url === b.url));
 function remember(a) {
   if (!a) return;
@@ -146,7 +158,9 @@ export async function cloudExchange(code) {
   const old = lsGet(CLOUD_KEY, null);
   if (old && old.refresh_token) {
     const list = lsGet(HOMEYS_KEY, []);
-    if (list.some((h) => h && h.kind === 'cloud' && !h.grant)) lsSet(HOMEYS_KEY, list.map((h) => (h && h.kind === 'cloud' && !h.grant ? { ...h, grant: { ...old } } : h)));
+    // Bare eldre lister der INGEN konto-Homey har egen grant (før Fiks 69): ellers fikk Homeyer som aldri var logget
+    // inn, den forrige Homeyens innlogging og så ut som de virket
+    if (!list.some((h) => h && h.kind === 'cloud' && h.grant) && list.some((h) => h && h.kind === 'cloud' && !h.grant)) lsSet(HOMEYS_KEY, list.map((h) => (h && h.kind === 'cloud' && !h.grant ? { ...h, grant: { ...old } } : h)));
   }
   return tokenCall({ grant_type: 'authorization_code', code, redirect_uri: cloudRedirect() });
 }
@@ -182,6 +196,7 @@ export async function cloudHomeys() {
     return { homeyId: id, name: h.name || 'Homey', local, remote: h.remoteUrlForwarded || h.remoteUrl || remoteUrl(id), url: local || h.remoteUrl || remoteUrl(id), kind: 'cloud', token: '', model: h.modelName || h.modelId || '', platform: h.platform || '', role: h.role || '' };
   }).filter((h) => h.homeyId);
   const list = lsGet(HOMEYS_KEY, []);
+  const before = new Set(list.filter((x) => x && x.homeyId && (x.kind !== 'cloud' || x.grant)).map((x) => x.homeyId));
   // Siste innlogging gjelder Homeyene /user/me gir nå (Athom: den som ble valgt i samtykket). Gir den flere, prøves
   // en økt på hver – bare de som godtar den får denne grant-en; de andre beholder sin egen.
   const cur = lsGet(CLOUD_KEY, null), mine = new Set();
@@ -198,8 +213,11 @@ export async function cloudHomeys() {
     const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h);
   });
   // Konto-Homeyer fra tidligere innlogginger som denne ikke ser, står fortsatt i lista (med sin egen grant)
-  out.push(...homeys().filter((x) => x.kind === 'cloud' && !out.some((h) => h.homeyId === x.homeyId)));
-  return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
+  // Fiks 70.10: lista krymper aldri av en innlogging – alle Homeyene appen kjente fra før er med (også API-nøkkel)
+  out.push(...homeys().filter((x) => !out.some((h) => h.homeyId === x.homeyId)));
+  // granted = Homeyene denne innloggingen ga tilgang til; again = de var logget inn fra før (Athom valgte samme Homey)
+  const granted = [...mine];
+  return { granted, again: granted.filter((id) => before.has(id)), added: granted.filter((id) => !before.has(id)), user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
 }
 // Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
 async function cloudSession(a) {
@@ -269,7 +287,9 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 // Standard-capabilities som allerede har en egen oversettelse (resten går til den generiske i buildModel)
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
-const appOf = (d) => String(d.driverId || d.driverUri || '').split(':')[2] || '';
+// Fiks 70.11: app-ID fra «homey:app:<appId>[:driver]». Noen API-svar har bare drivernavnet i driverId (f.eks.
+// «motor») og app-ID-en i driverUri/ownerUri – da må de også leses (ellers ble KI Energi aldri funnet)
+const appOf = (d) => { for (const x of [d.driverId, d.driverUri, d.ownerUri]) { const m = /^homey:app:([^:]+)/.exec(String(x || '')); if (m) return m[1]; } return ''; };
 const COVER_CLASS = { curtain: 'curtain', blinds: 'blind', sunshade: 'awning', windowcoverings: 'shade', garagedoor: 'garage', door: 'door', gate: 'gate', shutterblinds: 'shutter' };
 
 // Hoved-domenet til en enhet (én hovedentitet per enhet, resten blir sensorer/ekstra brytere)
@@ -577,7 +597,9 @@ export function buildModel(raw, ids, now) {
   // effekt regnet som motoren selv gjør (lib/motor.js: igjen / timer igjen, kuttet ved timegrensen).
   {
     const SONE = { 'god margin': 'gronn', 'følger med': 'gul', 'nær grensen': 'oransje', 'på grensen': 'rod', 'over grensen': 'kritisk', av: 'av' };
-    const m = devs.find((d) => KI_ENERGI_APP.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.ki_motor_status);
+    // Energimotoren kjennes på capabilityen ki_motor_status (også om app-ID-en ikke står på enheten)
+    const m = devs.find((d) => KI_ENERGI_APP.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.ki_motor_status)
+      || devs.find((d) => d.capabilitiesObj && d.capabilitiesObj.ki_motor_status);
     if (m && !states['sensor.ki_energi_status']) {
       const co = m.capabilitiesObj, v = (c) => (co[c] ? co[c].value : null), n = (c) => (typeof v(c) === 'number' ? v(c) : null);
       const txt = v('ki_motor_status'), on = v('onoff');
@@ -599,8 +621,56 @@ export function buildModel(raw, ids, now) {
     // Appen er der (f.eks. bare Strømkalkulator), men ingen Energimotor: Klima sier hva som mangler i stedet for «Venter på KI Energi»
     else if (!m && !states['sensor.ki_energi_status']) {
       const k = devs.find((d) => KI_ENERGI_APP.test(appOf(d)));
-      if (k) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'energimotor' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
+      // Fiks 70.11: kjent appliste uten KI Energi → «ikke installert på denne Homeyen» (i stedet for «Venter på KI Energi»)
+      const apps = raw.apps ? Object.keys(raw.apps) : null;
+      if (!k && apps && apps.length && !apps.some((id) => KI_ENERGI_APP.test(id))) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'app' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
+        { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'none', id: '', cap: '' });
+      else if (k) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'energimotor' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
         { device_id: k.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: k.id, cap: '' });
+    }
+  }
+
+  // Fiks 70.13: KI Energi-appens varmtvannsbereder (GET /api/app/no.kristo.kienergi/hus → bereder) → de samme entitetene
+  // som HA-integrasjonen gir Klima-kortets VVB-del: sensor.ki_bereder (status + attributter), sensor.ki_vvb_forklaring,
+  // sensor.ki_vvb_dager_siden_siste_syklus og binary_sensor.ki_vvb_boost_aktiv. Bryteren = enheten i husinnstillingene
+  // (vvb.bryter.enhet). Knappene (ki_energi.vvb_boost/_avbryt_boost/_tving_syklus) går til appens /bereder-API.
+  {
+    const B = raw.kiHus && raw.kiHus.bereder;
+    if (B && typeof B === 'object') {
+      const now0 = new Date().toISOString(), reg = (k) => ({ device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_' + k });
+      const vi = (raw.kiHusInnst && raw.kiHusInnst.vvb) || {}, br = vi.bryter && vi.bryter.enhet, kap = (vi.bryter && vi.bryter.kap) || 'onoff';
+      const bd = br && raw.devices[br], bc = bd && bd.capabilitiesObj && bd.capabilitiesObj[kap];
+      const bryterEid = br ? (Object.keys(index).find((e) => index[e] && index[e].kind === 'device' && index[e].id === br && index[e].cap === kap) || '') : '';
+      const legAv = /slått av/i.test(String(B.legionella_tekst || ''));
+      const a = {
+        friendly_name: 'KI Energi Bereder', icon: 'mdi:water-boiler', forklaring: B.forklaring || '',
+        bryter: bryterEid || (br ? 'switch.varmtvannsbereder' : ''), bryter_pa: bc ? bc.value === true : !!B.bryter,
+        effekt_w: B.effekt_w == null ? null : Number(B.effekt_w), varmer: !!B.varmer, mettet: !!B.mettet,
+        sikret: !!B.legionella_ok, forfalt: !!B.forfalt, legionella_aktiv: !legAv, legionella: B.legionella || null, legionella_tekst: B.legionella_tekst || '',
+        siste_syklus: B.sist_varm || null, neste_frist: null, frist: B.frist || null, klar_til_frist: B.klar_til_frist, frist_tekst: B.frist_tekst || '',
+        maa_rekke: !!B.maa_rekke, boost_til: B.boost_til || null, overstyrt_til: B.overstyrt_til || null, billige_timer: B.billige_timer || [],
+        intervall_dager: vi.intervallDager != null ? vi.intervallDager : null, hard_frist_dager: vi.maksDager != null ? vi.maksDager : null,
+        vindu: vi.vinduStart ? vi.vinduStart + (vi.vinduSlutt ? '–' + vi.vinduSlutt : '') : null,
+      };
+      put('sensor.ki_bereder', { state: String(B.status || 'unknown'), attributes: a, last_changed: now0, last_updated: now0 }, reg('ki_bereder'), { kind: 'kienergi', id: 'bereder', cap: '' });
+      put('sensor.ki_vvb_forklaring', { state: String(B.forklaring || '').slice(0, 255) || 'unknown', attributes: { friendly_name: 'KI Energi VVB forklaring' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_forklaring'), { kind: 'kienergi', id: 'bereder', cap: '' });
+      put('sensor.ki_vvb_dager_siden_siste_syklus', { state: B.dager_siden_varm == null ? 'unknown' : String(B.dager_siden_varm), attributes: { friendly_name: 'Dager siden berederen var varm', unit_of_measurement: 'd', state_class: 'measurement' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_dager_siden_siste_syklus'), { kind: 'kienergi', id: 'bereder', cap: '' });
+      const LEG = { sikret: 'Sikret', bor_varmes: 'Bør varmes', forfalt: 'Forfalt' };
+      put('sensor.ki_vvb_legionella_status', { state: legAv ? 'Av' : LEG[B.legionella] || (B.legionella_ok ? 'Sikret' : 'unknown'), attributes: { friendly_name: 'Legionella', tekst: B.legionella_tekst || '' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_legionella_status'), { kind: 'kienergi', id: 'bereder', cap: '' });
+      put('binary_sensor.ki_vvb_boost_aktiv', { state: B.boost_til ? 'on' : 'off', attributes: { friendly_name: 'Boost aktiv', ...(B.boost_til ? { til: B.boost_til } : {}) }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_boost_aktiv'), { kind: 'kienergi', id: 'bereder', cap: '' });
+    } else {
+      // Fiks 70.13: /hus svarer ikke (eldre app/ingen tilgang) → Energimotorens egne bereder-capabilities
+      const m = devs.find((d) => d.capabilitiesObj && d.capabilitiesObj.ki_bereder_status);
+      if (m) {
+        const co = m.capabilitiesObj, v = (c) => (co[c] ? co[c].value : null), now0 = new Date().toISOString();
+        const reg = (k) => ({ device_id: m.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_' + k });
+        const ix = { kind: 'device', id: m.id, cap: 'ki_bereder_status' }, ok = v('ki_legionella_ok'), ov = v('ki_bereder_overstyr');
+        put('sensor.ki_bereder', { state: String(v('ki_bereder_status') || 'unknown'), attributes: { friendly_name: 'KI Energi Bereder', icon: 'mdi:water-boiler', forklaring: '', bryter: 'sensor.ki_bereder', varmer: /varmer/i.test(String(v('ki_bereder_status') || '')), sikret: ok === true, forfalt: ok === false, legionella_aktiv: true, klar_til_frist: v('ki_bereder_klar'), overstyrt_til: ov && ov !== 'av' ? ov : null }, last_changed: now0, last_updated: now0 }, reg('ki_bereder'), ix);
+        put('sensor.ki_vvb_dager_siden_siste_syklus', { state: v('ki_bereder_dager') == null ? 'unknown' : String(v('ki_bereder_dager')), attributes: { friendly_name: 'Dager siden berederen var varm', unit_of_measurement: 'd' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_dager_siden_siste_syklus'), ix);
+        put('sensor.ki_vvb_legionella_status', { state: ok == null ? 'unknown' : ok ? 'Sikret' : 'Bør varmes', attributes: { friendly_name: 'Legionella' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_legionella_status'), ix);
+        put('binary_sensor.ki_vvb_boost_aktiv', { state: ov && ov !== 'av' && ov !== 'annet' ? 'on' : 'off', attributes: { friendly_name: 'Boost aktiv' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_boost_aktiv'), ix);
+        raw.kiMotorId = m.id;
+      }
     }
   }
 
@@ -672,7 +742,7 @@ export function buildModel(raw, ids, now) {
   vals(raw.users).forEach((u) => {
     if (u.enabled === false) return;
     const eid = A.get('u:' + u.id, 'person.' + slug(u.name));
-    const pic = u.avatar ? (/^https?:/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
+    const pic = u.avatar ? (/^(https?:|data:)/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
     put(eid, { state: u.present === false ? 'not_home' : u.present === true ? 'home' : 'unknown', attributes: { friendly_name: u.name, user_id: u.id, entity_picture: pic, asleep: u.asleep, id: slug(u.name) }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'user', id: u.id });
   });
@@ -737,7 +807,10 @@ export async function connect(onChange, opts) {
   if (typeof window !== 'undefined') {
     window.kiHomeySteder = {
       aktiv: () => (lsGet(AUTH_KEY, null) || {}).homeyId || '',
-      liste: () => homeys().map((h) => ({ id: h.homeyId, navn: h.name || 'Homey' })),
+      liste: () => homeys().map((h) => { const st = homeyStyle(h.homeyId); return { id: h.homeyId, navn: st.navn || h.name || 'Homey', homeyNavn: h.name || 'Homey', ikon: st.ikon || '', farge: st.farge || '' }; }),
+      // Fiks 70.10: eget navn, ikon og bakgrunnsfarge per Homey (lagres i appen, ikke på Homeyen)
+      stil: (id) => homeyStyle(id),
+      settStil: (id, st) => { setHomeyStyle(id, st); try { window.dispatchEvent(new CustomEvent('ki-homey-stil', { detail: { id } })); } catch (e) { /* */ } },
       sky: () => !!(auth.remote && url === auth.remote),
       bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
       leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
@@ -778,14 +851,16 @@ export async function connect(onChange, opts) {
   // Første lasting: enhetene må lykkes (ellers er nøkkelen/adressen feil), resten er valgfritt
   try { raw.devices = await call('GET', 'manager/devices/device/') || {}; }
   catch (e) { if (e instanceof InvalidAuth) throw e; throw new Error('Fikk ikke kontakt med Homey (' + (e.message || e) + ')'); }
-  const [zones, flows, adv, folders, users, vars, me, sys, geo] = await Promise.all([
+  const [zones, flows, adv, folders, users, vars, me, sys, geo, appList] = await Promise.all([
     opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/flow/flowfolder/'),
-    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'),
+    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'), opt('manager/apps/app/'),
   ]);
+  // Fiks 70.11: installerte apper (bare ID-ene trengs – f.eks. om KI Energi finnes på denne Homeyen)
+  if (appList && typeof appList === 'object') raw.apps = Object.fromEntries(vals(appList).filter((a) => a && a.id).map((a) => [a.id, { id: a.id, name: a.name || a.id }]));
   Object.assign(raw, { zones: zones || {}, flows: flows || {}, advflows: adv || {}, folders: folders || {}, users: users || {}, variables: vars || {} });
   if (geo && geo.latitude != null) raw.geo = { latitude: Number(geo.latitude), longitude: Number(geo.longitude) };
   if (me && me.id) user = { id: me.id, name: me.name || user.name, is_admin: me.role === 'owner' || me.role === 'manager', is_owner: me.role === 'owner', homey_role: me.role };
-  const homeyName = (sys && (sys.homeyName || sys.name)) || auth.name || 'Homey';
+  const homeyName = homeyStyle(auth.homeyId).navn || (sys && (sys.homeyName || sys.name)) || auth.name || 'Homey';
   config = {
     location_name: homeyName, latitude: raw.geo ? raw.geo.latitude : null, longitude: raw.geo ? raw.geo.longitude : null, elevation: 0,
     unit_system: { length: 'km', mass: 'kg', temperature: '°C', volume: 'L', pressure: 'hPa', wind_speed: 'm/s', accumulated_precipitation: 'mm' },
@@ -810,6 +885,19 @@ export async function connect(onChange, opts) {
 
   // ki-store og andre brukerdata lagres lokalt i appen (samme svar som frontend/get_user_data)
   const ud = lsGet(UD_KEY, {});
+  // Fiks 70.14: det gamle standardoppsettet for headeren (Stor hilsen + fast 26–30 px på telefon) → Hilsen med 44 px
+  // (bildene krymper før teksten), som i HA-demoen (70.12). Én gang per installasjon; andre valg røres ikke.
+  try {
+    const hd = ud.ki_dashboard && ud.ki_dashboard.cards && ud.ki_dashboard.cards['ki-home-header'];
+    const ph = hd && hd.per_screen && hd.per_screen.phone;
+    if (hd && !localStorage.getItem('ki-hdr-7014') && hd.mode === 'stor' && ph && Number(ph.size) <= 30) {
+      hd.mode = 'hilsen'; delete ph.size;
+      if (!Object.keys(ph).length) delete hd.per_screen.phone;
+      if (!Object.keys(hd.per_screen).length) delete hd.per_screen;
+      lsSet(UD_KEY, ud);
+    }
+    localStorage.setItem('ki-hdr-7014', '1');
+  } catch (e) { /* */ }
   const udSubs = new Map();
   const udSet = (key, value) => { ud[key] = value; lsSet(UD_KEY, ud); (udSubs.get(key) || new Set()).forEach((f) => f({ value })); };
 
@@ -981,6 +1069,17 @@ export async function connect(onChange, opts) {
       return returnResponse ? { response: out } : out;
     }
     if (domain === 'homeassistant' && (service === 'update_entity' || service === 'reload_all')) { await refreshDevices(); return {}; }
+    // Fiks 70.13: KI Energi-tjenestene for berederen → appens /bereder (boost/avbryt/tving), som HA-integrasjonen
+    if (domain === 'ki_energi' && /^vvb_(boost|avbryt_boost|tving_syklus)$/.test(service)) {
+      const h = service === 'vvb_boost' ? 'boost' : service === 'vvb_avbryt_boost' ? 'avbryt' : 'tving';
+      try { await raw.kiBereder(h, h === 'boost' ? { minutter: Number(sd.minutter) || 60 } : {}); }
+      catch (er) {
+        // API-et utilgjengelig → Energimotorens settbare ki_bereder_overstyr (t2 = på 2 t, av = avbryt; tving finnes bare i API/flow)
+        if (!raw.kiMotorId || h === 'tving') throw er;
+        await setCap(raw.kiMotorId, 'ki_bereder_overstyr', h === 'boost' ? 't2' : 'av'); await refreshDevices();
+      }
+      return { context: { id: String(Date.now()) } };
+    }
     const ids2 = targets(domain, sd, target);
     ['entity_id', 'area_id', 'device_id'].forEach((k) => delete sd[k]);
     const errs = [];
@@ -1159,8 +1258,23 @@ export async function connect(onChange, opts) {
     for (const h of hosts) { try { await tryHost(h); return; } catch (e) { /* neste */ } }
   };
 
+  // Fiks 70.13: KI Energi-appens hus/bereder (appens eget Web API) – hvert minutt når appen er synlig, og rett etter handlinger
+  const kiAppId = () => { const ids0 = raw.apps ? Object.keys(raw.apps) : []; const a0 = ids0.find((i) => KI_ENERGI_APP.test(i)); if (a0) return a0; const d0 = vals(raw.devices).find((d) => KI_ENERGI_APP.test(appOf(d))); return d0 ? appOf(d0) : ''; };
+  let kiInnstT = 0;
+  const loadKiHus = async () => {
+    const id = kiAppId(); if (!id) return;
+    try {
+      const h = await call('GET', 'app/' + id + '/hus');
+      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); raw.kiHusInnst = await call('GET', 'app/' + id + '/husinnstillinger').catch(() => raw.kiHusInnst || null); }
+      raw.kiHus = h && typeof h === 'object' ? h : null; rebuild(); onChange && onChange();
+    } catch (e) { if (e instanceof InvalidAuth) return; /* appen svarer ikke / mangler tilgang: VVB-delen står som før */ }
+  };
+  raw.kiBereder = async (handling, o) => { const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen'); await call('POST', 'app/' + id + '/bereder', { handling, ...(o || {}) }); setTimeout(loadKiHus, 800); };
+
   poll();
   realtime();
+  loadKiHus();
+  setInterval(() => { if (!document.hidden) loadKiHus(); }, 60000);
   loadWeather();
   setInterval(loadWeather, 30 * 60000);
   setInterval(() => { if (!document.hidden) { refreshRest(); changed(); } }, 5 * 60000); // soner/flows/brukere + solen

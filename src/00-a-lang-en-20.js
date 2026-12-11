@@ -52,4 +52,11 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Tilpass fliser": "Customize tiles",
   "Felles for TV og Musikk": "Shared by TV and Music", "musikkspillere": "music players",
   "1 lys": "1 light",
+  "Venter på KI Energi.": "Waiting for KI Energi.", "Venter på KI Energi. Integrasjonen svarer ikke akkurat nå.": "Waiting for KI Energi. The integration is not responding right now.",
+  "Sett opp KI Energi": "Set up KI Energi", "Homey-apper": "Homey apps", "Fant ikke KI Energi på denne Homeyen.": "Could not find KI Energi on this Homey.",
+  "KI Energi-appen er ikke installert på denne Homeyen. Installer den fra Homey App Store for å styre strømmen.": "The KI Energi app is not installed on this Homey. Install it from the Homey App Store to manage power.",
+  "Forbruk per time mot grensen": "Hourly use against the limit",
+  "Velg kamera": "Choose camera", "Velg liste": "Choose list", "Trygghet": "Safety", "Lys (antall)": "Lights (count)",
+  "Energi · effekt": "Energy · power", "Elbillader · effekt": "EV charger · power", "Energi · full ring (W)": "Energy · full ring (W)", "Elbillader · full måler (kW)": "EV charger · full gauge (kW)",
+  "Alt er lukket": "All closed", "ulåst": "unlocked", "ulåste": "unlocked", "åpne": "open", "varsler": "alerts", "sensorer": "sensors", "Satt til": "Set to", "Lader ikke": "Not charging", "maks": "max",
 });

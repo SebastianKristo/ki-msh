@@ -14,7 +14,14 @@ html::-webkit-scrollbar{display:none}
 #sidebar{display:none}
 #dash{min-height:100vh}
 #boot{position:fixed;inset:0;display:flex;flex-direction:column;gap:16px;align-items:center;justify-content:center;font:500 13px 'Space Grotesk',system-ui,sans-serif;color:#7f7f7f;z-index:2147483640;background:#232323;transition:opacity .45s ease}
-#boot i{width:44px;height:44px;border-radius:50%;background:conic-gradient(from 0deg,#b23a2a,#e8794a,#7a5ad6,#3fbf9a,#b23a2a);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));animation:bootspin 1.4s linear infinite}
+/* Fiks 70.6: oppstart som splash-bildet – appens merke midt på, «Et prosjekt fra Skjold Lab» nederst (ki-hex-ok: merkefarger) */
+#boot .bl{width:97px;height:97px;display:block;margin:79px 0 8px} /* margin-top = høyden under (spinner + tekst), så merket står midt på som i splash-bildet */
+#boot .bf{position:absolute;left:0;right:0;bottom:calc(7.5vh + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:6px}
+#boot .bf>span{font:700 13px 'Space Grotesk',system-ui,sans-serif;letter-spacing:.06em;color:#8e8e93}
+#boot .bf b{display:flex;align-items:center;gap:8px;font:400 22px/1 'Space Grotesk',system-ui,sans-serif;letter-spacing:.02em;color:#F2F2EE}
+#boot .bf b strong{font-weight:700}
+#boot .bf svg{width:20px;height:22px;display:block}
+#boot i{width:22px;height:22px;border-radius:50%;background:conic-gradient(from 0deg,#b23a2a,#e8794a,#7a5ad6,#3fbf9a,#b23a2a);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));animation:bootspin 1.4s linear infinite}
 @keyframes bootspin{to{transform:rotate(360deg)}}
 #dash{opacity:0;transition:opacity .45s ease}#dash.on{opacity:1}
 </style>
@@ -76,7 +83,7 @@ customElements.define('hui-card', class extends HTMLElement {
   _mk() { if (!this._c || this._el) return; const el = document.createElement(this._c.type.replace('custom:', '')); try { el.setConfig(this._c); } catch (e) { console.error(e); } if (this._h) el.hass = this._h; this._el = el; this.appendChild(el); this.style.display = 'block'; }
 });
 </script>
-</head><body><div id="boot"><i></i><span id="bootT">Laster …</span></div><div id="sidebar"></div><div id="dash"></div>
+</head><body><div id="boot"><svg class="bl" viewBox="9 8.5 46 46" aria-hidden="true"><g transform="translate(0 1.1) scale(.125)"><path d="M256 92 L416 222 L96 222 Z" fill="#f285c9" stroke="#f285c9" stroke-width="28" stroke-linejoin="round"/><rect x="108" y="244" width="140" height="80" rx="22" fill="#73b9f2"/><rect x="264" y="244" width="140" height="80" rx="22" fill="#f5c76a"/><rect x="108" y="336" width="140" height="80" rx="22" fill="#7ed6a6"/><rect x="264" y="336" width="140" height="80" rx="22" fill="#f28073"/><circle cx="148" cy="284" r="14" fill="rgb(28 28 30 / .55)"/><rect x="300" y="276" width="70" height="16" rx="8" fill="rgb(28 28 30 / .55)"/></g></svg><i></i><span id="bootT">Laster …</span><div class="bf"><span id="bootP">ET PROSJEKT FRA</span><b><svg viewBox="-0.5 -0.5 30.97 34.6" aria-hidden="true"><rect x="0" y="0" width="3.68" height="17.6" rx="1.84" fill="#F2F2EE"/><rect x="6.4" y="0" width="3.68" height="26.4" rx="1.84" fill="#F2F2EE"/><rect x="12.8" y="0" width="3.68" height="33.6" rx="1.84" fill="#D9A441"/><rect x="19.2" y="0" width="3.68" height="26.4" rx="1.84" fill="#F2F2EE"/><rect x="25.6" y="0" width="3.68" height="17.6" rx="1.84" fill="#F2F2EE"/></svg><span><strong>SKJOLD</strong> LAB</span></b></div></div><script>try{if((localStorage.getItem('ki-lang')||'')==='en'||(!localStorage.getItem('ki-lang')&&!/^(nb|nn|no)\b/i.test(navigator.language||'')))document.getElementById('bootP').textContent='A PROJECT FROM';}catch(e){}</script><div id="sidebar"></div><div id="dash"></div>
 <script>
 (async function () {
   // ?live = ekte Home Assistant (token fra onboarding), ellers demo med testdataene
@@ -159,6 +166,8 @@ customElements.define('hui-card', class extends HTMLElement {
     const nav0 = window.MSH.navigate;
     window.MSH.navigate = (p) => {
       if (!p) return; if (p[0] === '#') return nav0(p);
+      // Fiks 70.11: integrasjonssider (f.eks. «Sett opp KI Energi») = Homey-apper i Homey-appen
+      if (HOMEY && /^\/config\/integrations/.test(p) && window.MSH.ha && window.MSH.ha.open) { window.MSH.ha.open('homey-apps'); return; }
       if (HOMEY) { kiNote(window.kiT ? window.kiT('Finnes ikke i Homey-appen', 'Not available in the Homey app') : 'Finnes ikke i Homey-appen'); return; }
       if (LIVE) { location.href = window.__live.hassUrl + p; return; } // HAs egne sider (innstillinger o.l.) åpnes i HA
       if (/^\/(config|profile)/.test(p) && window.kiSettingsFor) return window.kiSettingsFor(p); kiNote('Åpner ' + p + ' i Home Assistant');
@@ -185,9 +194,21 @@ customElements.define('hui-card', class extends HTMLElement {
   // ki-store (frontend/get_user_data) i localStorage, så «Tilpass»-valg overlever omlasting
   const LS = 'ki-proto-userdata';
   const udata = () => { try { return JSON.parse(localStorage.getItem(LS)) || null; } catch (e) { return null; } };
+  // Fiks 70.12: det gamle standardoppsettet (Stor hilsen + fast 26 px på telefon) → Hilsen med 44 px (bildene krymper
+  // før teksten). Bare akkurat den gamle standarden skrives om, én gang; egne valg røres ikke.
+  try {
+    const all = udata(), h = all && all.ki_dashboard && all.ki_dashboard.cards && all.ki_dashboard.cards['ki-home-header'];
+    if (h && !localStorage.getItem('ki-hdr-7012') && h.mode === 'stor' && h.per_screen && h.per_screen.phone && Number(h.per_screen.phone.size) === 26) {
+      h.mode = 'hilsen'; delete h.per_screen.phone.size;
+      if (!Object.keys(h.per_screen.phone).length) delete h.per_screen.phone;
+      if (!Object.keys(h.per_screen).length) delete h.per_screen;
+      localStorage.setItem(LS, JSON.stringify(all));
+    }
+    localStorage.setItem('ki-hdr-7012', '1');
+  } catch (e) { /* */ }
   const ws0 = H.callWS;
   const callWS = LIVE ? ws0 : (m) => {
-    if (m && m.type === 'frontend/get_user_data') { const all = udata() || {}; const v = all[m.key]; return Promise.resolve({ value: v !== undefined ? v : (m.key === 'ki_dashboard' ? { cards: { 'ki-home-header': { mode: 'stor', per_screen: { phone: { size: 26 } } } } } : null) }); }
+    if (m && m.type === 'frontend/get_user_data') { const all = udata() || {}; const v = all[m.key]; return Promise.resolve({ value: v !== undefined ? v : (m.key === 'ki_dashboard' ? { cards: { 'ki-home-header': { mode: 'hilsen' } } } : null) }); }
     if (m && m.type === 'frontend/set_user_data') { const all = udata() || {}; all[m.key] = m.value; try { localStorage.setItem(LS, JSON.stringify(all)); } catch (e) {} return Promise.resolve({}); }
     if (m && m.type === 'history/history_during_period') return ws0(m).then((r) => {
       (m.entity_ids || []).forEach((id) => {

@@ -512,8 +512,7 @@
     const NV = navModel(), c = NV.c, on = NV.list.filter((x) => x.on), bar = on.slice(0, 5), names = !!c.show_names;
     return detTop('navbar') + `<div class="navp"><div class="navb${names ? ' nm' : ''}">${[...bar, ...(on.length > 5 ? [{ icon: 'mdi:dots-horizontal', label: 'Mer' }] : [])].map((n) => `<span>${ic(n.icon, 22)}${names ? `<small>${esc(n.label)}</small>` : ''}</span>`).join('')}</div></div>
       <div class="col"><span class="gl">${esc(T('Plassering', 'Position'))}</span>${seg('dock', [['float', 'Svevende'], ['fast', 'Fast i bunnen']], c.dock === 'fast' ? 'fast' : 'float')}</div>
-      <div class="col"><button class="tb" data-a="navnames"><span>${esc(T('Vis navn under ikonene', 'Show names under the icons'))}</span>${sw(names)}</button>
-      <button class="tb" data-a="navshrink"><span>${esc(T('Krymp ved scrolling', 'Shrink when scrolling'))}</span>${sw(c.shrink !== false)}</button></div>
+      <div class="col"><button class="tb" data-a="navnames"><span>${esc(T('Vis navn under ikonene', 'Show names under the icons'))}</span>${sw(names)}</button></div>
       <div class="col"><span class="gl">${esc(T('Knapper · de fem første vises i navbaren, resten under Mer', 'Buttons · the first five are in the navbar, the rest under More'))}</span>
       <div class="rows" data-list="nav">${NV.list.map((n) => { const k = on.indexOf(n); return row({ key: 'nv-' + n.id, id: n.id, drag: true, icon: n.icon, label: n.label, sub: !n.on ? T('Skjult', 'Hidden') : k < 5 ? T('I navbaren', 'In the navbar') : T('I Mer-menyen', 'In the More menu'), on: n.on, tail: `<button class="ib" data-a="naveye" data-v="${esc(n.id)}" title="${esc(T('Vis eller skjul', 'Show or hide'))}" style="margin-right:6px">${ic(n.on ? 'mdi:eye-outline' : 'mdi:eye-off-outline', 22)}</button>` }); }).join('')}</div></div>`;
   };

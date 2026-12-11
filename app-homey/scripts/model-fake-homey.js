@@ -1,8 +1,36 @@
 // Falsk Homey Pro for den interaktive modellen (runtime.html?homeydemo): svarer på Homey Web API med testdataene i
 // test/mock-homey.mjs og husker endringer (capabilities, appinnstillinger, variabler), så dashbordet oppfører seg som
 // mot en ekte Homey. met.no får også testdata (modellen kan ikke hente noe utenfra).
-import { API, DEVICES, APP_SETTINGS, VARIABLES, MET, insightValues } from '../../test/mock-homey.mjs';
+import { API, DEVICES, APP_SETTINGS, VARIABLES, MET, USERS, insightValues } from '../../test/mock-homey.mjs';
 
+// Modellen: husets strømmåler (HAN) og strømpris (som KI Energi / Tibber-appen), så prosa, Strøm og Fliser har tall
+const mcap = (value, extra) => ({ value, lastUpdated: new Date().toISOString(), setable: false, getable: true, type: 'number', ...(extra || {}) });
+const mdev = (id, name, caps) => ({ id, name, zone: 'z0', class: 'sensor', driverId: 'homey:app:no.test:sensor', available: true, ready: true, capabilities: Object.keys(caps), capabilitiesObj: caps });
+if (!DEVICES.dm1) DEVICES.dm1 = mdev('dm1', 'Strømmåler (HAN)', { measure_power: mcap(2470, { units: 'W', title: 'Effekt' }) });
+if (!DEVICES.dm2) DEVICES.dm2 = mdev('dm2', 'Strømpris', { measure_strompris: mcap(1.16, { units: 'kr/kWh', title: 'Strømpris', decimals: 2 }) });
+// Modellen: KI Energi-appen (no.kristo.kienergi 0.8.0) – Energimotoren med app-ID-en bare i driverUri (som noen svar
+// fra Homey), varmtvannsberederen og appens eget API (/hus, /husinnstillinger, /bereder), så Klima og VVB-delen vises
+const scap = (value, title, extra) => ({ value, lastUpdated: new Date().toISOString(), setable: false, getable: true, type: typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'string', title, ...(extra || {}) });
+if (!DEVICES.dki) DEVICES.dki = { id: 'dki', name: 'Energimotor', zone: 'z0', class: 'other', driverId: 'homey:app:no.kristo.kienergi:energimotor', available: true, ready: true,
+  capabilitiesObj: { onoff: scap(true, 'Motor', { setable: true }), ki_motor_status: scap('God margin', 'Status'), ki_motor_forklaring: scap('Godt innenfor timens grense.', 'Forklaring'),
+    ki_time_grense: scap(4.8, 'Timens grense', { units: 'kWh' }), ki_time_brukt: scap(1.9, 'Brukt denne timen', { units: 'kWh' }), ki_time_forventet: scap(3.6, 'Timen ligger an til', { units: 'kWh' }),
+    ki_ledig_effekt: scap(2.3, 'Ledig effekt', { units: 'kW' }), ki_modus: scap('Hjemme', 'Modus'), ki_bereder_status: scap('Varm', 'Bereder'), ki_legionella_ok: scap(true, 'Legionellasikret'),
+    ki_bereder_dager: scap(1.4, 'Dager siden berederen var varm', { units: 'd' }), ki_bereder_overstyr: scap('av', 'Overstyr bereder', { setable: true }) } };
+DEVICES.dki.capabilities = Object.keys(DEVICES.dki.capabilitiesObj);
+if (!DEVICES.dvvb) DEVICES.dvvb = { id: 'dvvb', name: 'Varmtvannsbereder', zone: 'z0', class: 'socket', driverId: 'homey:app:no.test:plug', available: true, ready: true,
+  capabilitiesObj: { onoff: scap(false, 'På', { setable: true }), measure_power: scap(0, 'Effekt', { units: 'W' }) } };
+DEVICES.dvvb.capabilities = Object.keys(DEVICES.dvvb.capabilitiesObj);
+const KIB = { boost: null };
+const kiHus = () => ({ modus: 'hjemme', bereder: { status: KIB.boost ? 'Boost' : 'Varm', forklaring: KIB.boost ? 'Boost — varmer nå.' : 'Termostaten har koblet ut — vannet er på settpunkt.', bryter: DEVICES.dvvb.capabilitiesObj.onoff.value, effekt_w: KIB.boost ? 2000 : 0,
+  varmer: !!KIB.boost, mettet: !KIB.boost, dager_siden_varm: 1.4, legionella_ok: true, forfalt: false, tvungen: false, legionella: 'sikret', legionella_tekst: 'Sikret: varm for 1.4 dager siden (målet er hver 7. dag).',
+  sist_varm: new Date(Date.now() - 1.4 * 864e5).toISOString(), frist: '06:30', klar_til_frist: true, frist_tekst: 'Varmt til kl. 06:30.', maa_rekke: false, behov_min: 90, boost_til: KIB.boost, billige_timer: [1, 2, 3, 4], logg: [] } });
+const KI_INNST = { vvb: { bryter: { enhet: 'dvvb', kap: 'onoff' }, effekt: { enhet: 'dvvb', kap: 'measure_power' }, intervallDager: 7, maksDager: 10, vinduStart: '00:00', klarInnen: '06:30' } };
+// Modellen: tre personer med portretter (samme som HA-demoen i runtime.html)
+const avatar = (emoji, c1, c2) => { try { const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 192, 192); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, 192, 192); g.font = '118px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(emoji, 96, 108); return c.toDataURL('image/png'); } catch (e) { return undefined; } };
+if (!USERS.u3) USERS.u3 = { id: 'u3', name: 'Ola', present: false, asleep: false, role: 'user', enabled: true };
+if (USERS.u1) USERS.u1.avatar = avatar('🧑🏽', '#f2b573', '#f28073');
+if (USERS.u2) { USERS.u2.avatar = avatar('👩🏼', '#f285c9', '#ad99e6'); USERS.u2.present = true; }
+USERS.u3.avatar = avatar('👨🏻', '#73b9f2', '#66d19e');
 const BASE = 'http://homey.demo';
 try { localStorage.setItem('ki-homey-auth', JSON.stringify({ url: BASE, token: 'demo', homeyId: 'demo', version: '12.4.0', name: 'Homey Pro' })); } catch (e) { /* */ }
 const json = (v, status) => new Response(JSON.stringify(v == null ? {} : v), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
@@ -16,6 +44,10 @@ window.fetch = async (input, init) => {
   const body = init.body ? JSON.parse(init.body) : null;
   await new Promise((r) => setTimeout(r, 40)); // litt nettverk
   if (p === 'manager/system/ping') return new Response('', { headers: { 'X-Homey-ID': 'demo', 'X-Homey-Version': '12.4.0' } });
+  if (/^app\/no\.kristo\.kienergi\//.test(p) && globalThis.KI_NOHUS) return json({ error: 'forbidden' }, 403);
+  if (p === 'app/no.kristo.kienergi/hus') return json(kiHus());
+  if (p === 'app/no.kristo.kienergi/husinnstillinger') return json(KI_INNST);
+  if (p === 'app/no.kristo.kienergi/bereder' && m === 'POST') { KIB.boost = body && body.handling === 'boost' ? new Date(Date.now() + (Number(body.minutter) || 60) * 60000).toISOString() : null; return json({ ok: true }); }
   if (m !== 'GET') {
     let x;
     if ((x = /^manager\/devices\/device\/([^/]+)\/capability\/([^/]+)$/.exec(p)) && DEVICES[x[1]] && DEVICES[x[1]].capabilitiesObj[x[2]]) DEVICES[x[1]].capabilitiesObj[x[2]].value = body && body.value;

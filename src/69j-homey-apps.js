@@ -63,7 +63,9 @@
         ...(M.tp && M.tp.entries ? M.tp.entries(Object.keys(TPC)) : []).map(([k, icon, title, sub]) => ui.row({ a: 'tp', v: k, icon, iconBg: TPC[k], title, sub, chev: true })),
         ...(M.openTilpassAlt ? [ui.row({ a: 'tp', v: 'alt', icon: 'mdi:auto-fix', iconBg: C.purple, title: T('Tilpass alt', 'Customize everything'), sub: T('Veiviseren fra første oppstart', 'The first-run wizard'), chev: true })] : []),
       ];
-      const hy = list.map((x) => ui.row({ a: 'homey', v: x.id, key: 'hy-' + x.id, icon: 'mdi:hexagon-outline', iconBg: x.id === cur ? C.teal : null, titleHtml: `<span data-noi18n>${esc(x.navn)}</span>`, sub: x.id === cur ? T('Du er her', 'You are here') : T('Bytt til denne', 'Switch to this one'), chev: x.id !== cur }));
+      // Fiks 70.10: eget ikon/farge/navn per Homey; blyanten åpner «Tilpass <Homey>»
+      const hy = list.map((x) => ui.row({ a: 'homey', v: x.id, key: 'hy-' + x.id, icon: x.ikon || 'mdi:hexagon-outline', iconBg: x.farge || (x.id === cur ? C.teal : null), titleHtml: `<span data-noi18n>${esc(x.navn)}</span>`, sub: x.id === cur ? T('Du er her', 'You are here') : T('Bytt til denne', 'Switch to this one'),
+        right: S && S.settStil ? `<button class="hb" data-a="homey-edit" data-v="${esc(x.id)}" aria-label="${esc(T('Tilpass', 'Customize'))}" data-haptic="light">${ui.ic('mdi:pencil-outline', 20)}</button>` : '', chev: x.id !== cur }));
       return `${ui.sec(T('Tilpass dashbordet', 'Customize dashboard'))}${ui.group(tp.join(''))}
         ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ...(S && S.fraKonto ? [ui.row({ a: 'homey-cloud', icon: 'mdi:account-sync-outline', title: S.konto && S.konto() ? T('Hent Homeyene fra Homey-kontoen', 'Get the Homeys from your Homey account') : T('Logg inn med Homey-kontoen', 'Log in with your Homey account'), sub: T('Alle Homeyene (hjemmene) på kontoen legges til', 'All Homeys (homes) on the account are added'), chev: true })] : []), ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
         ${ui.sec('Homey')}${ui.group(ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }))}`;
@@ -71,6 +73,7 @@
     act(c, a, el) {
       const v = el && el.dataset ? el.dataset.v : '';
       if (a === 'go') return c.push(v);
+      if (a === 'homey-edit') return c.push('homey-stil', { id: v });
       if (a === 'homey') { const S = steder(); if (S && v !== S.aktiv()) { M.haptic('selection'); S.bytt(v); } return undefined; }
       if (a === 'homey-add') { const S = steder(); if (S) S.leggTil(); return undefined; }
       if (a === 'homey-cloud') { const S = steder(); if (S && S.fraKonto) S.fraKonto(); return undefined; }
@@ -81,6 +84,37 @@
           window.dispatchEvent(new CustomEvent('ki-open-editor', { detail: { editor: v === 'alt' ? 'tilpass-alt' : v } }));
         }, 320);
       }
+      return undefined;
+    },
+  });
+
+  /* Fiks 70.10: «Tilpass <Homey>» – eget navn, ikon og bakgrunnsfarge per Homey (lagres i appen med en gang) */
+  const STIL_FARGER = () => (M.THEME_COLORS || []).filter(([k]) => /^(red|orange|yellow|lime|green|teal|blue|light-blue|purple|pink|brown)$/.test(k)).map(([k, hex]) => `var(--${k}, ${hex})`);
+  const stilHy = (id) => { const S = steder(); return ((S && S.liste()) || []).find((x) => x.id === id) || { id, navn: 'Homey', homeyNavn: 'Homey' }; };
+  M.ha.page('homey-stil', {
+    title: (c, args) => T('Tilpass ', 'Customize ') + stilHy(args && args.id).navn,
+    sub: () => T('Lagres med en gang', 'Saved instantly'),
+    render(c, args) {
+      const S = steder(), id = args && args.id, x = stilHy(id), st = (S && S.stil && S.stil(id)) || {};
+      const prev = ui.row({ icon: st.ikon || 'mdi:hexagon-outline', iconBg: st.farge || C.teal, titleHtml: `<span data-noi18n>${esc(st.navn || x.homeyNavn)}</span>`, subHtml: `<span data-noi18n>${esc(x.homeyNavn)}</span>` });
+      const dots = [`<button class="ch ${!st.farge ? 'on' : ''}" data-a="hs-farge" data-v="" aria-pressed="${!st.farge}">${esc(T('Standard', 'Default'))}</button>`,
+        ...STIL_FARGER().map((f) => `<button data-a="hs-farge" data-v="${esc(f)}" aria-label="${esc(f)}" aria-pressed="${st.farge === f}" style="width:36px;height:36px;border:0;padding:0;border-radius:18px;background:${f};box-shadow:${st.farge === f ? '0 0 0 3px var(--ki-popup, #282828), 0 0 0 5px var(--ki-text, #fafafa)' : 'none'}"></button>`)].join('');
+      return `${ui.group(prev)}
+        ${ui.sec(T('Navn', 'Name'))}${ui.field({ f: 'hs-navn', value: st.navn || '', ph: x.homeyNavn, hint: T('Tomt = navnet fra Homey', 'Empty = the name from Homey'), attrs: 'data-noi18n autocapitalize="words"' })}
+        ${ui.sec(T('Ikon', 'Icon'))}${M.iconPicker ? `<div data-f="hs-ikon">${M.iconPicker.html({ key: 'hs-ikon-' + id, value: st.ikon || '', placeholder: 'mdi:hexagon-outline', label: T('Ikon', 'Icon'), attrs: 'data-f="hs-ikon"' })}</div>` : ui.field({ f: 'hs-ikon', value: st.ikon || '', ph: 'mdi:hexagon-outline', mono: true })}
+        ${ui.sec(T('Bakgrunnsfarge', 'Background colour'))}<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:4px">${dots}</div>
+        <div class="bts" style="margin-top:12px">${ui.btn(T('Tilbakestill', 'Reset'), 'hs-reset', null, 'sm', 'mdi:restore')}</div>`;
+    },
+    input(c, el, val, commit, args) {
+      const S = steder(), id = args && args.id; if (!S || !S.settStil) return;
+      const f = el.dataset.f;
+      if (f === 'hs-navn') { S.settStil(id, { navn: String(val || '').trim() }); if (commit) c.render(); }
+      else if (f === 'hs-ikon') { S.settStil(id, { ikon: String(val || '') }); c.render(); }
+    },
+    act(c, a, el, args) {
+      const S = steder(), id = args && args.id; if (!S || !S.settStil) return undefined;
+      if (a === 'hs-farge') { M.haptic('selection'); S.settStil(id, { farge: el.dataset.v || '' }); c.render(); }
+      if (a === 'hs-reset') { M.haptic('light'); S.settStil(id, { navn: '', ikon: '', farge: '' }); c.render(); }
       return undefined;
     },
   });

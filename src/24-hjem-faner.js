@@ -514,7 +514,9 @@
       trash: o.trash || c.trash_sensor || (M.hmemo ? M.hmemo(hass, 'hf-trash', () => trashAuto(hass)) : trashAuto(hass)),
     };
   }
-  const availKinds = (E, c) => [...KIND_ORDER.filter((k) => k === 'jul' || E[k] || tileCfg(c, k).entity), ...extraIds(c).filter((id) => tileCfg(c, id).entity || E[kindOf(c, id)]), ...Object.keys(c.links || {}).filter((k) => c.links[k] && c.links[k].title).sort()];
+  // Fiks 70.9: Kamera og Gjøremål er standardfliser på Hjem – vises alltid (uten entitet: «Velg kamera» / «Velg liste»)
+  const ALWAYS = ['cam', 'todo'];
+  const availKinds = (E, c) => [...KIND_ORDER.filter((k) => k === 'jul' || ALWAYS.includes(k) || E[k] || tileCfg(c, k).entity), ...extraIds(c).filter((id) => tileCfg(c, id).entity || E[kindOf(c, id)]), ...Object.keys(c.links || {}).filter((k) => c.links[k] && c.links[k].title).sort()];
   const kindLabel = (k, c) => { const kd = kindOf(c, k); if (!kd) return ((c.links || {})[k] || {}).title || 'Snarvei'; const n = tileCfg(c, k).name; return n || KINDS[kd][1] + (k !== kd ? ' ' + String(k).slice(kd.length + 1) : ''); };
   const kindIcon = (k, c) => { const kd = kindOf(c, k); return kd ? tileCfg(c, k).icon || KINDS[kd][0] : ((c.links || {})[k] || {}).icon || 'mdi:star'; };
   // Standardplass for en flis: tile_cfg.<id>.side/pos (ny flis) → standard for typen
@@ -618,7 +620,7 @@
   const tileSlot = (c, t, k) => {
     if (t.hc) {
       const sl = get(c, `tiles.${t.id}.${k}.slot`), set = !!sl && sl !== 'off';
-      if (!t.hc.cards.includes(k) && !(set && !t.hc.exclude.includes(k))) return 'off';
+      if (!t.hc.cards.includes(k) && !(set && !t.hc.exclude.includes(k)) && !(ALWAYS.includes(k) && !t.hc.exclude.includes(k))) return 'off';
       return set ? sl : defSlot(c, 'hjem', k) || 'R-top';
     }
     return get(c, `tiles.${t.id}.${k}.slot`) || defSlot(c, t.kind, k) || 'off';
@@ -696,7 +698,7 @@
     const auto = H.auto_fill != null ? !!H.auto_fill : !stored && legacyHjem(c);
     const E = tileEnts(hass, c), exclude = Array.isArray(H.exclude) ? H.exclude : [];
     const candidates = [...M.areas(hass).map((a) => 'rom:' + a.id), ...availKinds(E, c).filter((k) => k !== 'jul')];
-    const curated = () => [...HJEM_TILES.filter((k) => E[k]), ...M.hjemRoomRank(hass).slice(0, HJEM_MAX).map((id) => 'rom:' + id)];
+    const curated = () => [...HJEM_TILES.filter((k) => E[k] || ALWAYS.includes(k)), ...M.hjemRoomRank(hass).slice(0, HJEM_MAX).map((id) => 'rom:' + id)];
     const cards = stored ? H.cards.filter((x) => typeof x === 'string') : curated().filter((x) => !exclude.includes(x));
     const seen = Array.isArray(H.seen) ? H.seen : stored ? cards : candidates;
     const suggest = candidates.filter((x) => !cards.includes(x) && !exclude.includes(x) && !seen.includes(x));
@@ -789,7 +791,7 @@
   /* ------------------------------------------------------------ kort */
   class HjemFaner extends M.Card {
     static get cardName() { return 'Hjem · faner og romkort'; }
-    static get defaults() { return { toasts: true }; }
+    static get defaults() { return { toasts: false }; } // Fiks 70.5: bekreftelsespillen er av som standard
     // fiks 19.3: ny flis-oppsett har Kamera-trykket valgt som Navigate /dashboard-kamera
     static getStubConfig() { return { ...super.getStubConfig(), tile_cfg: { cam: { tap_card: { ...CAM_NAV } } } }; }
     static get schema() {
@@ -804,7 +806,7 @@
             // Fiks 17.18: global, lagres i ki-store ui.glass_anim (ikke i kort-configen) – samme bryter som «Tilpass Hjem» → Faner
             { type: 'boolean', label: 'Liquid Glass-animasjon', help: 'Glass-linse når du drar eller trykker i faner og segmenter i hele dashbordet', get: () => (M.glassAnimOn ? M.glassAnimOn() : true), set: (v) => { if (M.setGlassAnim) M.setGlassAnim(v); } },
             // Fiks 47 F: «Bekreftelsespille» (config toasts, standard på) – gjelder hele dashbordet (MSH.toast sjekker flagget)
-            { type: 'boolean', name: 'toasts', label: 'Bekreftelsespille', help: 'Hvit pille ved handlinger (f.eks. «Garasjeporten åpnes») i hele dashbordet. Av = ingen pille noe sted; haptic og handlingen påvirkes ikke.', default: true },
+            { type: 'boolean', name: 'toasts', label: 'Bekreftelsespille', help: 'Hvit pille ved handlinger (f.eks. «Garasjeporten åpnes») i hele dashbordet. Av = ingen pille noe sted; haptic og handlingen påvirkes ikke.', default: false },
             ...T.map((t) => ({ type: 'text', name: `tab_labels.${t.id}`, label: `Navn · ${t.autoLabel}`, placeholder: t.autoLabel })),
             ...T.filter((t) => t.kind !== 'batterier').map((t) => ({ type: 'select', name: `tab_views.${t.id}`, label: `Visning · ${t.label}`, options: VIEWS, default: t.defView })),
             { type: 'text', name: 'custom_tabs', label: 'Egne faner', placeholder: 'Favoritter, Barn', help: 'Kommaseparert. Legg rom på fanen under «Rom og snarveier».' },
@@ -1251,7 +1253,7 @@
             ic: () => { if (!un && !armed && !busy && !trig && (al ? !al.attributes.code_arm_required : /^(select|input_select)\./.test(id)) && M.sikSetMode) { M.sikSetMode(hass, SC, 'borte', null, al ? E.alarm : null).then(() => this._toast('Alarm armert')).catch(() => M.openPopup('#sikkerhet')); } else M.openPopup('#sikkerhet'); } });
         }
         case 'cam': {
-          const id = E.cam; if (!id) return null;
+          const id = E.cam; if (!id) return T({ ent: null, title: 'Kamera', sub: 'Velg kamera', tone: null, cardHash: '#kamera' });
           const cams = M.all(hass, 'camera'), A = this._camActive(id, tid || 'cam');
           const idle = A.trig.length ? 'Ingen bevegelse' : `${cams.length} ${cams.length === 1 ? 'kamera' : 'kameraer'}`;
           if (!A.on) return T({ ent: id, title: 'Kamera', sub: idle, tone: null, cardHash: '#kamera' });
@@ -1268,7 +1270,7 @@
           return T({ ent: id, title: stop || 'Ruter', sub: sub.text, subHtml: sub.html, icon: RUTER_IC[R.mode] || 'mdi:bus', tone: null, cardHash: '#ruter' });
         }
         case 'todo': {
-          if (!E.todo) return null;
+          if (!E.todo) return T({ ent: null, title: 'Gjøremål', sub: 'Velg liste', tone: null, cardHash: '#gjoremal' });
           const n = E.todos.reduce((t, id) => t + (this.n(id) || 0), 0);
           return T({ ent: E.todo, title: `${n} gjøremål`, sub: E.todos.length > 1 ? `${E.todos.length} lister` : M.name(hass, E.todo), cardHash: '#gjoremal' });
         }
@@ -1403,7 +1405,8 @@
       M.moreInfo(this, A.ent);
     }
     _tilesAt(t, side, pos, E) {
-      const c = this.config, slot = side + '-' + pos, hid = get(c, `tile_hidden.${t.id}`) || [], ord = get(c, `tile_order.${t.id}`) || [];
+      // Fiks 70.7: standardrekkefølge på Hjem (uten egen tile_order): lås · alarm til venstre, kamera før gjøremål til høyre
+      const c = this.config, slot = side + '-' + pos, hid = get(c, `tile_hidden.${t.id}`) || [], ord0 = get(c, `tile_order.${t.id}`), ord = Array.isArray(ord0) && ord0.length ? ord0 : (t.kind === 'hjem' ? ['lock', 'garage', 'alarm', 'cam', 'todo', 'ruter'] : []);
       const kinds = availKinds(E, c).filter((k) => tileSlot(c, t, k) === slot && !hid.includes(k) && seasonOk(c, t, k) && !(DYN.includes(k) && t.kind === 'aktuelt'));
       kinds.sort((a, b) => { const ia = ord.indexOf(a), ib = ord.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
       const raw = kinds.map((k) => ({ k, m: this._tileModel(k, E) })).filter((x) => x.m && !x.m.hide);
@@ -1426,8 +1429,10 @@
       const all = get(c, `swipe.${t.id}.${slot}`) ?? (t.kind === 'hjem' && slot === 'L-top');
       const stack = (k) => get(c, `tiles.${t.id}.${k}.stack`) ?? !!(STACK_DEF[t.kind] || {})[k];
       const stR = raw.filter((x) => all || x.st || stack(x.k)), useS = stR.length > 1;
-      const flat = (useS ? raw.filter((x) => !stR.includes(x)) : raw).map((x) => this._tileHTML(x.m, `ti-${tk(x)}`)).join('');
-      if (!useS) return flat;
+      const tileOf = (x) => this._tileHTML(x.m, `ti-${tk(x)}`);
+      if (!useS) return raw.map(tileOf).join('');
+      // Fiks 70.7: sveip-gruppen står der dens første kort står i rekkefølgen (kamera-sveipen over gjøremål), ikke alltid sist
+      const place = (grp) => raw.map((x) => (stR.includes(x) ? (x === stR[0] ? grp : '') : tileOf(x))).join('');
       const key = `${t.id}-${slot}`, n = stR.length;
       if (lockSig) {
         // Låse-sveip: scroll-snap-spor (touch-action: pan-x). Indeksen følger LÅSEN: ved lasting / endret oppsett → hjem-låsen;
@@ -1438,10 +1443,10 @@
         let i = homeI;
         if (prev && prev.sig === lockSig && prev.id && Date.now() - (prev.t || 0) < 60000) { const j = ids.indexOf(prev.id); if (j >= 0) i = j; }
         V[key] = { sig: lockSig, id: ids[i], t: prev && prev.sig === lockSig ? prev.t || 0 : 0 };
-        return flat + `<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw snap" data-lsw="${esc(key)}" data-n="${n}" data-i="${i}" data-ids="${esc(ids.join('|'))}"><div class="track">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`;
+        return place(`<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw snap" data-lsw="${esc(key)}" data-n="${n}" data-i="${i}" data-ids="${esc(ids.join('|'))}"><div class="track">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`);
       }
       const i = M.clamp(get(this.ui, 'sw.' + key) || 0, 0, n - 1);
-      return flat + `<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw" data-sw="${esc(key)}" data-n="${n}" data-i="${i}"><div class="track" style="transform:translateX(-${i * 100}%)">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`;
+      return place(`<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw" data-sw="${esc(key)}" data-n="${n}" data-i="${i}"><div class="track" style="transform:translateX(-${i * 100}%)">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`);
     }
     _lockSeen(lid) { const V = this._lkV || {}; Object.keys(V).forEach((k) => { if (V[k] && V[k].sig && String(V[k].sig).includes(JSON.stringify(lid))) V[k] = { ...V[k], id: lid, t: Date.now() }; }); }
     // Fiks 47 A · låse-sveipen: native scroll-snap (touch-action: pan-x) + stopPropagation (Bubble swipe-to-close / side),
@@ -1968,9 +1973,13 @@
       else {
         const rooms = this._rooms(cur), car = cur.view === 'karusell', S = this._sides(cur, rooms, car);
         const akt = isAkt(cur) ? this._aktItems(E, B) : [];
+        // Fiks 70.7: Hjem uten egne plasseringer – har høyre side ingen fliser under rommene (f.eks. Homey: ingen kamera/
+        // gjøremål), flyttes venstre sides fliser dit, så kolonnene blir like (rom · alarm til høyre).
+        const BOT = { L: this._tilesAt(cur, 'L', 'bottom', E), R: this._tilesAt(cur, 'R', 'bottom', E) };
+        if (cur.kind === 'hjem' && !BOT.R && BOT.L && !get(c, 'tiles.hjem') && S.R && S.R.length) { BOT.R = BOT.L; BOT.L = ''; }
         const col = (side) => {
           const dyn = akt.filter((x, i) => (i % 2 ? 'R' : 'L') === side).map((x) => this._tileHTML(x, 'ak-' + x.kind)).join('');
-          const top = dyn + this._tilesAt(cur, side, 'top', E), bot = this._tilesAt(cur, side, 'bottom', E);
+          const top = dyn + this._tilesAt(cur, side, 'top', E), bot = BOT[side];
           const mid = car ? this._carousel(cur, side, S[side], E) : S[side].map((r) => this._roomHTML(r, this._size(r))).join('');
           return `<div class="col">${top}${mid}${bot}</div>`;
         };

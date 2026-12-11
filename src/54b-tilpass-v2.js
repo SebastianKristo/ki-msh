@@ -226,7 +226,7 @@
       const mk = (arr, where) => arr.map((id, i) => item({ key: 'nv-' + id, icon: N.cat(id)[0], label: N.cat(id)[1], dim: where === 'off', ud: where !== 'off' ? ud('nmv', where + ':' + id, i, arr.length) : '', rows: [chips('nplace', [['bar', 'Navbar'], ['more', 'Mer'], ['off', 'Skjult']], where, `data-k="${esc(id)}"`)] })).join('');
       return grp('I navbaren', mk(N.bar, 'bar')) + grp('I Mer-menyen', mk(N.more, 'more')) + grp('Skjult', mk(N.off, 'off'))
         + grp('Utseende', seg('Bredde', 'nwidth', [['kompakt', 'Kompakt'], ['std', 'Standard'], ['full', 'Full']], c.width || 'std')
-          + tog('nflag', 'show_names', 'mdi:label', 'Vis navn under ikonene', '', !!c.show_names) + tog('nflag', 'shrink', 'mdi:arrow-collapse-vertical', 'Krymp ved scrolling', '', c.shrink !== false) + tog('nflag', 'menu_names', 'mdi:format-list-bulleted', 'Navn i Mer-menyen', '', c.menu_names !== false))
+          + tog('nflag', 'show_names', 'mdi:label', 'Vis navn under ikonene', '', !!c.show_names) + tog('nflag', 'menu_names', 'mdi:format-list-bulleted', 'Navn i Mer-menyen', '', c.menu_names !== false))
         + grp('Mini-spiller', tog('nmini', 'on', 'mdi:play-circle', 'Vis mini-spiller', 'Over navbaren når noe spiller', mini.on !== false) + tog('nmini', 'hide_in_media', 'mdi:music-off', 'Skjul i Media-popupen', '', mini.hide_in_media !== false) + tog('nmini', 'hide_in_popups', 'mdi:application-outline', 'Skjul når en popup er åpen', '', !!mini.hide_in_popups));
     }
     if (k === 'tabs') {

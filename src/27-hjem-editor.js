@@ -1369,7 +1369,7 @@
       const gaRow = `<button class="tgl" style="height:auto;min-height:56px;padding:10px 10px 10px 16px" data-a="glassanim" data-h="selection" role="switch" aria-checked="${ga}" data-key="glassanim"><span style="display:flex;align-items:center;gap:12px;min-width:0">${ic('mdi:blur', 20, `color:${ga ? 'var(--ki-text, #fafafa)' : 'var(--ki-text-lo, #696969)'}`)}<span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>Liquid Glass-animasjon</span><span style="font-size:12px;font-weight:400;color:var(--ki-text-mid, #979797)">Glass-linse når du drar eller trykker i faner og segmenter · hele dashbordet</span></span></span>${this._sw(ga)}</button>`;
       // Fiks 47 F: «Bekreftelsespille» rett under Liquid Glass-animasjon (faner-kortets config toasts, standard på; samme
       // nøkkel som GUI-editoren). Av → ingen toast-pille noe sted (MSH.toastsOn i MSH.toast).
-      const toOn = c.toasts !== false;
+      const toOn = c.toasts === true; // Fiks 70.5: av som standard
       const toRow = `<button class="tgl" style="height:auto;min-height:56px;padding:10px 10px 10px 16px" data-a="toasts" data-h="selection" role="switch" aria-checked="${toOn}" data-key="toasts"><span style="display:flex;align-items:center;gap:12px;min-width:0">${ic('mdi:message-badge-outline', 20, `color:${toOn ? 'var(--ki-text, #fafafa)' : 'var(--ki-text-lo, #696969)'}`)}<span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>Bekreftelsespille</span><span style="font-size:12px;font-weight:400;color:var(--ki-text-mid, #979797)">Hvit pille ved handlinger (f.eks. «Garasjeporten åpnes») · hele dashbordet</span></span></span>${this._sw(toOn)}</button>`;
       // Fiks 33.4: «Fanehøyde i popups» – global standard (ki-store ui.popup_tab_height) for alle popups på «Følg global»
       const ptRow = M.tabH ? `<div class="fld" data-key="ptabh">${M.tabH.editorHTML(M.tabH.global(), { global: true, label: 'Fanehøyde i popups', items: ['Oversikt', 'Varme', 'Logg'], native: 38, gear: true })}</div>` : '';
@@ -2005,7 +2005,7 @@
           if (Array.isArray(c.tab_hidden)) p.tab_hidden = c.tab_hidden.filter((x) => x !== t.id);
           return this.saveF(p);
         }
-        case 'toasts': return this.saveF({ toasts: this.F().toasts === false ? undefined : false }); // 47 F
+        case 'toasts': return this.saveF({ toasts: this.F().toasts === true ? undefined : true }); // 47 F · 70.5: av som standard, på = true
         case 'hapticdev': { this._saving = true; try { M.setHapticOff(!M.hapticOff()); } finally { this._saving = false; } return this.render(); } // Fiks 18.5: per enhet, lagres straks
         case 'glassanim': { if (M.setGlassAnim) { this._saving = true; try { M.setGlassAnim(!(M.glassAnimOn && M.glassAnimOn())); } finally { this._saving = false; } } return this.render(); } // ki-store ui.glass_anim (Fiks 17.18)
         case 'tabview': return this.saveF({ ['tab_views.' + d.k]: d.v });

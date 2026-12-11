@@ -671,11 +671,8 @@
       // åpne-animasjon. Unntak: mini-spilleren skal skjules/vises (Media-popupen / «Skjul når en popup er åpen»).
       this._onHashNav = () => this._hashSync();
       this._onResize = () => this._schedule(true);
-      this._onScroll = () => {
-        if (M.portals && M.portals().length) return; // Fiks 20.8: ingen setState mens et Tilpass-ark er åpent
-        const y = window.scrollY, d = y - (this._lastY || 0);
-        if (Math.abs(d) > 6) { const c = d > 0 && y > 60; if (c !== !!this.ui.compact) this.setUI({ compact: c }); this._lastY = y; }
-      };
+      // Fiks 70.4: navbaren og «spilles nå» krymper aldri ved scrolling (effekten er fjernet, også valget «Krymp ved scrolling»)
+      this._onScroll = () => {};
       window.addEventListener('hashchange', this._onHashNav);
       window.addEventListener('location-changed', this._onHashNav);
       window.addEventListener('popstate', this._onHashNav);
@@ -897,7 +894,7 @@
       // Liquid glass på bunnen (Fiks 3 · 7a): 64 px høy (padding 4, fane 56), ikon 22, navn 11/600, kapsel 56 × én fane
       const gRow = glass && !rail;
       const names = !!c.show_names || glass, itemH = gRow ? 56 : names ? SZ + (glass ? 16 : 10) : SZ, N_ = items.length;
-      const compact = !rail && !inline && !!this.ui.compact && c.shrink !== false;
+      const compact = false; // Fiks 70.4: ingen krymping ved scrolling
       let style;
       if (inline) style = rail ? `gap:${GAP}px` : '';
       // Fiks 55 B2: railen sentreres loddrett på dashbordflaten med CSS (fixed: 50 % = visningshøyden, + halve toppen av
@@ -1478,7 +1475,7 @@
       }
       else {
         // Følger navbarens krymping (scale .8 fra bunnen + translateY 8): samme skala, flyttet ned like mye som navbarens topp
-        const compact = !!this.ui.compact && this.config.shrink !== false, nh = this._navH || (glass ? 64 : 68);
+        const compact = false, nh = this._navH || (glass ? 64 : 68);
         const dy = compact ? nh * 0.2 + 6.4 : 0;
         pos = `left:${geo.left + geo.width / 2}px;width:${W}px;bottom:calc(var(--ki-nav-bottom, 8px) + var(--ki-nav-safe, env(safe-area-inset-bottom, 0px)) + var(--ki-nav-h, ${nh}px) + 10px);transform:translateX(-50%) translateY(calc(${dy.toFixed(1)}px + var(--mo,0px))) translate(var(--mx,0px),var(--my,0px)) scale(${compact ? 0.8 : 1})${AND ? ' translateZ(0)' : ''}`;
       }
@@ -1872,7 +1869,7 @@
           }
           if (!cancel && mx > 40) {
             this._miniRmOpen(mini, W / 3, id);
-            if (this.config.toasts !== false) M.toast('Vil du fjerne? Sveip igjen eller trykk Fjern', { icon: 'mdi:trash-can-outline' });
+            if (this.config.toasts !== false) M.toast('Vil du fjerne? Sveip igjen eller trykk Fjern', { icon: 'mdi:trash-can-outline', force: true });
             return undefined;
           }
           return this._miniRmClose(mini);
@@ -2605,7 +2602,6 @@
         <span class="gt">Visning</span>
         ${tog('Vis navn', 'show_names', !!c.show_names)}
         ${tog('Vis navn i menyen', 'menu_names', c.menu_names !== false)}
-        ${tog('Krymp ved scrolling', 'shrink', c.shrink !== false)}
         <span class="gt">Bredde</span>
         <div class="wseg">${[['kompakt', 'Kompakt'], ['std', 'Standard'], ['full', 'Full']].map(([k, l]) => `<button class="${W === k ? 'on' : ''}" aria-selected="${W === k}" data-a="nbw" data-v="${k}">${l}</button>`).join('')}</div>
         ${this._nbBottom()}

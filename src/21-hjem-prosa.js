@@ -100,7 +100,8 @@
     temp: () => null, // standard: temperaturen fra vær-entiteten
     // Felles strømpris-kilde (MSH.powerPrice, 15-strompris-kilde.js): samme sensor som strømpriskortet og sliden.
     price: (h) => (M.powerPrice ? M.powerPrice(h).entity : null),
-    watt: (h) => M.kiRomId(h, null, 'effekt') || null,
+    // KI Rom-effekten, ellers samme husets effektsensor som Strøm-popupen (AMS/HAN, KI Energi, Homey Energy …)
+    watt: (h) => M.kiRomId(h, null, 'effekt') || (M.stromEnt ? M.stromEnt(h, null, 'effekt') : null) || null,
     lights: (h) => M.kiRomId(h, null, 'lys') || null,
     lock: (h) => M.all(h, 'lock')[0] || null,
     alarm: (h) => M.all(h, 'alarm_control_panel')[0] || null,
