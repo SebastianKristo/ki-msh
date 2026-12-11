@@ -1403,7 +1403,8 @@
       M.moreInfo(this, A.ent);
     }
     _tilesAt(t, side, pos, E) {
-      const c = this.config, slot = side + '-' + pos, hid = get(c, `tile_hidden.${t.id}`) || [], ord = get(c, `tile_order.${t.id}`) || [];
+      // Fiks 70.7: standardrekkefølge på Hjem (uten egen tile_order): lås · alarm til venstre, kamera før gjøremål til høyre
+      const c = this.config, slot = side + '-' + pos, hid = get(c, `tile_hidden.${t.id}`) || [], ord0 = get(c, `tile_order.${t.id}`), ord = Array.isArray(ord0) && ord0.length ? ord0 : (t.kind === 'hjem' ? ['lock', 'garage', 'alarm', 'cam', 'todo', 'ruter'] : []);
       const kinds = availKinds(E, c).filter((k) => tileSlot(c, t, k) === slot && !hid.includes(k) && seasonOk(c, t, k) && !(DYN.includes(k) && t.kind === 'aktuelt'));
       kinds.sort((a, b) => { const ia = ord.indexOf(a), ib = ord.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
       const raw = kinds.map((k) => ({ k, m: this._tileModel(k, E) })).filter((x) => x.m && !x.m.hide);
@@ -1426,8 +1427,10 @@
       const all = get(c, `swipe.${t.id}.${slot}`) ?? (t.kind === 'hjem' && slot === 'L-top');
       const stack = (k) => get(c, `tiles.${t.id}.${k}.stack`) ?? !!(STACK_DEF[t.kind] || {})[k];
       const stR = raw.filter((x) => all || x.st || stack(x.k)), useS = stR.length > 1;
-      const flat = (useS ? raw.filter((x) => !stR.includes(x)) : raw).map((x) => this._tileHTML(x.m, `ti-${tk(x)}`)).join('');
-      if (!useS) return flat;
+      const tileOf = (x) => this._tileHTML(x.m, `ti-${tk(x)}`);
+      if (!useS) return raw.map(tileOf).join('');
+      // Fiks 70.7: sveip-gruppen står der dens første kort står i rekkefølgen (kamera-sveipen over gjøremål), ikke alltid sist
+      const place = (grp) => raw.map((x) => (stR.includes(x) ? (x === stR[0] ? grp : '') : tileOf(x))).join('');
       const key = `${t.id}-${slot}`, n = stR.length;
       if (lockSig) {
         // Låse-sveip: scroll-snap-spor (touch-action: pan-x). Indeksen følger LÅSEN: ved lasting / endret oppsett → hjem-låsen;
@@ -1438,10 +1441,10 @@
         let i = homeI;
         if (prev && prev.sig === lockSig && prev.id && Date.now() - (prev.t || 0) < 60000) { const j = ids.indexOf(prev.id); if (j >= 0) i = j; }
         V[key] = { sig: lockSig, id: ids[i], t: prev && prev.sig === lockSig ? prev.t || 0 : 0 };
-        return flat + `<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw snap" data-lsw="${esc(key)}" data-n="${n}" data-i="${i}" data-ids="${esc(ids.join('|'))}"><div class="track">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`;
+        return place(`<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw snap" data-lsw="${esc(key)}" data-n="${n}" data-i="${i}" data-ids="${esc(ids.join('|'))}"><div class="track">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`);
       }
       const i = M.clamp(get(this.ui, 'sw.' + key) || 0, 0, n - 1);
-      return flat + `<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw" data-sw="${esc(key)}" data-n="${n}" data-i="${i}"><div class="track" style="transform:translateX(-${i * 100}%)">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`;
+      return place(`<div class="swc" data-key="tsw-${esc(key)}"><div class="tsw" data-sw="${esc(key)}" data-n="${n}" data-i="${i}"><div class="track" style="transform:translateX(-${i * 100}%)">${stR.map((x) => `<div class="slot">${this._tileHTML(x.m, 'ts-' + tk(x))}</div>`).join('')}</div></div>${!all ? this._dots(n, i) : ''}</div>`);
     }
     _lockSeen(lid) { const V = this._lkV || {}; Object.keys(V).forEach((k) => { if (V[k] && V[k].sig && String(V[k].sig).includes(JSON.stringify(lid))) V[k] = { ...V[k], id: lid, t: Date.now() }; }); }
     // Fiks 47 A · låse-sveipen: native scroll-snap (touch-action: pan-x) + stopPropagation (Bubble swipe-to-close / side),

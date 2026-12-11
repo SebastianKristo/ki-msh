@@ -44,9 +44,21 @@ async function render(out, w, h, html, { alpha = false } = {}) {
   execFileSync('convert', [raw, ...(alpha ? [] : ['-background', BG, '-alpha', 'remove', '-alpha', 'off']), (alpha ? 'PNG32:' : 'PNG24:') + out]);
 }
 const sized = (s, n) => s.replace(/width="1024" height="1024"/, `width="${n}" height="${n}"`);
+// Skjold Lab-merket (Fiks 70.6): fem avrundede staver som henger ned som et skjold – lys (#F2F2EE) med gull (#D9A441) i midten
+const SK_LIGHT = '#F2F2EE', SK_GOLD = '#D9A441'; // ki-hex-ok (Skjold Lab-merkefarger)
+const skBar = (x, h, c) => `<rect x="${x}" y="0" width="3.68" height="${h}" rx="1.84" fill="${c}"/>`;
+export const SKJOLD = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.5 -0.5 30.97 34.6">${skBar(0, 17.6, SK_LIGHT)}${skBar(6.4, 26.4, SK_LIGHT)}${skBar(12.8, 33.6, SK_GOLD)}${skBar(19.2, 26.4, SK_LIGHT)}${skBar(25.6, 17.6, SK_LIGHT)}</svg>`;
+// Splash som Home Assistant/Homey: appens merke midt på, og nederst «ET PROSJEKT FRA» + Skjold Lab-merket og «SKJOLD LAB».
+// iOS fyller skjermen med det kvadratiske bildet (aspectFill) – teksten holdes smal (< 40 % av bredden) så den aldri kuttes.
 const splash = (w, h, bg) => {
-  const m = Math.round(Math.min(w, h) * 0.3); // merket ~30 % av korteste side
-  return `<div style="width:${w}px;height:${h}px;background:${bg};display:grid;place-items:center">${sized(svg('9 8.5 46 46', MARK), m)}</div>`;
+  const s = Math.min(w, h), m = Math.round(s * (w === h ? 0.115 : 0.26)); // merket ~26 % av telefonbredden (kvadratet beskjæres til skjermen)
+  const u = h / 844; // 1 pt på en iPhone (bildet fyller skjermhøyden)
+  const foot = `<div style="position:absolute;left:0;right:0;bottom:${Math.round(h * 0.075)}px;display:flex;flex-direction:column;align-items:center;gap:${Math.round(6 * u)}px;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif">
+    <div style="font-size:${Math.round(13 * u)}px;font-weight:700;letter-spacing:.06em;color:#8e8e93">ET PROSJEKT FRA</div>
+    <div style="display:flex;align-items:center;gap:${Math.round(8 * u)}px;font-size:${Math.round(22 * u)}px;letter-spacing:.02em;color:${SK_LIGHT};line-height:1">
+      <span style="display:block;width:${Math.round(20 * u)}px;height:${Math.round(22 * u)}px">${SKJOLD.replace('<svg ', '<svg width="100%" height="100%" ')}</span>
+      <span><b style="font-weight:700">SKJOLD</b> <span style="font-weight:400">LAB</span></span></div></div>`; // ki-hex-ok
+  return `<div style="position:relative;width:${w}px;height:${h}px;background:${bg};display:grid;place-items:center">${sized(svg('9 8.5 46 46', MARK), m)}${foot}</div>`;
 };
 
 // app/assets (kilder, som @capacitor/assets bruker)
