@@ -118,7 +118,7 @@
       toastEl.attachShadow({ mode: 'open' });
       slot.appendChild(toastEl);
     }
-    const nb = document.querySelector('.msh-navbar-portal'), navOn = !!(nb && nb.shadowRoot && nb.shadowRoot.querySelector('nav.nb')) && !document.querySelector('.msh-portal[data-tilpass]');
+    const nb = document.querySelector('.msh-navbar-portal'), navOn = !!(nb && nb.shadowRoot && nb.shadowRoot.querySelector('nav.nb')) && !slot.querySelector('.msh-portal[data-tilpass]') && !document.querySelector('.msh-portal[data-tilpass]');
     const R = (M.dashRect && M.dashRect()) || { left: 0, width: innerWidth };
     const can = undo && TPS.hist.length;
     Object.assign(toastEl.style, { position: 'fixed', zIndex: '9700', left: Math.round(R.left + 16) + 'px', width: Math.round(Math.min(R.width - 32, 408)) + 'px', bottom: `calc(${navOn ? 100 : 24}px + env(safe-area-inset-bottom, 0px))`, pointerEvents: 'auto' });
@@ -309,6 +309,7 @@
     :host{font-family:${M.FONT};color:var(--ki-text, #fafafa)}
     .sh.tp{background:${BG_}!important}
     .body{gap:16px!important;padding:0 0 150px}
+    ki-customize-center{display:flex;flex-direction:column;gap:16px}
     .top{position:sticky;top:0;z-index:3;background:${BG_};display:flex;flex-direction:column;gap:12px;padding:8px 0 10px;margin:0 -2px}
     .hrow{display:flex;align-items:center;gap:12px;padding:0 4px}
     .ht{flex:1;font-size:30px;font-weight:600;letter-spacing:-.02em}

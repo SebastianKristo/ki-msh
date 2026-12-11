@@ -233,6 +233,7 @@
     const info = M.kiEnergi ? safe(() => M.kiEnergi(card), null) : null;
     S.installert = info ? info.installert : !!st;
     S.venter = info ? info.venter : (!st || st.state === 'unavailable');
+    S.mangler = st && st.attributes ? st.attributes.mangler || '' : ''; // Homey: KI Energi-appen uten Energimotor-enhet
     return S;
   }
   // Setningen under statusen (4.0)
@@ -247,7 +248,9 @@
       case 'critical': return 'Timen går over grensen. Slå av det du kan.';
       case 'fallback': return 'Styrer etter fast reserve til måleren svarer igjen.';
       case 'off': return 'Ingenting styres. Slå på under Oppsett → Motor.';
-      default: return S.venter
+      default: return S.mangler === 'energimotor'
+        ? 'KI Energi mangler Energimotor-enheten. Legg den til i Homey: + → Ny enhet → KI Energi → Energimotor.'
+        : S.venter
         ? `Venter på KI Energi.${S.installert ? ' Integrasjonen svarer ikke akkurat nå.' : ''}`
         : 'Motoren har ikke rapportert ennå. Verdiene fylles inn ved neste runde.';
     }
