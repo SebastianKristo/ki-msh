@@ -3,6 +3,8 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## 1.13.2 · Spoling med pilene i Homey-appen
+- **Homey-apper med Homey-konto:** en Web API-klient får bare `homey.app.readonly`, så innstillingene til appene (KI Strøm, Smart utelys …) kunne ikke endres. Nå kan du legge til en API-nøkkel (med «Apper») på en konto-Homey: Innstillinger → Homey-apper → «Legg til API-nøkkel». Nøkkelen sjekkes mot Homeyen og brukes som økt, hjemme og ute. Appens egen side tilbyr nøkkelen når et kall mangler tilgang.
+- Onboarding (Homey-klient): kryss av for alle scopes, og forklaring om apper.
 - **Homey-høyttalere/TV:** `speaker_position` som kan settes gir nå spolestøtte (SEEK), så hold ◀/▶ (spolepillen), −10/+10 i mini-spilleren og ⟲/⟳ i Rom virker – `media_seek` skriver `speaker_position`.
 - **Pilene på touch (iPad):** `touch-action: none` på spoleknappene, så iOS ikke avbryter holdet (pointercancel) før pillen åpnes.
 

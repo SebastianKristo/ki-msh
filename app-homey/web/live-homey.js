@@ -164,11 +164,14 @@ export async function cloudHomeys() {
     return { homeyId: id, name: h.name || 'Homey', local, remote: h.remoteUrlForwarded || h.remoteUrl || remoteUrl(id), url: local || h.remoteUrl || remoteUrl(id), kind: 'cloud', token: '', model: h.modelName || h.modelId || '', platform: h.platform || '', role: h.role || '' };
   }).filter((h) => h.homeyId);
   const list = lsGet(HOMEYS_KEY, []);
-  out.forEach((h) => { if (!list.some((x) => x && x.homeyId === h.homeyId && x.kind === 'key')) remember(h); });
+  // Behold en API-nøkkel brukeren har lagt til på en konto-Homey (gir tilgang til apper, se kiHomeySteder.nokkel)
+  out.forEach((h) => { if (list.some((x) => x && x.homeyId === h.homeyId && x.kind === 'key')) return; const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h); });
   return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
 }
 // Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
 async function cloudSession(a) {
+  // Konto-Homey med egen API-nøkkel: nøkkelen er økta (Web API-klienter får bare homey.app.readonly – nøkkelen kan ha «Apper»)
+  if (a.key) { const n = { ...a, token: a.key, url: await pickUrl(a) }; lsSet(AUTH_KEY, n); remember(n); return n; }
   const jwt = await athom('POST', '/delegation/token?audience=homey', {});
   const url = await pickUrl(a);
   const r = await withTimeout(fetch(url + '/api/manager/users/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ token: jwt }) }), 15000, 'Homey svarer ikke');
@@ -593,14 +596,15 @@ export async function connect(onChange, opts) {
   // Eldre innlogging (før flere Homeyer): lokal adresse + skyadresse fra Homey-ID-en, og inn i lista
   if (!auth.kind) { auth = { ...auth, kind: 'key', local: auth.local || auth.url, remote: auth.remote || remoteUrl(auth.homeyId) }; lsSet(AUTH_KEY, auth); remember(auth); }
   // Sky-Homey uten økt (nettopp valgt i «Bytt sted») → ny økt; ellers lokal adresse hjemme og skyen ute
-  if (auth.kind === 'cloud' && !auth.token) auth = await cloudSession(auth);
+  if (auth.kind === 'cloud' && auth.key && auth.token !== auth.key) auth = await cloudSession(auth);
+  else if (auth.kind === 'cloud' && !auth.token) auth = await cloudSession(auth);
   else if (!opts.fixedUrl) { const u = await pickUrl(auth); if (u !== auth.url) { auth = { ...auth, url: u }; lsSet(AUTH_KEY, auth); } }
   let url = auth.url, token = auth.token;
   const call = async (m, p, b) => {
     try { return await api(url, token, m, p, b); }
     catch (e) {
       // Utløpt sky-økt: hent en ny én gang og prøv igjen
-      if (!(e instanceof InvalidAuth) || auth.kind !== 'cloud') throw e;
+      if (!(e instanceof InvalidAuth) || auth.kind !== 'cloud' || auth.key) throw e;
       auth = await cloudSession({ ...auth, token: '' }); url = auth.url; token = auth.token;
       return api(url, token, m, p, b);
     }
@@ -613,6 +617,16 @@ export async function connect(onChange, opts) {
       sky: () => !!(auth.remote && url === auth.remote),
       bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
       leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
+      // API-nøkkel på denne Homeyen (Homey-apper: innstillinger og appenes eget API). Sjekkes mot Homeyen før lagring.
+      nokkel: async (key) => {
+        key = String(key || '').trim();
+        if (!key) throw new Error('Lim inn API-nøkkelen');
+        await api(url, key, 'GET', 'manager/apps/app/');
+        const n = { ...auth, token: key, ...(auth.kind === 'cloud' ? { key } : {}) };
+        lsSet(AUTH_KEY, n); remember(n);
+        location.reload();
+      },
+      harNokkel: () => auth.kind !== 'cloud' || !!auth.key,
     };
   }
   const ids = lsGet(IDS_KEY, {});

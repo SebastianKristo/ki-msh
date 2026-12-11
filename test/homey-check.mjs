@@ -171,6 +171,18 @@ let fc = null; await hass.connection.subscribeMessage((x) => { fc = x; }, { type
 await new Promise((r) => setTimeout(r, 50));
 ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'weather.home fra met.no + timesprognose via subscribe_forecast');
 
+// Fiks 69.2 · Homey-konto + API-nøkkel: nøkkelen brukes som økt (ingen delegering), utløpt/feil nøkkel gir ikke ny konto-økt
+{
+  const prev = localStorage.getItem('ki-homey-auth');
+  localStorage.setItem('ki-homey-auth', JSON.stringify({ kind: 'cloud', homeyId: 'abc123', name: 'Homey Pro', url: 'http://homey.test', local: 'http://homey.test', remote: 'https://abc123.connect.athom.com', token: '', key: 'key-123' }));
+  reset();
+  const lk = await H.connect(() => {}, { noSocket: true });
+  const au = JSON.parse(localStorage.getItem('ki-homey-auth'));
+  ok(lk.current().states['light.taklampe'] && au.token === 'key-123' && au.key === 'key-123' && !calls.some((c) => /delegation|users\/login/.test(c.p)) && calls.filter((c) => c.p !== 'manager/system/ping').every((c) => c.auth === 'Bearer key-123'), 'konto-Homey med API-nøkkel: nøkkelen er økta (apper kan endres), ingen konto-delegering', au);
+  lk.close && lk.close();
+  localStorage.setItem('ki-homey-auth', prev);
+}
+
 // Ende til ende: hele dashbordet (app-homey/www) mot den falske Homey-en
 const www = join(root, 'app-homey', 'www');
 if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
@@ -279,6 +291,18 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   const lt = await deepTxt();
   ok(/Homey-apper/.test(lt) && /Mine apper/.test(lt) && /Smart utelys/.test(lt) && /ESPHome Relévifte/.test(lt) && /Philips Hue/.test(lt) && /Krasjet/.test(lt), 'Innstillinger i Homey-appen → Homey-apper (mine apper øverst, status)');
   await page.screenshot({ path: join(root, 'docs', 'homey-apper.png') });
+  ok(!/Legg til API-nøkkel/.test(lt), 'innlogget med API-nøkkel: ingen nøkkel-rad');
+  // Homey-konto uten nøkkel (bare homey.app.readonly): rad «Legg til API-nøkkel» → ark → kiHomeySteder.nokkel(verdi)
+  await page.evaluate(() => { const S = window.kiHomeySteder; window.__kk = null; S.__h = S.harNokkel; S.__n = S.nokkel; S.harNokkel = () => false; S.nokkel = async (k) => { window.__kk = k; }; });
+  await deepClick('[data-a="refresh"]'); await page.waitForTimeout(900);
+  ok(/Legg til API-nøkkel/.test(await deepTxt()), 'Homey-konto: Homey-apper viser «Legg til API-nøkkel»');
+  ok(await deepClick('[data-a="hkey"]'), 'trykk på nøkkel-raden');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { let el = null; const walk = (r) => { if (el) return; el = r.querySelector('input[data-f="hk"]'); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot && !el) walk(e.shadowRoot); }); }; walk(document); el.value = ' ny-nokkel '; });
+  await deepClick('[data-a="hksave"]'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => window.__kk) === ' ny-nokkel ', 'arket sender nøkkelen til kiHomeySteder.nokkel');
+  await page.evaluate(() => { const S = window.kiHomeySteder; S.harNokkel = S.__h; S.nokkel = S.__n; });
+  await deepClick('[data-a="__psx"]'); await deepClick('[data-a="refresh"]'); await page.waitForTimeout(900);
   ok(await deepClick('[data-a="app"][data-v="no.kristo.esphomefan"]'), 'åpne en app uten egen side');
   await page.waitForTimeout(900);
   const et = await deepTxt();

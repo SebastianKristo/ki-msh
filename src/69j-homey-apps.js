@@ -18,7 +18,27 @@
   const isHomey = (h) => !!(h && h.config && h.config.platform === 'homey');
   const STATE = { running: ['Kjører', 'Running'], starting: ['Starter', 'Starting'], stopping: ['Stopper', 'Stopping'], stopped: ['Stoppet', 'Stopped'], crashed: ['Krasjet', 'Crashed'] };
   const stateTxt = (a) => (a.enabled === false ? T('Slått av', 'Disabled') : T(...(STATE[a.state] || [a.state, a.state])));
-  const noAccess = (e) => /403|tilgang|access/i.test(String((e && (e.message || e.code)) || e));
+  const noAccess = (e) => /403|tilgang|access|scope/i.test(String((e && (e.message || e.code)) || e));
+  /* Fiks 69.2 · Homey-konto (Web API-klient) gir bare homey.app.readonly – innstillinger og appenes eget API krever en
+   * API-nøkkel med «Apper». kiHomeySteder.nokkel(key) legger nøkkelen på denne Homeyen (sjekkes mot Homeyen, så reload). */
+  const keyS = () => window.kiHomeySteder || null;
+  const needKey = () => { const S = keyS(); return !!(S && S.harNokkel && !S.harNokkel()); };
+  const KEY_ROW = () => ui.row({ a: 'hkey', icon: 'mdi:key-variant', iconBg: 'var(--orange,#f2b573)', title: T('Legg til API-nøkkel', 'Add API key'), sub: T('Homey-kontoen gir bare lesetilgang til apper. Med en API-nøkkel kan du endre innstillingene til appene.', 'The Homey account only gives read access to apps. With an API key you can change the apps’ settings.'), chev: true, key: 'hkey' });
+  const keyBtn = () => (keyS() && keyS().nokkel ? ui.btn(T('Legg til API-nøkkel', 'Add API key'), 'hkey', null, 'sm', 'mdi:key-variant') : '');
+  const keySheet = (c) => {
+    const S = keyS();
+    if (!S || !S.nokkel) return;
+    c.sheet({
+      title: T('API-nøkkel for Homey-apper', 'API key for Homey apps'),
+      html: `<div class="mut" style="margin:0 4px 10px">${esc(T('Lag en nøkkel på my.homey.app → Innstillinger → API-nøkler. Kryss av for «Apper» (og gjerne alt annet), og lim den inn her. Nøkkelen brukes for denne Homeyen, både hjemme og ute.', 'Create a key at my.homey.app → Settings → API keys. Tick “Apps” (and preferably everything else) and paste it here. The key is used for this Homey, at home and away.'))}</div>${ui.field({ f: 'hk', label: T('API-nøkkel', 'API key'), ph: 'xxxxxxxx-xxxx-…', mono: true })}<div class="bts">${ui.btn(T('Lagre', 'Save'), 'hksave', null, 'pk')}</div>`,
+      onAct: (x, b) => {
+        if (x !== 'hksave') return false;
+        const v = (b.closest('.psc').querySelector('[data-f="hk"]') || {}).value || '';
+        S.nokkel(v).catch((e) => { M.haptic('failure'); M.toast(noAccess(e) ? ACCESS() : String((e && e.message) || e), { type: 'error' }); });
+        return false;
+      },
+    });
+  };
   const ACCESS = () => T('API-nøkkelen mangler tilgangen «Apper». Lag en ny nøkkel på my.homey.app → Innstillinger → API-nøkler med «Apper» krysset av.', 'The API key lacks the “Apps” permission. Create a new key at my.homey.app → Settings → API keys with “Apps” ticked.');
   const appIcon = (a, s) => (a.icon ? `<img src="${esc(a.icon)}" alt="" style="width:${s}px;height:${s}px;object-fit:contain" onerror="this.replaceWith(document.createTextNode(''))">` : ui.ic(a.mine ? 'mdi:puzzle-star' : 'mdi:puzzle', s));
   let cache = null; // applisten (fersk ved hver åpning av lista)
@@ -69,7 +89,7 @@
     async load(c) { cache = await c.ws('homey/apps'); c.state.apps = cache; },
     render(c) {
       const st = c.state;
-      if (st.__err) return ui.empty('mdi:alert-circle-outline', noAccess(st.__err) ? ACCESS() : st.__err, `<div class="bts">${ui.btn(T('Prøv igjen', 'Try again'), 'retry', null, 'sm')}</div>`);
+      if (st.__err) return ui.empty('mdi:alert-circle-outline', noAccess(st.__err) ? ACCESS() : st.__err, `<div class="bts">${ui.btn(T('Prøv igjen', 'Try again'), 'retry', null, 'sm')}${keyBtn()}</div>`);
       if (!st.apps) return ui.spin();
       const q = String(st.q || '').trim().toLowerCase();
       const list = st.apps.filter((a) => !q || a.name.toLowerCase().includes(q) || a.id.toLowerCase().includes(q));
@@ -80,7 +100,7 @@
         right: `${a.state === 'crashed' ? ui.badge('!', true) : ''}${a.updateAvailable ? `<span class="mut">${esc(T('Oppdatering', 'Update'))}</span>` : ''}`,
       }).replace('<span class="ht">', `<span class="hi" style="${a.color ? `background:${esc(a.color)};color:var(--ki-on-accent, #2a1720)` : ''}">${appIcon(a, 22)}</span><span class="ht">`); // ki-hex-ok
       const mine = list.filter((a) => a.mine), other = list.filter((a) => !a.mine);
-      return `${ui.field({ f: 'q', value: st.q || '', ph: T('Søk i apper', 'Search apps'), type: 'search' })}
+      return `${needKey() ? ui.group(KEY_ROW(), 'g-key') : ''}${ui.field({ f: 'q', value: st.q || '', ph: T('Søk i apper', 'Search apps'), type: 'search' })}
         ${mine.length ? ui.sec(T('Mine apper', 'My apps')) + ui.group(mine.map(row), 'g-mine') : ''}
         ${other.length ? ui.sec(T('Andre apper', 'Other apps')) + ui.group(other.map(row), 'g-other') : ''}
         ${!list.length ? ui.empty('mdi:puzzle-outline', q ? T('Ingen apper passer søket', 'No apps match the search') : T('Ingen apper', 'No apps')) : ''}`;
@@ -89,6 +109,7 @@
     act(c, a, el) {
       if (a === 'refresh') { c.state.apps = null; c.render(); return c.ws('homey/apps').then((r) => { cache = r; c.state.apps = r; c.render(); }); }
       if (a === 'app') return c.push('homey-app', { id: el.dataset.v });
+      if (a === 'hkey') return keySheet(c);
     },
   });
 
@@ -120,7 +141,7 @@
       ], 'g-st');
       const page = a.page ? ui.group(ui.row({ a: 'page', title: T('Åpne innstillinger', 'Open settings'), sub: T('Appens egen innstillingsside', "The app's own settings page"), icon: 'mdi:cog', chev: true, key: 'pg' }), 'g-pg') : '';
       let vals;
-      if (st.valsErr) vals = ui.empty('mdi:lock-outline', noAccess(st.valsErr) ? ACCESS() : c.errText(st.valsErr));
+      if (st.valsErr) vals = ui.empty('mdi:lock-outline', noAccess(st.valsErr) ? ACCESS() : c.errText(st.valsErr), noAccess(st.valsErr) ? `<div class="bts">${keyBtn()}</div>` : '');
       else if (!st.vals) vals = ui.spin();
       else {
         const keys = Object.keys(st.vals).sort();
@@ -128,11 +149,12 @@
         vals += `<div class="bts">${ui.btn(T('Ny verdi', 'New value'), 'add', null, 'sm', 'mdi:plus')}</div>`;
       }
       const store = a.origin === 'appstore' ? ui.group(ui.row({ a: 'store', title: T('Vis i Homey App Store', 'View in the Homey App Store'), icon: 'mdi:storefront-outline', ext: true, key: 'store' }), 'g-store') : '';
-      return `${head}${page}${ui.sec(T('Lagrede verdier', 'Stored values'))}<div class="mut" style="margin:-4px 4px 4px">${esc(T('Det appen har lagret (Homey.settings). Endringer lagres når du går ut av feltet.', 'What the app has stored (Homey.settings). Changes are saved when you leave the field.'))}</div>${vals}${store}`;
+      return `${needKey() ? ui.group(KEY_ROW(), 'g-key') : ''}${head}${page}${ui.sec(T('Lagrede verdier', 'Stored values'))}<div class="mut" style="margin:-4px 4px 4px">${esc(T('Det appen har lagret (Homey.settings). Endringer lagres når du går ut av feltet.', 'What the app has stored (Homey.settings). Changes are saved when you leave the field.'))}</div>${vals}${store}`;
     },
     async act(c, a, el, args) {
       const id = args.id, app = appOf(id);
       if (a === 'page') return c.push('homey-app-page', { id });
+      if (a === 'hkey') return keySheet(c);
       if (a === 'store') { M.haptic('light'); return window.open('https://homey.app/a/' + encodeURIComponent(id), '_blank'); }
       if (a === 'enable') {
         const on = app.enabled === false;
@@ -308,7 +330,11 @@
         if (e.source !== fr.contentWindow) return; // bare vår egen iframe
         const d = e.data;
         if (!d || d.kiHomey !== 1 || typeof d.op !== 'string') return;
-        run(d.op, Array.isArray(d.args) ? d.args : []).then((v) => reply(d, v), (er) => reply(d, null, c.errText(er)));
+        run(d.op, Array.isArray(d.args) ? d.args : []).then((v) => reply(d, v), (er) => {
+          // Mangler tilgang (Homey-konto uten API-nøkkel): si hvorfor og tilby nøkkelen – én gang per side
+          if (noAccess(er) && !st.keyHint) { st.keyHint = true; M.haptic('failure'); if (needKey()) keySheet(c); else M.toast(ACCESS(), { type: 'error' }); }
+          reply(d, null, c.errText(er));
+        });
       };
       window.addEventListener('message', onMsg);
       const stop = new MutationObserver(() => { if (!fr.isConnected) { window.removeEventListener('message', onMsg); stop.disconnect(); } });
