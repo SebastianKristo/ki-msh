@@ -2005,7 +2005,7 @@
           if (Array.isArray(c.tab_hidden)) p.tab_hidden = c.tab_hidden.filter((x) => x !== t.id);
           return this.saveF(p);
         }
-        case 'toasts': return this.saveF({ toasts: this.F().toasts === false ? undefined : false }); // 47 F
+        case 'toasts': return this.saveF({ toasts: this.F().toasts === true ? undefined : true }); // 47 F · 70.5: av som standard, på = true
         case 'hapticdev': { this._saving = true; try { M.setHapticOff(!M.hapticOff()); } finally { this._saving = false; } return this.render(); } // Fiks 18.5: per enhet, lagres straks
         case 'glassanim': { if (M.setGlassAnim) { this._saving = true; try { M.setGlassAnim(!(M.glassAnimOn && M.glassAnimOn())); } finally { this._saving = false; } } return this.render(); } // ki-store ui.glass_anim (Fiks 17.18)
         case 'tabview': return this.saveF({ ['tab_views.' + d.k]: d.v });

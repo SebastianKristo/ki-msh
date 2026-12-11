@@ -672,7 +672,7 @@ export function buildModel(raw, ids, now) {
   vals(raw.users).forEach((u) => {
     if (u.enabled === false) return;
     const eid = A.get('u:' + u.id, 'person.' + slug(u.name));
-    const pic = u.avatar ? (/^https?:/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
+    const pic = u.avatar ? (/^(https?:|data:)/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
     put(eid, { state: u.present === false ? 'not_home' : u.present === true ? 'home' : 'unknown', attributes: { friendly_name: u.name, user_id: u.id, entity_picture: pic, asleep: u.asleep, id: slug(u.name) }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'user', id: u.id });
   });

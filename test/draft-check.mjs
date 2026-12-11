@@ -66,6 +66,7 @@ async function boot(userData) {
     window.__card = (tag) => window.__all().find((e) => e.localName === tag && e.isConnected && !(e._config && e._config.embedded));
     window.__wait = (ms) => new Promise((q) => setTimeout(q, ms));
     window.__haps = []; window.addEventListener('haptic', (e) => window.__haps.push(e.detail));
+    window.MSH.toastsOn = () => true; // Fiks 70.5: pillen er av som standard – denne testen sjekker «Lagret» med pillen på
     window.__toasts = []; new MutationObserver(() => { const t = window.MSH.overlayRoot().querySelector('#msh-toast'); if (t && window.__toasts[window.__toasts.length - 1] !== t.textContent) window.__toasts.push(t.textContent); }).observe(window.MSH.overlayRoot(), { childList: true });
     window.__sets.length = 0;
   });

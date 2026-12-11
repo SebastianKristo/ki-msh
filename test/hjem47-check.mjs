@@ -343,7 +343,10 @@ async function page(width) {
   const p = await page();
   const r = await p.evaluate(async () => {
     const M = window.MSH, H = window.mkHass();
-    const c = await window.mount({ card_id: 'ki-home-faner', tabs: { hjem: { auto_fill: false, cards: ['garage', 'rom:stue'] } } }, H);
+    // Fiks 70.5: standard AV – uten toasts i config vises ingen pille (feil vises fortsatt)
+    const c0 = await window.mount({ card_id: 'ki-home-faner', tabs: { hjem: { auto_fill: false, cards: ['garage'] } } }, H);
+    const defOff = !M.toastsOn() && c0.config.toasts !== true; c0.remove();
+    const c = await window.mount({ card_id: 'ki-home-faner', toasts: true, tabs: { hjem: { auto_fill: false, cards: ['garage', 'rom:stue'] } } }, H);
     const pill = () => { const t = M.overlayRoot().querySelector('#msh-toast'); return !!t && t.style.opacity === '1' && !t.__out; };
     const hide = () => { const t = M.overlayRoot().querySelector('#msh-toast'); if (t) t.remove(); };
     hide(); M.toast('Test på'); const on = pill(); hide();
@@ -377,15 +380,16 @@ async function page(width) {
     const sw2 = M.portals().flatMap((pp) => deep('[data-key="toasts"]', pp.shadowRoot || pp))[0]; if (sw2) sw2.click(); await window.W(800);
     hide(); M.toast('Igjen'); const back = pill(); hide();
     ed.close();
-    return { on, order, label, cfgOff, afterTile, afterAll, errShown, act, gui: gui && [gui.type, gui.label, gui.default], sec, back, cfgBack: c.config.toasts };
+    return { defOff, on, order, label, cfgOff, afterTile, afterAll, errShown, act, gui: gui && [gui.type, gui.label, gui.default], sec, back, cfgBack: c.config.toasts };
   });
-  ok('F: standard på – toast-pillen vises', r.on, r);
+  ok('F: standard av (Fiks 70.5) – ingen bekreftelsespille uten toasts: true', r.defOff, r);
+  ok('F: slått på – toast-pillen vises', r.on, r);
   ok('F: Tilpass Hjem → Faner: «Bekreftelsespille» rett under «Liquid Glass-animasjon»', JSON.stringify(r.order) === '["glassanim","toasts"]' && /Bekreftelsespille/.test(r.label || ''), r);
-  ok('F: av → toasts: false i config', r.cfgOff === false, r.cfgOff);
+  ok('F: av → toasts ikke true i config (standard av)', r.cfgOff !== true, r.cfgOff);
   ok('F: av → ingen toast-pille noe sted (Hjem-flis, MSH.toast, hjemToast, klimaToast)', !r.afterTile && !r.afterAll, r);
   ok('F: haptic og selve handlingen påvirkes ikke', r.act.calls === 1 && r.act.hp >= 1, r.act);
-  ok('F: GUI-editoren: samme nøkkel (toasts, boolean, standard på) under Faner etter Liquid Glass-animasjon', r.gui && r.gui[0] === 'boolean' && r.gui[2] === true && r.sec && r.sec.indexOf('Bekreftelsespille') === r.sec.indexOf('Liquid Glass-animasjon') + 1, [r.gui, r.sec]);
-  ok('F: på igjen → pillen vises', r.back && r.cfgBack !== false, r);
+  ok('F: GUI-editoren: samme nøkkel (toasts, boolean, standard av) under Faner etter Liquid Glass-animasjon', r.gui && r.gui[0] === 'boolean' && r.gui[2] === false && r.sec && r.sec.indexOf('Bekreftelsespille') === r.sec.indexOf('Liquid Glass-animasjon') + 1, [r.gui, r.sec]);
+  ok('F: på igjen → pillen vises', r.back && r.cfgBack === true, r);
   out.push(`  (feilmeldinger vises fortsatt med toasts av: ${r.errShown})`);
   await p.close();
 }

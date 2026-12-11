@@ -6,7 +6,8 @@
 - **Navbar og «spilles nå»:** krymper ikke lenger når du scroller (effekten og valget «Krymp ved scrolling» er fjernet).
 - **Bekreftelsespiller** («Alle lys slått av», «Lagret» …) er av som standard. Feilmeldinger vises fortsatt; pillen kan slås på igjen i Tilpass Hjem → Faner.
 - **Prosa:** «og vi bruker … W» bruker husets effektmåler også uten KI Rom (AMS/HAN, KI Energi, Homey) – samme sensor som Strøm-popupen.
-- **Modellen:** valg for Hjem-visning (Standard/Fliser), og Homey-demoen har strømmåler og strømpris.
+- **Modellen:** valg for Hjem-visning (Standard/Fliser), og Homey-demoen har strømmåler, strømpris og tre personer med bilder.
+- **Homey:** profilbilder som data-URI vises (ikke bare nettadresser).
 
 ## 1.13.5 · Fliser – ny Hjem-visning, ny navbar og ingen zoom
 - **Fliser:** ny Hjem-visning med rutenett – lås og alarm som piller, rom med temperatur, fukt og termostat-stepper, strømpris med søyler, vær med kurve, musikk (rosa når den spiller, spill/pause), støvsuger (Start/Stopp), alle lys (gul når noe er på, bryter), elbil (rekkevidde og batteri) og ventilasjon (nivå 1–3). Etasjefanene viser romflisene i etasjen. Alt fylles ut automatisk fra Home Assistant / Homey.
