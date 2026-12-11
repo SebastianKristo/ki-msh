@@ -12,6 +12,7 @@
 - **Modellen:** valg for Hjem-visning (Standard/Fliser), og Homey-demoen har strømmåler, strømpris og tre personer med bilder.
 - **Homey:** profilbilder som data-URI vises (ikke bare nettadresser).
 - **Homey – eget navn, ikon og bakgrunnsfarge per Homey:** blyanten ved hver Homey i «Velg Homey» og i Innstillinger → Homeyer åpner «Tilpass <Homey>». Vises i «Bytt sted», Innstillinger og som stedsnavn. Lagres i appen (egen nøkkel), så en ny innlogging visker det ikke ut.
+- **Homey – Klima finner KI Energi:** app-ID-en leses også fra `driverUri`/`ownerUri` (noen svar har bare drivernavnet i `driverId`, så KI Energi ble aldri funnet), og Energimotoren kjennes på `ki_motor_status`. Er appen ikke installert på Homeyen, står det det i stedet for «Venter på KI Energi», og knappen åpner Homey-apper (ikke «Finnes ikke i Homey-appen»). Teksten er nå også på engelsk.
 - **Homey – flere Homeyer fra kontoen:** en ny innlogging fjerner aldri Homeyer fra lista, og Homeyer som aldri er logget inn får ikke lenger den forrige Homeyens innlogging. Etter innloggingen står det hvilken Homey du fikk tilgang til – og om Homey-innloggingen ga samme Homey igjen (velg en annen i lista i innloggingen).
 
 ## 1.13.5 · Fliser – ny Hjem-visning, ny navbar og ingen zoom

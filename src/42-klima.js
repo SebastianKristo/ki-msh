@@ -234,6 +234,7 @@
     S.installert = info ? info.installert : !!st;
     S.venter = info ? info.venter : (!st || st.state === 'unavailable');
     S.mangler = st && st.attributes ? st.attributes.mangler || '' : ''; // Homey: KI Energi-appen uten Energimotor-enhet
+    { const h = (card && (card.hass || card._hass)) || M.lastHass; S.homey = !!(h && h.config && h.config.platform === 'homey'); } // Fiks 70.11
     return S;
   }
   // Setningen under statusen (4.0)
@@ -248,8 +249,12 @@
       case 'critical': return 'Timen går over grensen. Slå av det du kan.';
       case 'fallback': return 'Styrer etter fast reserve til måleren svarer igjen.';
       case 'off': return 'Ingenting styres. Slå på under Oppsett → Motor.';
-      default: return S.mangler === 'energimotor'
+      default: return S.mangler === 'app'
+        ? 'KI Energi-appen er ikke installert på denne Homeyen. Installer den fra Homey App Store for å styre strømmen.'
+        : S.mangler === 'energimotor'
         ? 'KI Energi mangler Energimotor-enheten. Legg den til i Homey: + → Ny enhet → KI Energi → Energimotor.'
+        : S.venter && S.homey
+        ? 'Fant ikke KI Energi på denne Homeyen.'
         : S.venter
         ? `Venter på KI Energi.${S.installert ? ' Integrasjonen svarer ikke akkurat nå.' : ''}`
         : 'Motoren har ikke rapportert ennå. Verdiene fylles inn ved neste runde.';
@@ -307,7 +312,7 @@
           <div class="tx">
             <div class="stt">${esc(Z.t)}</div>
             <div class="sen">${sentence(S)}</div>
-            ${S.zone === 'none' && S.venter ? `<button class="setup press" data-act="nav" data-path="${esc(M.KI_ENERGI_OPPSETT || '/config/integrations/integration/ki_energi')}" data-haptic="light">${M.icon('mdi:cog-outline', 14)}Sett opp KI Energi</button>` : ''}
+            ${S.zone === 'none' && S.venter ? `<button class="setup press" data-act="nav" data-path="${esc(M.KI_ENERGI_OPPSETT || '/config/integrations/integration/ki_energi')}" data-haptic="light">${M.icon(S.homey ? 'mdi:puzzle-outline' : 'mdi:cog-outline', 14)}${S.homey ? 'Homey-apper' : 'Sett opp KI Energi'}</button>` : ''}
             <div class="ml">${M.icon('mdi:clock-outline', 14)}<span class="num">${S.minLeft != null ? Math.round(S.minLeft) : '–'} min igjen av timen</span></div>
           </div>
         </div>
@@ -332,7 +337,7 @@
       const st = mapId(ST), crit = S.zone === 'critical';
       const minTxt = `${S.minLeft != null ? Math.round(S.minLeft) : '–'} min igjen av timen`;
       const ml = `<div class="ml">${M.icon('mdi:clock-outline', 14)}<span class="num">${minTxt}</span></div>`;
-      const setup = S.zone === 'none' && S.venter ? `<button class="setup press" data-act="nav" data-path="${esc(M.KI_ENERGI_OPPSETT || '/config/integrations/integration/ki_energi')}" data-haptic="light">${M.icon('mdi:cog-outline', 14)}Sett opp KI Energi</button>` : '';
+      const setup = S.zone === 'none' && S.venter ? `<button class="setup press" data-act="nav" data-path="${esc(M.KI_ENERGI_OPPSETT || '/config/integrations/integration/ki_energi')}" data-haptic="light">${M.icon(S.homey ? 'mdi:puzzle-outline' : 'mdi:cog-outline', 14)}${S.homey ? 'Homey-apper' : 'Sett opp KI Energi'}</button>` : '';
       const keys = `<div class="kk num">${[[o.used, 'Brukt'], [o.fc, 'Prognose'], [o.lim, 'Grense']].map(([v, l]) => `<div><b>${kwTxt(v)}<small> kWh</small></b><span>${l}</span></div>`).join('')}</div>`;
       const pill = o.pill ? `<div class="pw">${o.pill}</div>` : '';
       const kwNum = (cls) => `<span class="${cls} num" data-n="kw" data-v="${S.kw != null ? S.kw : ''}">${kwTxt(S.kw)}</span>`;

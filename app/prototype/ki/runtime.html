@@ -166,6 +166,8 @@ customElements.define('hui-card', class extends HTMLElement {
     const nav0 = window.MSH.navigate;
     window.MSH.navigate = (p) => {
       if (!p) return; if (p[0] === '#') return nav0(p);
+      // Fiks 70.11: integrasjonssider (f.eks. «Sett opp KI Energi») = Homey-apper i Homey-appen
+      if (HOMEY && /^\/config\/integrations/.test(p) && window.MSH.ha && window.MSH.ha.open) { window.MSH.ha.open('homey-apps'); return; }
       if (HOMEY) { kiNote(window.kiT ? window.kiT('Finnes ikke i Homey-appen', 'Not available in the Homey app') : 'Finnes ikke i Homey-appen'); return; }
       if (LIVE) { location.href = window.__live.hassUrl + p; return; } // HAs egne sider (innstillinger o.l.) åpnes i HA
       if (/^\/(config|profile)/.test(p) && window.kiSettingsFor) return window.kiSettingsFor(p); kiNote('Åpner ' + p + ' i Home Assistant');

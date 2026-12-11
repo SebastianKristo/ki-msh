@@ -287,7 +287,9 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 // Standard-capabilities som allerede har en egen oversettelse (resten går til den generiske i buildModel)
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
-const appOf = (d) => String(d.driverId || d.driverUri || '').split(':')[2] || '';
+// Fiks 70.11: app-ID fra «homey:app:<appId>[:driver]». Noen API-svar har bare drivernavnet i driverId (f.eks.
+// «motor») og app-ID-en i driverUri/ownerUri – da må de også leses (ellers ble KI Energi aldri funnet)
+const appOf = (d) => { for (const x of [d.driverId, d.driverUri, d.ownerUri]) { const m = /^homey:app:([^:]+)/.exec(String(x || '')); if (m) return m[1]; } return ''; };
 const COVER_CLASS = { curtain: 'curtain', blinds: 'blind', sunshade: 'awning', windowcoverings: 'shade', garagedoor: 'garage', door: 'door', gate: 'gate', shutterblinds: 'shutter' };
 
 // Hoved-domenet til en enhet (én hovedentitet per enhet, resten blir sensorer/ekstra brytere)
@@ -595,7 +597,9 @@ export function buildModel(raw, ids, now) {
   // effekt regnet som motoren selv gjør (lib/motor.js: igjen / timer igjen, kuttet ved timegrensen).
   {
     const SONE = { 'god margin': 'gronn', 'følger med': 'gul', 'nær grensen': 'oransje', 'på grensen': 'rod', 'over grensen': 'kritisk', av: 'av' };
-    const m = devs.find((d) => KI_ENERGI_APP.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.ki_motor_status);
+    // Energimotoren kjennes på capabilityen ki_motor_status (også om app-ID-en ikke står på enheten)
+    const m = devs.find((d) => KI_ENERGI_APP.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.ki_motor_status)
+      || devs.find((d) => d.capabilitiesObj && d.capabilitiesObj.ki_motor_status);
     if (m && !states['sensor.ki_energi_status']) {
       const co = m.capabilitiesObj, v = (c) => (co[c] ? co[c].value : null), n = (c) => (typeof v(c) === 'number' ? v(c) : null);
       const txt = v('ki_motor_status'), on = v('onoff');
@@ -617,7 +621,11 @@ export function buildModel(raw, ids, now) {
     // Appen er der (f.eks. bare Strømkalkulator), men ingen Energimotor: Klima sier hva som mangler i stedet for «Venter på KI Energi»
     else if (!m && !states['sensor.ki_energi_status']) {
       const k = devs.find((d) => KI_ENERGI_APP.test(appOf(d)));
-      if (k) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'energimotor' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
+      // Fiks 70.11: kjent appliste uten KI Energi → «ikke installert på denne Homeyen» (i stedet for «Venter på KI Energi»)
+      const apps = raw.apps ? Object.keys(raw.apps) : null;
+      if (!k && apps && apps.length && !apps.some((id) => KI_ENERGI_APP.test(id))) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'app' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
+        { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'none', id: '', cap: '' });
+      else if (k) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'energimotor' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
         { device_id: k.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: k.id, cap: '' });
     }
   }
@@ -799,10 +807,12 @@ export async function connect(onChange, opts) {
   // Første lasting: enhetene må lykkes (ellers er nøkkelen/adressen feil), resten er valgfritt
   try { raw.devices = await call('GET', 'manager/devices/device/') || {}; }
   catch (e) { if (e instanceof InvalidAuth) throw e; throw new Error('Fikk ikke kontakt med Homey (' + (e.message || e) + ')'); }
-  const [zones, flows, adv, folders, users, vars, me, sys, geo] = await Promise.all([
+  const [zones, flows, adv, folders, users, vars, me, sys, geo, appList] = await Promise.all([
     opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/flow/flowfolder/'),
-    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'),
+    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'), opt('manager/apps/app/'),
   ]);
+  // Fiks 70.11: installerte apper (bare ID-ene trengs – f.eks. om KI Energi finnes på denne Homeyen)
+  if (appList && typeof appList === 'object') raw.apps = Object.fromEntries(vals(appList).filter((a) => a && a.id).map((a) => [a.id, { id: a.id, name: a.name || a.id }]));
   Object.assign(raw, { zones: zones || {}, flows: flows || {}, advflows: adv || {}, folders: folders || {}, users: users || {}, variables: vars || {} });
   if (geo && geo.latitude != null) raw.geo = { latitude: Number(geo.latitude), longitude: Number(geo.longitude) };
   if (me && me.id) user = { id: me.id, name: me.name || user.name, is_admin: me.role === 'owner' || me.role === 'manager', is_owner: me.role === 'owner', homey_role: me.role };
