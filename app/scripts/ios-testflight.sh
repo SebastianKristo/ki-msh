@@ -11,12 +11,18 @@ APP=app; XCODE=0
 for a in "$@"; do case "$a" in homey) APP=app-homey ;; --xcode) XCODE=1 ;; esac; done
 
 # dist/ og frontend-kopien bygges på nytt under – lokale byggfiler skal ikke stoppe git pull
-git checkout -- dist/ki-msh.js custom_components/ki_msh/frontend/ki-msh.js 2>/dev/null || true
+git checkout -- dist/ki-msh.js custom_components/ki_msh/frontend/ki-msh.js app/ios/App/App.xcodeproj/project.pbxproj 2>/dev/null || true
 git pull --ff-only
 npm ci && npm run build                     # dashbordet (dist/ki-msh.js)
 cd "$APP"
 npm ci
 npm run sync                                # www/ (+ ios/ for Homey) og «npx cap sync»
+# Versjon = package.json, byggnummer = tidspunkt – også i Xcode-prosjektet, så Product → Archive i Xcode gir f.eks.
+# 1.13.2 (202612111620) og ikke 1.0 (n) (TestFlight viser høyeste versjon øverst, 1.0 havner under eldre bygg)
+BUILD=$(date +%Y%m%d%H%M)
+VER=$(node -p "require('../package.json').version")
+perl -pi -e "s/MARKETING_VERSION = [^;]*;/MARKETING_VERSION = $VER;/g; s/CURRENT_PROJECT_VERSION = [^;]*;/CURRENT_PROJECT_VERSION = $BUILD;/g" ios/App/App.xcodeproj/project.pbxproj
+echo "Versjon $VER ($BUILD)"
 [ "$XCODE" = 1 ] && { npx cap open ios; exit 0; }
 
 # Apple Developer-teamet (Capacitor-prosjektet har ikke noe team satt)
@@ -35,8 +41,6 @@ fi
 echo "$TEAM" > ~/.ki-msh-team
 echo "Apple-team: $TEAM"
 
-BUILD=$(date +%Y%m%d%H%M)
-VER=$(node -p "require('../package.json').version")
 OUT=build/testflight
 rm -rf "$OUT"; mkdir -p "$OUT"
 cat > "$OUT/ExportOptions.plist" <<EOF

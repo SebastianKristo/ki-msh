@@ -5,6 +5,7 @@
 ## 1.13.2 · Spoling med pilene i Homey-appen
 - **Homey-apper med Homey-konto:** en Web API-klient får bare `homey.app.readonly`, så innstillingene til appene (KI Strøm, Smart utelys …) kunne ikke endres. Nå kan du legge til en API-nøkkel (med «Apper») på en konto-Homey: Innstillinger → Homey-apper → «Legg til API-nøkkel». Nøkkelen sjekkes mot Homeyen og brukes som økt, hjemme og ute. Appens egen side tilbyr nøkkelen når et kall mangler tilgang.
 - Onboarding (Homey-klient): kryss av for alle scopes, og forklaring om apper.
+- **TestFlight:** skriptet skriver versjonen (package.json) og byggnummeret (tidspunkt) inn i Xcode-prosjektet også med `--xcode`, så et bygg fra Xcode blir f.eks. 1.13.2 (202612111620) og ikke 1.0 (n). `ITSAppUsesNonExemptEncryption = false` i Info.plist – byggene venter ikke på eksportspørsmålet.
 - **Homey-apper uten tilgang:** mangler innloggingen tilgang til apper (403), viser lista likevel appene enhetene kommer fra, med forklaring (kryss av `homey.app.readonly` på klienten / legg til API-nøkkel) i stedet for en tom side.
 - **Homey-høyttalere/TV:** `speaker_position` som kan settes gir nå spolestøtte (SEEK), så hold ◀/▶ (spolepillen), −10/+10 i mini-spilleren og ⟲/⟳ i Rom virker – `media_seek` skriver `speaker_position`.
 - **Pilene på touch (iPad):** `touch-action: none` på spoleknappene, så iOS ikke avbryter holdet (pointercancel) før pillen åpnes.
