@@ -42,9 +42,13 @@
   // Innebygde knapper (id = popup-hash uten #). Ikon/navn fra designets CAT.
   const CAT = { vanning: ['sprinkler', 'Sprinkler'], media: ['music_note', 'Musikk'], klima: ['thermostat', 'Klima'], ruter: ['tram', 'Ruter'], gjoremal: ['checklist', 'Gjøremål'], kart: ['map', 'Kart'], energi: ['bolt', 'Energi'] }; // energi (21.1): i «Mer» til den flyttes // kart (20.22): skjult til den legges til i Tilpass navbar // basseng: fjernet (bassengpopupen er slettet – en gammel «basseng» i bar/more filtreres bort)
   const DEF = { bar: ['vanning', 'media', 'klima', 'ruter'], more: ['gjoremal'] };
+  // Fiks 70.2 · standard navbar: Støvsuger · Strøm · Musikk · Tesla · Server · Innstillinger – hver bare når popupen finnes;
+  // mangler noen, fylles navbaren opp med de gamle standardknappene (Sprinkler, Klima, Ruter). Maks 6 i navbaren.
+  const DEF_BAR = ['rolf', 'strom', 'media', 'tesla', 'server', 'settings', 'vanning', 'klima', 'ruter'];
+  Object.assign(CAT, { rolf: ['mdi:robot-vacuum', 'Støvsuger'], strom: ['mdi:power-plug-outline', 'Strøm'], tesla: ['mdi:car-electric', 'Tesla'], server: ['mdi:server', 'Server'], settings: ['mdi:tune-variant', 'Innstillinger'] });
   // Fiks 60.3: Planter · Søvn · 3D-printer i «Mer» – bare når popupen finnes (strategiens rapport, ellers entitetene)
   Object.assign(CAT, { planter: ['potted_plant', 'Planter'], sovn: ['bedtime', 'Søvn'], '3d-printer': ['mdi:printer-3d', '3D-printer'] });
-  const OPT = new Set(['planter', 'sovn', '3d-printer']);
+  const OPT = new Set(['planter', 'sovn', '3d-printer', 'rolf', 'strom', 'tesla', 'server']);
   const optOk = (id) => {
     if (!OPT.has(id)) return true;
     const R = M.popupReport, hash = '#' + id;
@@ -263,15 +267,15 @@
     c = c || {};
     const B = c.buttons || {};
     const ok = (id) => (!!CAT[id] && optOk(id)) || !!(B[id] && B[id].custom);
-    const bar = (Array.isArray(c.bar) ? c.bar : DEF.bar).filter(ok);
+    const bar = Array.isArray(c.bar) ? c.bar.filter(ok) : DEF_BAR.filter(ok).slice(0, 6);
     const more = (Array.isArray(c.more) ? c.more : DEF.more).filter((id) => ok(id) && !bar.includes(id));
-    Object.keys(CAT).concat(Object.keys(B).filter((id) => B[id] && B[id].custom)).forEach((id) => { if (!bar.includes(id) && !more.includes(id)) more.push(id); });
+    Object.keys(CAT).filter(ok).concat(Object.keys(B).filter((id) => B[id] && B[id].custom)).forEach((id) => { if (!bar.includes(id) && !more.includes(id)) more.push(id); });
     const hidden = new Set(Array.isArray(c.hidden) ? c.hidden : []);
     if (!(Array.isArray(c.bar) && c.bar.includes('kart')) && !(Array.isArray(c.more) && c.more.includes('kart'))) hidden.add('kart'); // 20.22: ny knapp, av til den slås på
     return { B, bar, more, hidden, badges: c.badges || {} };
   }
   M.navCat = () => CAT; M.navNorm = norm; // Fiks 61.2: «Tilpass alt» → Navbar
-  const catOf = (N, id) => { const b = N.B[id] || {}, d = CAT[id] || ['star', id]; return [b.icon || d[0], b.label || d[1]]; };
+  const catOf = (N, id) => { const b = N.B[id] || {}, d = id === 'tesla' && window.customIcons && window.customIcons.phu ? ['phu:tesla-icon', 'Tesla'] : CAT[id] || ['star', id]; return [b.icon || d[0], b.label || d[1]]; };
   // Trykk-handling (Fiks 15.6): buttons.<id>.tap i HA-format ({ action: navigate, navigation_path: '#tesla' | '/sti' },
   // { action: url, url_path }, { action: none }). Uten tap: gammel nøkkel buttons.<id>.hash, ellers innebygd '#<id>'.
   // Fiks 30.1: innebygd mål = standard-hashen; gamle alias-hasher (f.eks. #nibe) peker dit (M.canonHash)
