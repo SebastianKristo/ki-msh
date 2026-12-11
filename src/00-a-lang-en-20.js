@@ -51,4 +51,5 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Fliser = rutenett med lås, alarm, rom, strøm, vær, musikk, støvsuger, lys, elbil og ventilasjon": "Tiles = a grid with lock, alarm, rooms, power, weather, music, vacuum, lights, EV and ventilation",
   "Tilpass fliser": "Customize tiles",
   "Felles for TV og Musikk": "Shared by TV and Music", "musikkspillere": "music players",
+  "1 lys": "1 light",
 });

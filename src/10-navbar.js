@@ -45,6 +45,7 @@
   // Fiks 70.2 · standard navbar: Støvsuger · Strøm · Musikk · Tesla · Server · Innstillinger – hver bare når popupen finnes;
   // mangler noen, fylles navbaren opp med de gamle standardknappene (Sprinkler, Klima, Ruter). Maks 6 i navbaren.
   const DEF_BAR = ['rolf', 'strom', 'media', 'tesla', 'server', 'settings', 'vanning', 'klima', 'ruter'];
+  M.NAV_DEF_BAR = DEF_BAR; // strategien (04-strategy.js) bruker samme rekkefølge
   Object.assign(CAT, { rolf: ['mdi:robot-vacuum', 'Støvsuger'], strom: ['mdi:power-plug-outline', 'Strøm'], tesla: ['mdi:car-electric', 'Tesla'], server: ['mdi:server', 'Server'], settings: ['mdi:tune-variant', 'Innstillinger'] });
   // Fiks 60.3: Planter · Søvn · 3D-printer i «Mer» – bare når popupen finnes (strategiens rapport, ellers entitetene)
   Object.assign(CAT, { planter: ['potted_plant', 'Planter'], sovn: ['bedtime', 'Søvn'], '3d-printer': ['mdi:printer-3d', '3D-printer'] });

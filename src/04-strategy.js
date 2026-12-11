@@ -576,7 +576,13 @@
     if (M.applyHeaderGap && res.report) { const fin = new Map(res.popups.map((p) => [p.hash, p])); res.report.entries.forEach((e) => { if (e.config && fin.has(e.hash)) e.config = fin.get(e.hash); }); } // rapporten viser den endelige popupen
     const shown = new Set(res.popups.map((p) => p.hash));
     const fk = funcs.filter((f) => !f.person && f.hash !== '#settings' && shown.has(f.hash)).map((f) => ((M.REF_POPUPS[f.hash] || {}).nav || f.hash.slice(1))); // REF_POPUPS.nav: navbar-id-en når den ikke er hashen
-    const navbar = { type: 'custom:msh-navbar-card', card_id: I.navbar, bar: fk.slice(0, 5), more: fk.slice(5), ...(config.navbar || {}) };
+    // Fiks 70.2 · standard navbar: Støvsuger · Strøm · Musikk · Tesla · Server · Innstillinger (de som finnes), så de gamle
+    // (Sprinkler, Klima, Ruter) – maks 6; resten i «Mer».
+    const DB = M.NAV_DEF_BAR || ['rolf', 'strom', 'media', 'tesla', 'server', 'settings', 'vanning', 'klima', 'ruter'];
+    const avail = new Set(fk); if (shown.has('#settings')) avail.add('settings');
+    const nb = DB.filter((id) => avail.has(id)).slice(0, 6);
+    if (nb.length < 4) fk.forEach((id) => { if (nb.length < 5 && !nb.includes(id)) nb.push(id); });
+    const navbar = { type: 'custom:msh-navbar-card', card_id: I.navbar, bar: nb, more: fk.filter((id) => !nb.includes(id)), ...(config.navbar || {}) };
     return { title: 'Hjem', path: 'hjem', icon: 'mdi:home', panel: true, cards: [{ type: 'vertical-stack', cards: [home, navbar, ...res.popups] }] };
   };
 
