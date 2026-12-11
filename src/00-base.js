@@ -1471,7 +1471,7 @@
       :host(.on) .sh.tp{opacity:1;transform:translate3d(0,var(--ki-tp-dy,0px),0)}
       :host(.tpdrag) .sh.tp{transition:none}
       :host(.tpout) .sh.tp{transition:transform 240ms cubic-bezier(.4,0,.7,.2)}
-      .sh.tp>.gz{cursor:grab;touch-action:none}
+      .sh.tp>.gz{cursor:grab;touch-action:none;background:inherit} /* 69.5: samme flate som arket (Tilpass har egen bakgrunn) – ingen stripe */
       /* Fiks 21.7: arkets innhold er en ett-kolonners grid som starter øverst – ingen rad kan krympe (flex-shrink),
          alt vokser, og bare arket (.sh) scroller. Egne ark-CSS kan overstyre .body (ikonvelger, header …). */
       .sh>*{flex-shrink:0}

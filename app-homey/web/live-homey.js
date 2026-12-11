@@ -164,11 +164,14 @@ export async function cloudHomeys() {
     return { homeyId: id, name: h.name || 'Homey', local, remote: h.remoteUrlForwarded || h.remoteUrl || remoteUrl(id), url: local || h.remoteUrl || remoteUrl(id), kind: 'cloud', token: '', model: h.modelName || h.modelId || '', platform: h.platform || '', role: h.role || '' };
   }).filter((h) => h.homeyId);
   const list = lsGet(HOMEYS_KEY, []);
-  out.forEach((h) => { if (!list.some((x) => x && x.homeyId === h.homeyId && x.kind === 'key')) remember(h); });
+  // Behold en API-nøkkel brukeren har lagt til på en konto-Homey (gir tilgang til apper, se kiHomeySteder.nokkel)
+  out.forEach((h) => { if (list.some((x) => x && x.homeyId === h.homeyId && x.kind === 'key')) return; const old = list.find((x) => x && x.homeyId === h.homeyId); remember(old && old.key ? { ...h, key: old.key } : h); });
   return { user: me ? { name: me.firstname ? me.firstname + (me.lastname ? ' ' + me.lastname : '') : me.fullname || me.email || '', avatar: me.avatar && (me.avatar.small || me.avatar.medium) } : null, homeys: out };
 }
 // Økt på én Homey: delegerings-token fra kontoen → POST /api/manager/users/login på Homeyen → økt-token (Bearer)
 async function cloudSession(a) {
+  // Konto-Homey med egen API-nøkkel: nøkkelen er økta (Web API-klienter får bare homey.app.readonly – nøkkelen kan ha «Apper»)
+  if (a.key) { const n = { ...a, token: a.key, url: await pickUrl(a) }; lsSet(AUTH_KEY, n); remember(n); return n; }
   const jwt = await athom('POST', '/delegation/token?audience=homey', {});
   const url = await pickUrl(a);
   const r = await withTimeout(fetch(url + '/api/manager/users/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ token: jwt }) }), 15000, 'Homey svarer ikke');
@@ -468,7 +471,7 @@ export function buildModel(raw, ids, now) {
           media_duration: v('speaker_duration'), media_position: v('speaker_position'), media_position_updated_at: co.speaker_position ? iso(co.speaker_position.lastUpdated) : undefined,
           shuffle: v('speaker_shuffle'), repeat: { none: 'off', track: 'one', playlist: 'all' }[v('speaker_repeat')],
           supported_features: (has('speaker_playing') ? 1 | 4096 | 16384 : 0) | (has('volume_set') ? 4 : 0) | (has('volume_mute') ? 8 : 0) | (has('speaker_prev') ? 16 : 0)
-            | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
+            | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_position') && co.speaker_position.setable !== false ? 2 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
         });
         if (d.images && d.images[0] && d.images[0].imageObj && d.images[0].imageObj.url) a.entity_picture = d.images[0].imageObj.url;
         pcaps = ['onoff', 'speaker_playing', 'volume_set', 'volume_mute', 'speaker_track', 'speaker_artist', 'speaker_album', 'speaker_duration', 'speaker_position', 'speaker_shuffle', 'speaker_repeat'];
@@ -593,14 +596,15 @@ export async function connect(onChange, opts) {
   // Eldre innlogging (før flere Homeyer): lokal adresse + skyadresse fra Homey-ID-en, og inn i lista
   if (!auth.kind) { auth = { ...auth, kind: 'key', local: auth.local || auth.url, remote: auth.remote || remoteUrl(auth.homeyId) }; lsSet(AUTH_KEY, auth); remember(auth); }
   // Sky-Homey uten økt (nettopp valgt i «Bytt sted») → ny økt; ellers lokal adresse hjemme og skyen ute
-  if (auth.kind === 'cloud' && !auth.token) auth = await cloudSession(auth);
+  if (auth.kind === 'cloud' && auth.key && auth.token !== auth.key) auth = await cloudSession(auth);
+  else if (auth.kind === 'cloud' && !auth.token) auth = await cloudSession(auth);
   else if (!opts.fixedUrl) { const u = await pickUrl(auth); if (u !== auth.url) { auth = { ...auth, url: u }; lsSet(AUTH_KEY, auth); } }
   let url = auth.url, token = auth.token;
   const call = async (m, p, b) => {
     try { return await api(url, token, m, p, b); }
     catch (e) {
       // Utløpt sky-økt: hent en ny én gang og prøv igjen
-      if (!(e instanceof InvalidAuth) || auth.kind !== 'cloud') throw e;
+      if (!(e instanceof InvalidAuth) || auth.kind !== 'cloud' || auth.key) throw e;
       auth = await cloudSession({ ...auth, token: '' }); url = auth.url; token = auth.token;
       return api(url, token, m, p, b);
     }
@@ -613,6 +617,19 @@ export async function connect(onChange, opts) {
       sky: () => !!(auth.remote && url === auth.remote),
       bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
       leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
+      // Alle Homeyene på Homey-kontoen: innlogging (Athom) eller ny henting når kontoen alt er logget inn
+      fraKonto: () => { location.href = new URL('../../index.html?cloud', location.href).href; },
+      konto: () => cloudLoggedIn(),
+      // API-nøkkel på denne Homeyen (Homey-apper: innstillinger og appenes eget API). Sjekkes mot Homeyen før lagring.
+      nokkel: async (key) => {
+        key = String(key || '').trim();
+        if (!key) throw new Error('Lim inn API-nøkkelen');
+        await api(url, key, 'GET', 'manager/apps/app/');
+        const n = { ...auth, token: key, ...(auth.kind === 'cloud' ? { key } : {}) };
+        lsSet(AUTH_KEY, n); remember(n);
+        location.reload();
+      },
+      harNokkel: () => auth.kind !== 'cloud' || !!auth.key,
     };
   }
   const ids = lsGet(IDS_KEY, {});
@@ -850,8 +867,19 @@ export async function connect(onChange, opts) {
     return bundled;
   };
   const appName = (n) => (n && typeof n === 'object' ? n[((typeof window !== 'undefined' && window.kiLang && window.kiLang()) || lang) === 'en' ? 'en' : 'no'] || n.nl || n.en || Object.values(n)[0] : n) || '';
+  // Uten tilgang til manager/apps (Homey-konto uten homey.app.readonly, API-nøkkel uten «Apper»): lista bygges fra appene
+  // enhetene kommer fra (driverId homey:app:<appId>:…) + appene som er med i appen, merket noAccess (dashbordet forklarer hvorfor)
+  const appsFromDevices = (b) => {
+    const ids = new Set(Object.keys(b));
+    Object.values(raw.devices || {}).forEach((d) => { const m = /^homey:app:([^:]+)/.exec(String((d && (d.driverId || d.driverUri)) || '')); if (m) ids.add(m[1]); });
+    return [...ids].map((id) => ({ id, name: appName(b[id] && b[id].name) || id, version: (b[id] && b[id].version) || '', state: 'running', enabled: true, settings: !!b[id], origin: '', author: '',
+      updateAvailable: false, color: null, mine: MINE.test(id), page: !!b[id], bundled: !!b[id], icon: null, usage: null, noAccess: true }))
+      .sort((x, y) => (y.mine - x.mine) || x.name.localeCompare(y.name));
+  };
   const apps = async () => {
-    const [r, b] = await Promise.all([call('GET', 'manager/apps/app/'), bundledIndex()]);
+    const b = await bundledIndex();
+    let r;
+    try { r = await call('GET', 'manager/apps/app/'); } catch (e) { if (e && e.code === 403) return appsFromDevices(b); throw e; }
     return Object.values(r || {}).map((a) => ({
       id: a.id, name: appName(a.name) || a.id, version: a.version || '', state: a.state || 'running', enabled: a.enabled !== false,
       settings: !!a.settings || !!b[a.id], origin: a.origin || 'appstore', author: (a.author && a.author.name) || '', updateAvailable: !!a.updateAvailable,

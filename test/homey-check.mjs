@@ -123,6 +123,9 @@ reset(); await hass.callService('media_player', 'media_play_pause', { entity_id:
 ok(capPut('d5', 'speaker_playing').body.value === false, 'media_play_pause → speaker_playing');
 reset(); await hass.callService('media_player', 'volume_set', { entity_id: 'media_player.sonos', volume_level: 0.5 });
 ok(capPut('d5', 'volume_set').body.value === 0.5, 'volume_set');
+ok((S['media_player.sonos'].attributes.supported_features & 2) === 2 && S['media_player.sonos'].attributes.media_position === 84, 'høyttaler med speaker_position → SEEK (spoling med pilene)');
+reset(); await hass.callService('media_player', 'media_seek', { entity_id: 'media_player.sonos', seek_position: 144 });
+ok(capPut('d5', 'speaker_position').body.value === 144, 'media_seek → speaker_position');
 reset(); await hass.callService('alarm_control_panel', 'alarm_arm_away', { entity_id: 'alarm_control_panel.alarm' });
 ok(capPut('d13', 'homealarm_state').body.value === 'armed', 'alarm_arm_away → homealarm_state armed');
 reset(); await hass.callService('vacuum', 'start', { entity_id: 'vacuum.stovsuger' });
@@ -167,6 +170,27 @@ ok(rej && rej.code === 'not_supported', 'ukjente WS-kall avvises (som HA) – ko
 let fc = null; await hass.connection.subscribeMessage((x) => { fc = x; }, { type: 'weather/subscribe_forecast', entity_id: 'weather.home', forecast_type: 'hourly' });
 await new Promise((r) => setTimeout(r, 50));
 ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'weather.home fra met.no + timesprognose via subscribe_forecast');
+
+// Fiks 69.3 · uten tilgang til apper (403 på manager/apps): lista bygges fra enhetenes apper, merket noAccess
+{
+  const f0 = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (/manager\/apps\/app\/$/.test(String(url)) ? resp(403, { error: 'Missing Scopes' }) : f0(url, init));
+  const L = await hass.callWS({ type: 'homey/apps' });
+  globalThis.fetch = f0;
+  ok(Array.isArray(L) && L.length && L.every((a) => a.noAccess) && L.some((a) => a.id === 'com.bambulab') && L.some((a) => a.id === 'no.kristo.kienergi'), '403 på apper → lista fra enhetenes apper (noAccess)', L && L.map((a) => a.id));
+}
+
+// Fiks 69.2 · Homey-konto + API-nøkkel: nøkkelen brukes som økt (ingen delegering), utløpt/feil nøkkel gir ikke ny konto-økt
+{
+  const prev = localStorage.getItem('ki-homey-auth');
+  localStorage.setItem('ki-homey-auth', JSON.stringify({ kind: 'cloud', homeyId: 'abc123', name: 'Homey Pro', url: 'http://homey.test', local: 'http://homey.test', remote: 'https://abc123.connect.athom.com', token: '', key: 'key-123' }));
+  reset();
+  const lk = await H.connect(() => {}, { noSocket: true });
+  const au = JSON.parse(localStorage.getItem('ki-homey-auth'));
+  ok(lk.current().states['light.taklampe'] && au.token === 'key-123' && au.key === 'key-123' && !calls.some((c) => /delegation|users\/login/.test(c.p)) && calls.filter((c) => c.p !== 'manager/system/ping').every((c) => c.auth === 'Bearer key-123'), 'konto-Homey med API-nøkkel: nøkkelen er økta (apper kan endres), ingen konto-delegering', au);
+  lk.close && lk.close();
+  localStorage.setItem('ki-homey-auth', prev);
+}
 
 // Ende til ende: hele dashbordet (app-homey/www) mot den falske Homey-en
 const www = join(root, 'app-homey', 'www');
@@ -271,11 +295,25 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.waitForTimeout(1000);
   const ht = await deepTxt();
   ok(/Tilpass dashbordet/.test(ht) && /Homeyer/.test(ht) && /Legg til Homey/.test(ht) && /Homey-apper/.test(ht), 'Innstillinger i Homey-appen: Tilpass, Homeyer og Homey-apper');
+  ok(/Logg inn med Homey-kontoen/.test(ht) && await page.evaluate(() => { let n = 0; const walk = (r) => { n += r.querySelectorAll('[data-a="homey-cloud"]').length; r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return n; }) === 1, 'Innstillinger → Homeyer: «Logg inn med Homey-kontoen» (henter alle Homeyene)');
+  ok(await page.evaluate(() => typeof window.kiHomeySteder.fraKonto === 'function' && !window.kiHomeySteder.konto()), 'kiHomeySteder.fraKonto finnes (Bytt sted → «Hent fra Homey-kontoen»)');
   ok(await deepClick('[data-a="go"][data-v="homey-apps"]'), 'Innstillinger → Homey-apper');
   await page.waitForTimeout(1200);
   const lt = await deepTxt();
   ok(/Homey-apper/.test(lt) && /Mine apper/.test(lt) && /Smart utelys/.test(lt) && /ESPHome Relévifte/.test(lt) && /Philips Hue/.test(lt) && /Krasjet/.test(lt), 'Innstillinger i Homey-appen → Homey-apper (mine apper øverst, status)');
   await page.screenshot({ path: join(root, 'docs', 'homey-apper.png') });
+  ok(!/Legg til API-nøkkel/.test(lt), 'innlogget med API-nøkkel: ingen nøkkel-rad');
+  // Homey-konto uten nøkkel (bare homey.app.readonly): rad «Legg til API-nøkkel» → ark → kiHomeySteder.nokkel(verdi)
+  await page.evaluate(() => { const S = window.kiHomeySteder; window.__kk = null; S.__h = S.harNokkel; S.__n = S.nokkel; S.harNokkel = () => false; S.nokkel = async (k) => { window.__kk = k; }; });
+  await deepClick('[data-a="refresh"]'); await page.waitForTimeout(900);
+  ok(/Legg til API-nøkkel/.test(await deepTxt()), 'Homey-konto: Homey-apper viser «Legg til API-nøkkel»');
+  ok(await deepClick('[data-a="hkey"]'), 'trykk på nøkkel-raden');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { let el = null; const walk = (r) => { if (el) return; el = r.querySelector('input[data-f="hk"]'); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot && !el) walk(e.shadowRoot); }); }; walk(document); el.value = ' ny-nokkel '; });
+  await deepClick('[data-a="hksave"]'); await page.waitForTimeout(300);
+  ok(await page.evaluate(() => window.__kk) === ' ny-nokkel ', 'arket sender nøkkelen til kiHomeySteder.nokkel');
+  await page.evaluate(() => { const S = window.kiHomeySteder; S.harNokkel = S.__h; S.nokkel = S.__n; });
+  await deepClick('[data-a="__psx"]'); await deepClick('[data-a="refresh"]'); await page.waitForTimeout(900);
   ok(await deepClick('[data-a="app"][data-v="no.kristo.esphomefan"]'), 'åpne en app uten egen side');
   await page.waitForTimeout(900);
   const et = await deepTxt();
@@ -310,5 +348,19 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await browser.close(); srv.close();
 }
 
+// Fiks 69.4 · «Hent fra Homey-kontoen» i dashbordet → index.html?cloud → innlogging (uten klient: Homey-klient-steget)
+if (existsSync(join(root, 'app-homey', 'www', 'index.html'))) {
+  const req2 = createRequire(import.meta.url);
+  let pw2; try { pw2 = req2('playwright'); } catch (e) { pw2 = req2('/opt/node22/lib/node_modules/playwright'); }
+  const www2 = join(root, 'app-homey', 'www');
+  const srv2 = createServer(async (q, r) => { try { const f = join(www2, decodeURIComponent(new URL(q.url, 'http://x').pathname)); r.writeHead(200, { 'Content-Type': extname(f) === '.html' ? 'text/html' : 'text/javascript' }); r.end(await readFile(f)); } catch (e) { r.writeHead(404); r.end(); } });
+  await new Promise((r) => srv2.listen(0, r));
+  const b2 = await pw2.chromium.launch(), p2 = await b2.newPage({ locale: 'nb-NO' });
+  await p2.goto(`http://localhost:${srv2.address().port}/index.html?cloud`);
+  await p2.waitForSelector('#cid', { timeout: 8000 }).catch(() => {});
+  ok(await p2.locator('#cid').count() === 1 && /Homey-klient/.test(await p2.textContent('body')), 'index.html?cloud uten klient → Homey-klient-steget (så innlogging og alle Homeyene)');
+  await b2.close(); srv2.close();
+}
 console.log(`\n${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);
+

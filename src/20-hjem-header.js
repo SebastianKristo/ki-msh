@@ -1707,8 +1707,9 @@
           // 26.22: 34 px (smal: 26) sirkel øverst til høyre, overlapper kanten ca. 25 %, hvitt ikon 18 px (smal: 14), uten ring
           if (hb) {
             const o = -Math.round(hBs * 0.25), is = Math.round((hBs * 18) / 34);
-            bd = `right:${o}px;top:${o}px;width:${hBs}px;height:${hBs}px;border-radius:50%;background:${hb.color};z-index:1`;
-            bi = M.icon(hb.icon, is, `color:var(--ki-text, #fafafa);--mdc-icon-size:${is}px;width:auto;height:auto`);
+            // 69.5: fast ikonstørrelse og klipping – width/height:auto ga for stort ikon i iOS (kartnål utenfor sirkelen)
+            bd = `right:${o}px;top:${o}px;width:${hBs}px;height:${hBs}px;border-radius:50%;background:${hb.color};z-index:1;overflow:hidden;box-sizing:border-box`;
+            bi = M.icon(hb.icon, is, `color:var(--ki-text, #fafafa);--mdc-icon-size:${is}px;max-width:${is}px;max-height:${is}px;overflow:hidden`);
           }
         }
         else if (!p.badge) { /* ingen merke */ }

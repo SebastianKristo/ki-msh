@@ -129,7 +129,8 @@
   const homeyListe = (H) => {
     const T = (no, en) => (window.kiT ? window.kiT(no, en) : no);
     const l = (H.liste() || []).map((x) => ({ navn: x.navn, server: x.navn, homeyId: x.id, ikon: 'mdi:hexagon-outline' }));
-    return [...l, { navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
+    return [...l, ...(H.fraKonto ? [{ navn: T('Hent fra Homey-kontoen', 'Get from Homey account'), server: '', homeyCloud: true, ikon: 'mdi:account-sync-outline', farge: 'var(--gray700, #979797)' }] : []),
+      { navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
   };
   V.list = (c) => { const H = V.homey(); return H ? homeyListe(H) : V.parse(V.raw(c)); };
 
@@ -196,6 +197,7 @@
     M.haptic('selection');
     const H = V.homey();
     if (H && s && s.homeyAdd) { H.leggTil(); return 'homey:add'; }
+    if (H && s && s.homeyCloud) { H.fraKonto(); return 'homey:cloud'; }
     if (H && s && s.homeyId) { H.bytt(s.homeyId); return 'homey:' + s.homeyId; }
     // 61.1: utenfor Companion-appen og med adresse → åpne adressen (samme sti)
     const app = /Home Assistant/i.test((navigator && navigator.userAgent) || '');
