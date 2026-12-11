@@ -194,9 +194,21 @@ customElements.define('hui-card', class extends HTMLElement {
   // ki-store (frontend/get_user_data) i localStorage, så «Tilpass»-valg overlever omlasting
   const LS = 'ki-proto-userdata';
   const udata = () => { try { return JSON.parse(localStorage.getItem(LS)) || null; } catch (e) { return null; } };
+  // Fiks 70.12: det gamle standardoppsettet (Stor hilsen + fast 26 px på telefon) → Hilsen med 44 px (bildene krymper
+  // før teksten). Bare akkurat den gamle standarden skrives om, én gang; egne valg røres ikke.
+  try {
+    const all = udata(), h = all && all.ki_dashboard && all.ki_dashboard.cards && all.ki_dashboard.cards['ki-home-header'];
+    if (h && !localStorage.getItem('ki-hdr-7012') && h.mode === 'stor' && h.per_screen && h.per_screen.phone && Number(h.per_screen.phone.size) === 26) {
+      h.mode = 'hilsen'; delete h.per_screen.phone.size;
+      if (!Object.keys(h.per_screen.phone).length) delete h.per_screen.phone;
+      if (!Object.keys(h.per_screen).length) delete h.per_screen;
+      localStorage.setItem(LS, JSON.stringify(all));
+    }
+    localStorage.setItem('ki-hdr-7012', '1');
+  } catch (e) { /* */ }
   const ws0 = H.callWS;
   const callWS = LIVE ? ws0 : (m) => {
-    if (m && m.type === 'frontend/get_user_data') { const all = udata() || {}; const v = all[m.key]; return Promise.resolve({ value: v !== undefined ? v : (m.key === 'ki_dashboard' ? { cards: { 'ki-home-header': { mode: 'stor', per_screen: { phone: { size: 26 } } } } } : null) }); }
+    if (m && m.type === 'frontend/get_user_data') { const all = udata() || {}; const v = all[m.key]; return Promise.resolve({ value: v !== undefined ? v : (m.key === 'ki_dashboard' ? { cards: { 'ki-home-header': { mode: 'hilsen' } } } : null) }); }
     if (m && m.type === 'frontend/set_user_data') { const all = udata() || {}; all[m.key] = m.value; try { localStorage.setItem(LS, JSON.stringify(all)); } catch (e) {} return Promise.resolve({}); }
     if (m && m.type === 'history/history_during_period') return ws0(m).then((r) => {
       (m.entity_ids || []).forEach((id) => {

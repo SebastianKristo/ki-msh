@@ -1184,7 +1184,7 @@
    * Fiks 37.4: før alt dette skjules ▾ (pil = false) når navn + pil ikke får plass i full størrelse.
    * W = radens bredde, tw1 = tekstbredde per px skrift, arr = ▾ + mellomrom (0 = ingen pil), n = antall personer.
    * → { fs, av, gap, k, bs, wrap, cut, pil } (k = bilder som vises; k < n → «+(n − k)»-sirkel etter dem) */
-  const HIL_MIN = { fs: 32, wrapFs: 26 }, HIL_ARR = 28; // HIL_ARR = ▾ 24 px + 4 px mellomrom
+  const HIL_MIN = { fs: 32, wrapFs: 26 }, HIL_ARR = 28, HIL_KEEP_AV = 32; // 70.12: minste bilde for å holde full tekst // HIL_ARR = ▾ 24 px + 4 px mellomrom
   const hilBadge = (S, av, narrow) => Math.max(8, Math.min(Math.round(av / 2), narrow ? Math.round(S.badge * HIL_NARROW.badge) : S.badge));
   const fitHil = (W, tw1, arr, n, S, narrow) => {
     const av = narrow ? Math.round(S.av * HIL_NARROW.av) : S.av, gap = S.gap, bs = hilBadge(S, av, narrow);
@@ -1198,6 +1198,12 @@
     if (one >= S.font) return R(one); // alt får plass – også pila
     a = 0; // Fiks 37.4 ⓪: får ikke navn + pil plass → pila skjules først (trykk på navnet åpner fortsatt menyen)
     one = fsIn(W - row(k) - S.tgap);
+    // Fiks 70.12: teksten beholder full størrelse (44 px) – først mindre/overlappende bilder (så færre, +N); teksten
+    // krymper bare når ikke engang det er nok
+    for (let kk = k; kk >= 1; kk--) for (const st of fixedSteps(S, narrow).slice(1).filter((x) => x.av >= HIL_KEEP_AV)) {
+      const m = kk < n ? kk + 1 : kk, bs2 = hilBadge(S, st.av, narrow), r = m * st.av + (m - 1) * st.gap + Math.round(bs2 * 0.25);
+      if (fsIn(W - r - S.tgap) >= S.font) return { fs: S.font, av: st.av, gap: st.gap, k: kk, bs: bs2, wrap: false, cut: false, pil: a === arr };
+    }
     if (one >= Math.min(S.font, HIL_MIN.fs)) return R(one);
     // Fiks 69: før egen rad – mindre, overlappende bilder (samme trinn som fast størrelse), så færre bilder (+N)
     for (let kk = k; kk >= 1; kk--) for (const st of fixedSteps(S, narrow).slice(1)) {
@@ -1293,7 +1299,7 @@
     c = c || {};
     const R = M.hjemPerScreenRaw(c, t), Md = modeOf(c);
     const n = (v, d) => (v == null || v === '' ? d : v);
-    let size = R.size != null && isFinite(Number(R.size)) ? Math.max(20, Math.min(40, Math.round(Number(R.size)))) : null;
+    let size = R.size != null && isFinite(Number(R.size)) ? Math.max(20, Math.min(56, Math.round(Number(R.size)))) : null;
     if (size == null && Md === 'stor') size = PS_DEF.size[t];
     if (size == null && t === 'unfolded' && !(isHil(Md) && c.hFont != null && Number(c.hFont) !== HIL_DEF.hFont)) size = PS_DEF.size.unfolded;
     const pl = Number(n(R.prose_lines, PS_DEF.prose_lines));
@@ -1357,15 +1363,19 @@
   };
   const fitFixed = (W, tw1, wl1, arr, n, S, narrow, fs) => {
     const k0 = Math.min(n, HIL_MAX), steps = fixedSteps(S, narrow);
-    const R = (st, wrap, k) => ({ fs, av: st.av, gap: st.gap, k: k == null ? k0 : k, bs: hilBadge(S, st.av, narrow), wrap: !!wrap, cut: false, pil: true, fixed: true, step: steps.indexOf(st) });
+    let pil = true;
+    const R = (st, wrap, k) => ({ fs, av: st.av, gap: st.gap, k: k == null ? k0 : k, bs: hilBadge(S, st.av, narrow), wrap: !!wrap, cut: false, pil, fixed: true, step: steps.indexOf(st) });
     if (!(W > 0) || !n) return R(steps[0], false);
-    const fits = (st, lines, k) => {
+    const fits = (st, lines, k, a) => {
       const m = k < n ? k + 1 : k, bs = hilBadge(S, st.av, narrow), row = m ? m * st.av + (m - 1) * st.gap + Math.round(bs * 0.25) : 0;
-      const avail = W - row - S.tgap - arr;
+      const avail = W - row - S.tgap - a;
       return avail > 0 && wl1 * fs <= avail && tw1 * fs <= avail * lines;
     };
-    // Hilsenen på én linje: bildene krymper/overlapper, så færre bilder (+N). Deretter to linjer. Til slutt egen rad.
-    for (const lines of [1, 1.9]) for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, lines, k)) return R(st, false, k);
+    // Hilsenen på én linje: bildene krymper/overlapper, så færre bilder (+N). Deretter (70.12) én linje uten ▾ (trykk på
+    // navnet åpner fortsatt menyen, som 37.4). Så to linjer. Til slutt egen rad.
+    for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, 1, k, arr)) return R(st, false, k);
+    if (arr) { pil = false; for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, 1, k, 0)) return R(st, false, k); pil = true; }
+    for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, 1.9, k, arr)) return R(st, false, k);
     return R(steps[0], true);
   };
   // Seksjonen «Tittel per skjerm» i «Tilpass header» (pre = '') og i GUI-editoren til msh-hjem-card (pre = 'cards.header.').
@@ -1382,7 +1392,7 @@
         ...(P.title === 'egen' ? [{ type: 'text', name: nm('text'), label: 'Egendefinert tekst', placeholder: R.text || '{hilsen}, {fornavn}', help: 'Variabler: {navn} {hilsen} {fornavn} {sted}.' + inh }] : []),
         { type: 'boolean', name: nm('emoji'), label: 'Vis emoji', default: P.emoji },
         { type: 'boolean', name: nm('avatars'), label: 'Vis avatarer (personer)', default: P.avatars },
-        { type: 'range', name: nm('size'), label: 'Tittelstørrelse', icon: 'mdi:format-size', min: 20, max: 40, step: 1, unit: 'px', default: P.size != null ? P.size : PS_DEF.size[t],
+        { type: 'range', name: nm('size'), label: 'Tittelstørrelse', icon: 'mdi:format-size', min: 20, max: 56, step: 1, unit: 'px', default: P.size != null ? P.size : PS_DEF.size[t],
           help: legacy ? `Ikke satt: som før (tilpasses plassen). Standard ${PS_DEF.size[t]} px når du flytter slideren. Fast px – skalerer ikke med bredden.` : `Fast ${P.size} px – skalerer ikke med bredden.${own.size == null && t !== 'phone' && R.size != null ? ' Arvet fra Telefon.' : ''}` },
         { type: 'boolean', name: nm('prose'), label: 'Vis oppsummeringsteksten', default: P.prose, help: '«Ute er det … i dag» under headeren.' },
         ...(P.prose ? [{ type: 'select', name: nm('prose_lines'), label: 'Antall linjer', options: PS_LINES, default: P.prose_lines }] : []),
@@ -1419,7 +1429,7 @@
       const t = (ed && ed._tab && ed._tab.ps) || cur;
       const ps = M.hjemPerScreen(c, t), info = M.hjemTitleInfo ? M.hjemTitleInfo(h, c) : { base: '👋', o: {}, pics: [] };
       const txt = M.hjemTitleText(ps, info.base, info.o);
-      const HS = hilSizes(c, t !== 'phone'), fs = ps.size != null ? ps.size : Math.min(40, HS.font);
+      const HS = hilSizes(c, t !== 'phone'), fs = ps.size != null ? ps.size : Math.min(56, HS.font);
       const av = Math.round(Math.min(48, fs * 1.4));
       const faces = ps.avatars ? info.pics.slice(0, 3).map((p) => `<span style="width:${av}px;height:${av}px;border-radius:50%;flex:none;display:grid;place-items:center;overflow:hidden;background:${p.bg};margin-left:6px">${p.pic ? `<img src="${esc(p.pic)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}</span>`).join('') : '';
       const lab = PS_TYPES.find((x) => x[0] === t);
