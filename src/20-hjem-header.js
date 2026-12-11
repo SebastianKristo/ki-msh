@@ -1184,7 +1184,7 @@
    * Fiks 37.4: før alt dette skjules ▾ (pil = false) når navn + pil ikke får plass i full størrelse.
    * W = radens bredde, tw1 = tekstbredde per px skrift, arr = ▾ + mellomrom (0 = ingen pil), n = antall personer.
    * → { fs, av, gap, k, bs, wrap, cut, pil } (k = bilder som vises; k < n → «+(n − k)»-sirkel etter dem) */
-  const HIL_MIN = { fs: 32, wrapFs: 26 }, HIL_ARR = 28, HIL_KEEP_AV = 32; // 70.12: minste bilde for å holde full tekst // HIL_ARR = ▾ 24 px + 4 px mellomrom
+  const HIL_MIN = { fs: 32, wrapFs: 26 }, HIL_ARR = 28, HIL_KEEP_AV = 40; // 70.12/70.15: minste bilde for å holde full tekst // HIL_ARR = ▾ 24 px + 4 px mellomrom
   const hilBadge = (S, av, narrow) => Math.max(8, Math.min(Math.round(av / 2), narrow ? Math.round(S.badge * HIL_NARROW.badge) : S.badge));
   const fitHil = (W, tw1, arr, n, S, narrow) => {
     const av = narrow ? Math.round(S.av * HIL_NARROW.av) : S.av, gap = S.gap, bs = hilBadge(S, av, narrow);
@@ -1200,16 +1200,18 @@
     one = fsIn(W - row(k) - S.tgap);
     // Fiks 70.12: teksten beholder full størrelse (44 px) – først mindre/overlappende bilder (så færre, +N); teksten
     // krymper bare når ikke engang det er nok
-    for (let kk = k; kk >= 1; kk--) for (const st of fixedSteps(S, narrow).slice(1).filter((x) => x.av >= HIL_KEEP_AV)) {
+    // Fiks 70.15: alle (maks 3) personene vises alltid – bildene krymper/overlapper, aldri færre bilder
+    for (const kk of [k]) for (const st of fixedSteps(S, narrow).slice(1).filter((x) => x.av >= HIL_KEEP_AV)) {
       const m = kk < n ? kk + 1 : kk, bs2 = hilBadge(S, st.av, narrow), r = m * st.av + (m - 1) * st.gap + Math.round(bs2 * 0.25);
       if (fsIn(W - r - S.tgap) >= S.font) return { fs: S.font, av: st.av, gap: st.gap, k: kk, bs: bs2, wrap: false, cut: false, pil: a === arr };
     }
     if (one >= Math.min(S.font, HIL_MIN.fs)) return R(one);
     // Fiks 69: før egen rad – mindre, overlappende bilder (samme trinn som fast størrelse), så færre bilder (+N)
-    for (let kk = k; kk >= 1; kk--) for (const st of fixedSteps(S, narrow).slice(1)) {
-      const m = kk < n ? kk + 1 : kk, bs2 = hilBadge(S, st.av, narrow), r = m * st.av + (m - 1) * st.gap + Math.round(bs2 * 0.25);
+    // 70.15: helst nesten full tekst (≥ 82 %, 36 px) med mindre bilder, før teksten krymper mer
+    for (const lim of [Math.round(S.font * 0.82), Math.min(S.font, HIL_MIN.fs)]) for (const st of fixedSteps(S, narrow).slice(1)) {
+      const kk = k, m = kk < n ? kk + 1 : kk, bs2 = hilBadge(S, st.av, narrow), r = m * st.av + (m - 1) * st.gap + Math.round(bs2 * 0.25);
       const f = fsIn(W - r - S.tgap);
-      if (f >= Math.min(S.font, HIL_MIN.fs)) return { fs: f, av: st.av, gap: st.gap, k: kk, bs: bs2, wrap: false, cut: false, pil: a === arr };
+      if (f >= lim) return { fs: f, av: st.av, gap: st.gap, k: kk, bs: bs2, wrap: false, cut: false, pil: a === arr };
     }
     while (k > 1 && row(k) > W) k--; // egen rad: så mange bilder som får plass (normalt alle 3 + «+N»)
     const fs = fsIn(W), min = Math.min(S.font, HIL_MIN.wrapFs);
@@ -1373,9 +1375,11 @@
     };
     // Hilsenen på én linje: bildene krymper/overlapper, så færre bilder (+N). Deretter (70.12) én linje uten ▾ (trykk på
     // navnet åpner fortsatt menyen, som 37.4). Så to linjer. Til slutt egen rad.
-    for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, 1, k, arr)) return R(st, false, k);
-    if (arr) { pil = false; for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, 1, k, 0)) return R(st, false, k); pil = true; }
-    for (let k = k0; k >= 1; k--) for (const st of steps) if (fits(st, 1.9, k, arr)) return R(st, false, k);
+    // Fiks 70.15: alltid alle (maks 3) bildene – aldri færre for å få plass
+    const k = k0;
+    for (const st of steps) if (fits(st, 1, k, arr)) return R(st, false, k);
+    if (arr) { pil = false; for (const st of steps) if (fits(st, 1, k, 0)) return R(st, false, k); pil = true; }
+    for (const st of steps) if (fits(st, 1.9, k, arr)) return R(st, false, k);
     return R(steps[0], true);
   };
   // Seksjonen «Tittel per skjerm» i «Tilpass header» (pre = '') og i GUI-editoren til msh-hjem-card (pre = 'cards.header.').
@@ -2079,8 +2083,7 @@
         if ((this._hN = (this._hN || 0) + 1) > 40) return;
         const steps = fixedSteps(HS, !!this._hNarrow), i = (cur.step || 0) + 1;
         if (i < steps.length) { const st = steps[i]; this._hFit = { ...cur, av: st.av, gap: st.gap, bs: hilBadge(HS, st.av, !!this._hNarrow), step: i }; this.update(); return; }
-        // alle størrelser prøvd → ett bilde færre (+N) og start på nytt, før bildene får egen rad
-        if ((cur.k || 0) > 1) { const st = steps[0]; this._hFit = { ...cur, k: cur.k - 1, av: st.av, gap: st.gap, bs: hilBadge(HS, st.av, !!this._hNarrow), step: 0 }; this.update(); return; }
+        // alle størrelser prøvd → (70.15: aldri færre bilder) egen rad
         if (!over) return;
         this._hFit = { ...cur, ...steps[0], bs: hilBadge(HS, steps[0].av, !!this._hNarrow), step: 0, wrap: true };
         this.update();

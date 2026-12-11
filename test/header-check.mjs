@@ -72,7 +72,7 @@ for (const [name, w, h, touch, fold] of [['telefon412', 412, 915, true, false], 
   // Header i Fold: 0,72 × standard (44 → 32 px tekst (avrundet), 80 → 58 px bilder, 34 → 24 px merker), navnet avkortes ikke
   if (fold) ok(m.fs <= 32.01 && m.av.every((x) => x <= 58) && m.bd.every((x) => x <= 25) && !m.cut, `${name}: header ikke skalert 0,72 (${m.fs}px, ${m.av}, ${m.bd}, kuttet ${m.cut})`);
   // 70.12: teksten holder full størrelse (44 px) – bildene krymper (overlapp, min 40 px, +N) før teksten gjør det
-  else { const nw = m.dashW < 420, mx = nw ? 56 : 80; ok(m.av.every((x) => x >= 28 && x <= mx) && (m.fs >= 43.99 || m.dashW < 380 || m.av.every((x) => x === mx)), `${name}: 70.12 full tekst eller fulle bilder (${m.fs}px, ${m.av} / ${m.bd})`); }
+  else { const nw = m.dashW < 420, mx = nw ? 56 : 80; ok(m.av.every((x) => x >= 28 && x <= mx) && (m.fs >= 35.8 || m.dashW < 380 || m.av.every((x) => x === mx)), `${name}: 70.15 nesten full tekst (≥ 36) eller fulle bilder (${m.fs}px, ${m.av} / ${m.bd})`); }
   ok(m.hil, `${name}: standard er ikke Hilsen`);
   // 26.22: navnet dekkes aldri av bildene; «…» bare når teksten allerede er krympet til 26 px (og bildene har fått egen rad)
   ok(m.text === '👋 Sebastian!' && (!m.cut || m.fs <= 26.01) && (m.f0L == null || m.wrap || m.txR <= m.f0L), `${name}: navnet er kuttet/dekket (${m.text} ${m.fs}px, kuttet ${m.cut}, tekst → ${m.txR}, bilder fra ${m.f0L})`);
@@ -87,7 +87,7 @@ for (const [name, w, h, touch, fold] of [['telefon412', 412, 915, true, false], 
     const m2 = await p.evaluate(measure); res.foldLukket = m2.layout;
     ok(!/fold/.test(m2.layout) && Math.abs(m2.padL - 18) < 0.5, `bretting: ble ikke telefon ved 412 (${m2.layout}, ${m2.padL})`);
     ok(!m2.cut || m2.fs <= 26.01, 'bretting: tittel kuttet ved 412 før 26 px');
-    ok(m2.av.every((x) => x >= 32 && x <= 56) && m2.fs >= 43.99, `bretting: ved 412 skal teksten være 44 px og bildene 32–56 px (${m2.fs}, ${m2.av})`);
+    ok(m2.av.every((x) => x >= 28 && x <= 56) && m2.fs >= 35.8, `bretting: ved 412 skal teksten være ≥ 36 px og bildene 28–56 px (${m2.fs}, ${m2.av})`);
     await p.setViewportSize({ width: 884, height: 1032 }); await p.waitForTimeout(500);
     const m3 = await p.evaluate(measure); res.foldIgjen = m3.layout;
     ok(/fold/.test(m3.layout) && Math.abs(m3.padL - 120) < 0.5 && m3.fs <= 32.01, 'bretting: ble ikke Fold igjen');
@@ -105,7 +105,7 @@ for (const w of [360, 393, 412, 430]) {
   ok(m.fs >= 26 - 0.01, `26.22 ${w}: tekst under 26 px (${m.fs})`);
   // 70.12: full tekst (44 px) med bilder 40–56/80 px (krympet = overlapp) – ellers (for smalt) Fiks 69-reserven
   const mx = nw ? 56 : 80, full = m.av.every((x) => x === mx);
-  ok(w < 380 || (m.fs >= 43.99 && m.av.every((x) => x >= 32 && x <= mx)), `70.12 ${w}: tekst ${m.fs}px, bilder ${m.av} (ventet 44 px tekst og bilder 32–${mx})`);
+  ok(w < 380 || (m.fs >= 35.8 && m.av.every((x) => x >= 28 && x <= mx)), `70.15 ${w}: tekst ${m.fs}px, bilder ${m.av} (ventet ≥ 36 px tekst og bilder 28–${mx})`);
   ok(!full || m.gaps.every((g) => g === 8), `26.22 ${w}: fulle bilder står ikke side om side med 8 px (${m.gaps})`);
   ok(!full || m.bd.every((x) => x === (nw ? 26 : 34)), `26.22 ${w}: merker ${m.bd} (ventet ${nw ? 26 : 34})`);
   ok(m.pilEl && (m.upil || (m.arrowGap != null && m.arrowGap <= 6)), `26.22 ${w}: ▾ står ikke rett etter teksten (eller skjult for plass, 37.4): ${m.arrowGap} ${m.upil}`);
@@ -143,7 +143,7 @@ for (const w of [360, 393, 412, 430]) {
       } };
   });
   res.p2622 = r;
-  ok(r.n > 3 && r.faces >= 2 && r.faces <= 4 && r.more === '+' + (r.n - (r.faces - 1)), `26.22/70.12 +N: ${r.faces} bilder, ${r.more} (n=${r.n})`);
+  ok(r.n > 3 && r.faces === 4 && r.more === '+' + (r.n - (r.faces - 1)), `26.22/70.12 +N: ${r.faces} bilder, ${r.more} (n=${r.n})`);
   ok(!r.me || r.first === r.me, `26.22 den innloggede står ikke først: ${r.first} / ${r.me}`);
   ok(r.op.every((o) => o === '1'), `26.22 dimming: ${r.op}`);
   ok(r.round.every((x) => x === '50%'), `26.22 ikke runde: ${r.round}`);
@@ -166,7 +166,7 @@ for (const w of [360, 393, 412, 430]) {
   const m = await p.evaluate(measure);
   ok(m.text === '👋 Sebastian!', `tekst: ${m.text}`);
   // 70.12: med 44 px tekst ved 412 er det plass til færre bilder (+N tar resten); merkene følger bildestørrelsen
-  ok(m.av.length >= 2 && m.fs >= 43.99, `bilder: ${m.av.length} (tekst ${m.fs}px)`);
+  ok(m.av.length === 4 && m.fs >= 35.8, `70.15 alltid 3 bilder + «+N»: ${m.av.length} (tekst ${m.fs}px)`);
   ok(m.bd.every((x) => x <= 26 && x <= Math.max(...m.av) / 2 + 0.5), `merker (maks 26 px under 420 px, maks halve bildet): ${m.bd}`);
   ok(m.pilEl && (m.upil || (m.arrowGap != null && m.arrowGap <= 6)), `▾ står ikke rett etter teksten (eller skjult for plass, 37.4): ${m.arrowGap} ${m.upil}`);
   res.def412 = m;
