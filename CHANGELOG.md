@@ -9,6 +9,9 @@
 - **TestFlight:** skriptet skriver versjonen (package.json) og byggnummeret (tidspunkt) inn i Xcode-prosjektet også med `--xcode`, så et bygg fra Xcode blir f.eks. 1.13.2 (202612111620) og ikke 1.0 (n). `ITSAppUsesNonExemptEncryption = false` i Info.plist – byggene venter ikke på eksportspørsmålet.
 - **Homey-apper uten tilgang:** mangler innloggingen tilgang til apper (403), viser lista likevel appene enhetene kommer fra, med forklaring (kryss av `homey.app.readonly` på klienten / legg til API-nøkkel) i stedet for en tom side.
 - **Homey-høyttalere/TV:** `speaker_position` som kan settes gir nå spolestøtte (SEEK), så hold ◀/▶ (spolepillen), −10/+10 i mini-spilleren og ⟲/⟳ i Rom virker – `media_seek` skriver `speaker_position`.
+- **Statuslinja i iOS-appen** tar fargen fra det som ligger øverst (panel, ark, innstillinger, lys modus) – ingen skillestripe mellom statuslinja og toppen; teksten i statuslinja blir mørk på lys bakgrunn. Krever nytt iOS-bygg.
+- **Tilpass-arket:** feltet med dra-håndtaket har samme farge som resten av arket (ingen «to sider»).
+- **Stedsmerket på avatarene i headeren:** ikonet holder fast størrelse inni sirkelen (iOS tegnet det for stort).
 - **Pilene på touch (iPad):** `touch-action: none` på spoleknappene, så iOS ikke avbryter holdet (pointercancel) før pillen åpnes.
 
 ## 1.13.1 · TestFlight-skriptet

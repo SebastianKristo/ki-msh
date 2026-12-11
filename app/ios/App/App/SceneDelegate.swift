@@ -45,9 +45,48 @@ class KiHostViewController: UIViewController {
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
         ])
         bridgeViewController.didMove(toParent: self)
-        bridgeViewController.webView?.configuration.userContentController.addUserScript(
-            WKUserScript(source: Self.viewportFitCover, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let ucc = bridgeViewController.webView?.configuration.userContentController
+        ucc?.addUserScript(WKUserScript(source: Self.viewportFitCover, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Statuslinjen får fargen til det som ligger øverst i webvisningen (ark, hurtigpanel, innstillinger …), så det
+        // ikke blir en stripe med annen farge mellom statuslinjen og innholdet
+        topColor.host = self
+        ucc?.add(topColor, name: "kiTop")
+        ucc?.addUserScript(WKUserScript(source: Self.topColorJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
+
+    let topColor = KiTopColor()
+
+    /// Leser fargen øverst på midten (alle lag, også i shadow DOM, med gjennomsiktighet) ~7 ganger i sekundet og sender
+    /// den bare når den endrer seg.
+    static let topColorJS = """
+    (function () {
+      if (window.__kiTop) return; window.__kiTop = 1;
+      var last = '';
+      function rgb(c) { var m = /rgba?\\(([^)]+)\\)/.exec(c || ''); if (!m) return null; var p = m[1].split(/[\\s,\\/]+/).filter(Boolean).map(parseFloat); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+      function stack(root, x, y, seen, out) {
+        var l; try { l = root.elementsFromPoint(x, y); } catch (e) { return; }
+        for (var i = 0; i < l.length; i++) { var el = l[i]; if (seen.has(el)) continue; seen.add(el); if (el.shadowRoot) stack(el.shadowRoot, x, y, seen, out); out.push(el); }
+      }
+      function sample() {
+        if (document.hidden || !document.body) return;
+        var out = [], tail = [document.body, document.documentElement];
+        stack(document, window.innerWidth / 2, 1, new Set(), out);
+        var list = out.filter(function (e) { return tail.indexOf(e) < 0; }).concat(tail);
+        var r = 0, g = 0, b = 0, a = 0;
+        for (var i = 0; i < list.length && a < 0.99; i++) {
+          var cs = getComputedStyle(list[i]); if (cs.visibility === 'hidden') continue;
+          var c = rgb(cs.backgroundColor); if (!c || !c[3]) continue;
+          var o = parseFloat(cs.opacity); var ca = c[3] * (isNaN(o) ? 1 : o), w = (1 - a) * ca;
+          r += w * c[0]; g += w * c[1]; b += w * c[2]; a += w;
+        }
+        if (a < 0.01) return;
+        var s = Math.round(r / a) + ',' + Math.round(g / a) + ',' + Math.round(b / a);
+        if (s === last) return; last = s;
+        try { window.webkit.messageHandlers.kiTop.postMessage(s); } catch (e) {}
+      }
+      setInterval(sample, 140); sample();
+    })();
+    """
 
     static let viewportFitCover = """
     (function () {
@@ -62,8 +101,25 @@ class KiHostViewController: UIViewController {
     """
 
     // Statuslinje, rotasjon og hjem-indikator styres fortsatt av Capacitor (StatusBar-pluginen)
-    override var childForStatusBarStyle: UIViewController? { bridgeViewController }
+    // Lys flate øverst (lyst tema) → mørk tekst i statuslinjen; ellers bestemmer Capacitor som før
+    var topIsLight: Bool? { didSet { if oldValue != topIsLight { setNeedsStatusBarAppearanceUpdate() } } }
+    override var childForStatusBarStyle: UIViewController? { topIsLight == nil ? bridgeViewController : nil }
+    override var preferredStatusBarStyle: UIStatusBarStyle { topIsLight == true ? .darkContent : .lightContent }
     override var childForStatusBarHidden: UIViewController? { bridgeViewController }
     override var childForHomeIndicatorAutoHidden: UIViewController? { bridgeViewController }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { bridgeViewController.supportedInterfaceOrientations }
+}
+
+/// Mottar «r,g,b» fra webvisningen og farger flaten bak statuslinjen (svak referanse – ingen sirkel)
+final class KiTopColor: NSObject, WKScriptMessageHandler {
+    weak var host: UIViewController?
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let s = message.body as? String else { return }
+        let p = s.split(separator: ",").compactMap { Double($0) }
+        guard p.count == 3, let view = host?.view else { return }
+        let col = UIColor(red: CGFloat(p[0] / 255), green: CGFloat(p[1] / 255), blue: CGFloat(p[2] / 255), alpha: 1)
+        UIView.animate(withDuration: 0.18) { view.backgroundColor = col }
+        let lum = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255
+        (host as? KiHostViewController)?.topIsLight = lum > 0.6
+    }
 }
