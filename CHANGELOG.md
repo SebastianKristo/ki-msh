@@ -3,6 +3,7 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## 1.13.6 · Ingen krymping, ingen bekreftelsespiller, prosa med strømforbruk
+- **Homey · varmtvannsbereder fra KI Energi:** Klima → Vann og bad og «Varmtvann» fylles fra KI Energi-appens eget API (`/hus`, `/husinnstillinger`): status, forklaring, bryter/effekt, legionella, dager siden varm og boost. Boost/Avbryt/Tving går til appens `/bereder`; svarer ikke API-et brukes Energimotorens `ki_bereder_*`-capabilities og `ki_bereder_overstyr` (boost = på 2 t). Energimotoren kjennes også på det nye driverId-formatet `homey:app:no.kristo.kienergi:energimotor`.
 - **Oppstart som Home Assistant/Homey:** appens merke midt på og «Et prosjekt fra Skjold Lab» med Skjold Lab-merket nederst – både i splash-bildet (iOS og Android, `node app/scripts/icons.mjs`) og på lasteskjermen etterpå.
 - **Hjem-fanen:** standardoppsettet har kamera-flisen over gjøremål til høyre (sveip-gruppen står der første kort i rekkefølgen står). Kamera og Gjøremål vises alltid – også uten kamera/liste (Homey) med «Velg kamera»/«Velg liste»; kan fortsatt skjules i Tilpass Hjem.
 - **Fliser – statusfliser:** Sikkerhet (ring, ulåst/åpne), Trygghet (røyk/lekkasje/gass, «OK»-ring), Klima (− søyler +), Apparater (antall på / totalt + bryter), Lys (antall, skjult som standard), Media (spill/pause med equalizer, skjult som standard), Energi (ring i W/kW, `energy_max`) og Elbillader (måler, `charger_max`). Alt fylles ut automatisk; velg andre entiteter i Tilpass.
