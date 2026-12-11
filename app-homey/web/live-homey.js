@@ -617,6 +617,9 @@ export async function connect(onChange, opts) {
       sky: () => !!(auth.remote && url === auth.remote),
       bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
       leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
+      // Alle Homeyene på Homey-kontoen: innlogging (Athom) eller ny henting når kontoen alt er logget inn
+      fraKonto: () => { location.href = new URL('../../index.html?cloud', location.href).href; },
+      konto: () => cloudLoggedIn(),
       // API-nøkkel på denne Homeyen (Homey-apper: innstillinger og appenes eget API). Sjekkes mot Homeyen før lagring.
       nokkel: async (key) => {
         key = String(key || '').trim();

@@ -65,7 +65,7 @@
       ];
       const hy = list.map((x) => ui.row({ a: 'homey', v: x.id, key: 'hy-' + x.id, icon: 'mdi:hexagon-outline', iconBg: x.id === cur ? C.teal : null, titleHtml: `<span data-noi18n>${esc(x.navn)}</span>`, sub: x.id === cur ? T('Du er her', 'You are here') : T('Bytt til denne', 'Switch to this one'), chev: x.id !== cur }));
       return `${ui.sec(T('Tilpass dashbordet', 'Customize dashboard'))}${ui.group(tp.join(''))}
-        ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
+        ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ...(S && S.fraKonto ? [ui.row({ a: 'homey-cloud', icon: 'mdi:account-sync-outline', title: S.konto && S.konto() ? T('Hent Homeyene fra Homey-kontoen', 'Get the Homeys from your Homey account') : T('Logg inn med Homey-kontoen', 'Log in with your Homey account'), sub: T('Alle Homeyene (hjemmene) på kontoen legges til', 'All Homeys (homes) on the account are added'), chev: true })] : []), ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
         ${ui.sec('Homey')}${ui.group(ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }))}`;
     },
     act(c, a, el) {
@@ -73,6 +73,7 @@
       if (a === 'go') return c.push(v);
       if (a === 'homey') { const S = steder(); if (S && v !== S.aktiv()) { M.haptic('selection'); S.bytt(v); } return undefined; }
       if (a === 'homey-add') { const S = steder(); if (S) S.leggTil(); return undefined; }
+      if (a === 'homey-cloud') { const S = steder(); if (S && S.fraKonto) S.fraKonto(); return undefined; }
       if (a === 'tp') {
         c.close();
         setTimeout(() => {

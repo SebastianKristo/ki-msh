@@ -245,6 +245,10 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     history.replaceState(null, '', location.pathname);
     if (!ok || q.get('error')) { st.err = T('Innloggingen ble avbrutt.', 'The login was cancelled.') + (q.get('error_description') ? ' ' + q.get('error_description') : ''); render(); }
     else { st.step = 4; st.busy = true; render(); H.cloudExchange(q.get('code')).then(cloudList, (e) => { st.busy = false; st.err = T('Innloggingen ble ikke godtatt: ', 'The login was not accepted: ') + (e.message || e); render(); }); }
+  } else if (/[?&]cloud/.test(location.search)) {
+    // Fra dashbordet (Innstillinger → Homeyer / «Bytt sted»): hent alle Homeyene på Homey-kontoen
+    history.replaceState(null, '', location.pathname + '?setup');
+    if (H.cloudLoggedIn()) cloudList(); else cloudLogin();
   } else if (/[?&]expired/.test(location.search) && H.cloudLoggedIn()) { st.err = T('Innloggingen er ikke gyldig lenger. Velg Homeyen igjen eller logg inn på nytt.', 'The login is no longer valid. Choose the Homey again or log in again.'); render(); }
   else if (/[?&]expired/.test(location.search)) { st.step = 2; st.err = T('Nøkkelen er ikke gyldig lenger. Lag en ny og lim den inn.', 'The key is no longer valid. Create a new one and paste it in.'); render(); }
   else if (H.hasAuth() && !/[?&]setup/.test(location.search)) {

@@ -295,6 +295,8 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.waitForTimeout(1000);
   const ht = await deepTxt();
   ok(/Tilpass dashbordet/.test(ht) && /Homeyer/.test(ht) && /Legg til Homey/.test(ht) && /Homey-apper/.test(ht), 'Innstillinger i Homey-appen: Tilpass, Homeyer og Homey-apper');
+  ok(/Logg inn med Homey-kontoen/.test(ht) && await page.evaluate(() => { let n = 0; const walk = (r) => { n += r.querySelectorAll('[data-a="homey-cloud"]').length; r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return n; }) === 1, 'Innstillinger → Homeyer: «Logg inn med Homey-kontoen» (henter alle Homeyene)');
+  ok(await page.evaluate(() => typeof window.kiHomeySteder.fraKonto === 'function' && !window.kiHomeySteder.konto()), 'kiHomeySteder.fraKonto finnes (Bytt sted → «Hent fra Homey-kontoen»)');
   ok(await deepClick('[data-a="go"][data-v="homey-apps"]'), 'Innstillinger → Homey-apper');
   await page.waitForTimeout(1200);
   const lt = await deepTxt();
@@ -346,5 +348,19 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await browser.close(); srv.close();
 }
 
+// Fiks 69.4 · «Hent fra Homey-kontoen» i dashbordet → index.html?cloud → innlogging (uten klient: Homey-klient-steget)
+if (existsSync(join(root, 'app-homey', 'www', 'index.html'))) {
+  const req2 = createRequire(import.meta.url);
+  let pw2; try { pw2 = req2('playwright'); } catch (e) { pw2 = req2('/opt/node22/lib/node_modules/playwright'); }
+  const www2 = join(root, 'app-homey', 'www');
+  const srv2 = createServer(async (q, r) => { try { const f = join(www2, decodeURIComponent(new URL(q.url, 'http://x').pathname)); r.writeHead(200, { 'Content-Type': extname(f) === '.html' ? 'text/html' : 'text/javascript' }); r.end(await readFile(f)); } catch (e) { r.writeHead(404); r.end(); } });
+  await new Promise((r) => srv2.listen(0, r));
+  const b2 = await pw2.chromium.launch(), p2 = await b2.newPage({ locale: 'nb-NO' });
+  await p2.goto(`http://localhost:${srv2.address().port}/index.html?cloud`);
+  await p2.waitForSelector('#cid', { timeout: 8000 }).catch(() => {});
+  ok(await p2.locator('#cid').count() === 1 && /Homey-klient/.test(await p2.textContent('body')), 'index.html?cloud uten klient → Homey-klient-steget (så innlogging og alle Homeyene)');
+  await b2.close(); srv2.close();
+}
 console.log(`\n${n - fails}/${n} OK`);
 process.exit(fails ? 1 : 0);
+
