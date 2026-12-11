@@ -45,6 +45,13 @@ class KiHostViewController: UIViewController {
             web.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
         ])
         bridgeViewController.didMove(toParent: self)
+        // Ingen zoom: knip og dobbelttrykk zoomer aldri (WKWebView følger ellers ikke alltid viewport-meta)
+        if let sv = bridgeViewController.webView?.scrollView {
+            sv.minimumZoomScale = 1
+            sv.maximumZoomScale = 1
+            sv.bouncesZoom = false
+            sv.pinchGestureRecognizer?.isEnabled = false
+        }
         let ucc = bridgeViewController.webView?.configuration.userContentController
         ucc?.addUserScript(WKUserScript(source: Self.viewportFitCover, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // Statuslinjen får fargen til det som ligger øverst i webvisningen (ark, hurtigpanel, innstillinger …), så det
@@ -94,6 +101,8 @@ class KiHostViewController: UIViewController {
         var m = document.querySelector('meta[name=viewport]');
         if (!m) { m = document.createElement('meta'); m.name = 'viewport'; m.content = 'width=device-width, initial-scale=1'; (document.head || document.documentElement).appendChild(m); }
         if (!/viewport-fit/.test(m.content)) m.content += ', viewport-fit=cover';
+        // Ingen zoom (dobbelttrykk/knip) i appen – også på HA-sidene
+        if (!/user-scalable/.test(m.content)) m.content += ', maximum-scale=1, user-scalable=no';
       }
       if (document.head) fix();
       document.addEventListener('DOMContentLoaded', fix);
