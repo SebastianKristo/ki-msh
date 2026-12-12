@@ -992,6 +992,7 @@
     _haSec() {
       const h = this.hass, u = (h && h.user) || {};
       if (!M.ha || this.config.ha_meny === false || u.is_admin === false) return '';
+      if (h && h.config && h.config.platform === 'homey') return ''; // Fiks 70.21: Homey-appen har ingen Home Assistant-meny
       const n = (p) => Object.keys((h && h.states) || {}).filter((id) => id.startsWith(p + '.')).length;
       const ups = Object.keys((h && h.states) || {}).filter((id) => id.startsWith('update.') && h.states[id].state === 'on').length;
       const tile = (pg, icon, label, sub, badge) => `<button class="hat press" data-act="ha" data-v="${pg}" ${this._hp('light')}><span class="hai">${M.icon(icon, 22)}</span><b>${esc(label)}</b><i>${esc(sub)}</i>${badge ? `<span class="hab">${badge}</span>` : ''}</button>`;

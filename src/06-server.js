@@ -130,8 +130,9 @@
     const T = (no, en) => (window.kiT ? window.kiT(no, en) : no);
     // Fiks 70.10: eget ikon og bakgrunnsfarge per Homey (Tilpass i Innstillinger → Homeyer eller «Velg Homey»)
     const l = (H.liste() || []).map((x) => ({ navn: x.navn, server: x.navn, homeyId: x.id, ikon: x.ikon || 'mdi:hexagon-outline', ...(x.farge ? { farge: x.farge } : {}) }));
-    return [...l, ...(H.fraKonto ? [{ navn: T('Fra Homey-kontoen', 'From Homey account'), server: '', homeyCloud: true, ikon: 'mdi:account-sync-outline', farge: 'var(--gray700, #979797)' }] : []),
-      { navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
+    // Fiks 70.21: menyen viser bare Homeyene (+ Innstillinger); «Fra Homey-kontoen» og «Legg til Homey» ligger i
+    // Innstillinger → Homeyer. Uten noen Homey ennå står «Legg til Homey» likevel her, så det finnes en vei inn.
+    return l.length ? l : [{ navn: T('Legg til Homey', 'Add Homey'), server: '', homeyAdd: true, ikon: 'mdi:plus', farge: 'var(--gray700, #979797)' }];
   };
   V.list = (c) => { const H = V.homey(); return H ? homeyListe(H) : V.parse(V.raw(c)); };
 
@@ -158,7 +159,7 @@
   };
   // Er det den store linja som er knappen for menyen? (bare med servere)
   // Fiks 61.1: bytteknapp/pil/meny bare når det finnes mer enn én server (én = bare dette stedet)
-  V.flere = (c) => V.list(c).length > 1;
+  V.flere = (c) => !!V.homey() || V.list(c).length > 1; // Homey-appen: menyen (Homeyene + Innstillinger) finnes alltid
   V.storLinjeErMeny = (c, std) => V.flere(c) && V.plass(c, std) !== 'under';
   // Hilsenteksten for den store linja (_greetingText): tittel → «{server}» med mindre hilsenen har {server}
   V.tittelMal = (c, std, hilsen) => (V.plass(c, std) === 'tittel' && !/\{server\}/.test(hilsen || '') ? '{server}' : (hilsen || ''));

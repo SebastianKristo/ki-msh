@@ -514,8 +514,9 @@
       trash: o.trash || c.trash_sensor || (M.hmemo ? M.hmemo(hass, 'hf-trash', () => trashAuto(hass)) : trashAuto(hass)),
     };
   }
-  // Fiks 70.9: Kamera og Gjøremål er standardfliser på Hjem – vises alltid (uten entitet: «Velg kamera» / «Velg liste»)
-  const ALWAYS = ['cam', 'todo'];
+  // Fiks 70.9: Kamera er standardflis på Hjem – vises alltid (uten entitet: «Velg kamera»). Fiks 70.21: Gjøremål bare når
+  // det finnes gjøremålslister (todo.*) – Homey har ingen, og «Gjøremål · Velg liste» ble stående tom
+  const ALWAYS = ['cam'];
   const availKinds = (E, c) => [...KIND_ORDER.filter((k) => k === 'jul' || ALWAYS.includes(k) || E[k] || tileCfg(c, k).entity), ...extraIds(c).filter((id) => tileCfg(c, id).entity || E[kindOf(c, id)]), ...Object.keys(c.links || {}).filter((k) => c.links[k] && c.links[k].title).sort()];
   const kindLabel = (k, c) => { const kd = kindOf(c, k); if (!kd) return ((c.links || {})[k] || {}).title || 'Snarvei'; const n = tileCfg(c, k).name; return n || KINDS[kd][1] + (k !== kd ? ' ' + String(k).slice(kd.length + 1) : ''); };
   const kindIcon = (k, c) => { const kd = kindOf(c, k); return kd ? tileCfg(c, k).icon || KINDS[kd][0] : ((c.links || {})[k] || {}).icon || 'mdi:star'; };

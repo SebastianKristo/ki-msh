@@ -3,6 +3,10 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste · KI Energi uten enhet på Homey, pille-header og hilsen
+- **Homey · bare Homey i menyene:** «Bytt sted» viser bare Homeyene (og Innstillinger) – «Fra Homey-kontoen» og «Legg til Homey» ligger i Innstillinger → Homeyer. Home Assistant-rutenettet (Automasjoner, Scener, Backup …) vises ikke i Innstillinger-popupen i Homey-appen.
+- **Hjem · Gjøremål bare når det finnes lister:** gjøremålsblokken og Gjøremål-flisen vises ikke uten `todo.*` (Homey har ingen).
+- **Media åpner fanen med spillere:** er startfanen tom (f.eks. ingen TV, bare høyttalere fra Squeezebox- og Skjold-appene), åpnes fanen som har spillere.
+- **Homey · Roborock:** enheter fra Roborock-appen (`be.functor.roborock`) blir støvsugere, og status leses også fra appens egen statuscapability.
 - **Homey · Alarm = Hjemmealarm-appen (Ring Keypad):** Sikkerhet/Alarm leser Hjemmealarm-appens eget API (`/api/app/no.kristo.alarm/status`) – modus, utgangs-/inngangsforsinkelse («Aktiveres»), alarm, åpne og frakoblede sensorer og tastaturene. Har du lagt til Alarmpanel-enheten, berikes den; ellers lages `alarm_control_panel.hjemmealarm` rett fra appen. Av/Hjemme/Borte går til appens `/mode`, med samme sjekker som tastaturet. En valgt alarm som ikke finnes (gammel HA-ID) gir ikke lenger «Utilgjengelig · endret for 20 799 dager siden» – kortet faller tilbake til Hjemmealarm.
 - **Homey · Klima-innstillingene stemmer:** motorens hovedbryter og skyggemodus kommer fra KI Energi-appens `/motor` (`aktiv`, `skygge`) og kan slås av/på (`/motorinnstillinger`). Da står det ikke lenger «Energimotoren er slått av» eller «Hvem styrer ovnene: Av» når motoren går. Sonene fra motorens plan fyller Soner-fanen. «Beredskap» (bare i HA-integrasjonen) vises ikke når den mangler, og modusen (hjemme/borte) kommer fra `/hus`. Overstyring av én sone (og «Fjern alle overstyringer») går til appens `/overstyr` og `/fjernoverstyring`.
 - **Klima på engelsk:** setningen under statusen («Du har … kW å gå på» osv.) oversettes.

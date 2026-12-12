@@ -1911,7 +1911,8 @@
       const dt = M.startTab ? M.startTab.value(cfg, startLegacy) : cfg.default_tab, ui = this.ui;
       let tab = this.__startTab || (dt === 'last' ? ui.tab : dt), sel = {};
       this.__startTab = null;
-      if (!T.includes(tab)) tab = T.find((t) => (P[t] || []).length) || T[0];
+      // Fiks 70.21: startfanen uten spillere (f.eks. bare høyttalere fra Squeezebox/Skjold, ingen TV) → fanen som har spillere
+      if (!T.includes(tab) || (!(P[tab] || []).length && T.some((t) => (P[t] || []).length))) tab = T.find((t) => (P[t] || []).length) || T[0];
       if (dt === 'last' && ui.sel && typeof ui.sel === 'object') sel = { ...ui.sel };
       if (tab && !sel[tab] && P[tab] && P[tab][0]) sel[tab] = P[tab][0].id;
       b.main = this; b.tab = tab; b.sel = sel;

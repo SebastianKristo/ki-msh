@@ -288,6 +288,7 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
 const ALARM_APP = /^no\.kristo\.alarm$/;
+const ROBOROCK_APP = /roborock/i; // be.functor.roborock (og andre Roborock-apper)
 // Fiks 70.11: app-ID fra «homey:app:<appId>[:driver]». Noen API-svar har bare drivernavnet i driverId (f.eks.
 // «motor») og app-ID-en i driverUri/ownerUri – da må de også leses (ellers ble KI Energi aldri funnet)
 const appOf = (d) => { for (const x of [d.driverId, d.driverUri, d.ownerUri]) { const m = /^homey:app:([^:]+)/.exec(String(x || '')); if (m) return m[1]; } return ''; };
@@ -300,6 +301,7 @@ export function primaryDomain(d) {
   if (has('locked')) return 'lock';
   if (has('homealarm_state')) return 'alarm_control_panel';
   if (has('vacuumcleaner_state') || c === 'vacuumcleaner') return 'vacuum';
+  if (ROBOROCK_APP.test(appOf(d)) && (has('onoff') || caps.some((x) => /state|status|clean|dock/i.test(x)))) return 'vacuum'; // Fiks 70.21: Roborock-appen
   if (has('speaker_playing') || ((c === 'speaker' || c === 'tv' || c === 'amplifier' || c === 'mediaplayer') && (has('onoff') || has('volume_set')))) return 'media_player';
   if (has('target_temperature')) return 'climate';
   if (c === 'light' && (has('onoff') || has('dim'))) return 'light';
@@ -520,9 +522,14 @@ export function buildModel(raw, ids, now) {
         if (v('alarm_generic') === true) st = 'triggered';
         Object.assign(a, { code_arm_required: false, code_format: null, supported_features: 1 | 2 | 4 }); pcaps = ['homealarm_state'];
       } else if (dom === 'vacuum') {
-        const vs = v('vacuumcleaner_state');
-        st = { cleaning: 'cleaning', spot_cleaning: 'cleaning', docked: 'docked', charging: 'docked', stopped: 'idle' }[vs] || (v('onoff') ? 'cleaning' : 'docked');
-        Object.assign(a, { battery_level: v('measure_battery'), status: vs, supported_features: 1 | 4 | 8 | 16 | 8192 | 4096 }); pcaps = ['vacuumcleaner_state', 'onoff'];
+        // Fiks 70.21: Roborock-appen kan melde status i en egen capability (f.eks. «…_state»/«…_status») – les den når
+        // vacuumcleaner_state mangler, og oversett vanlige ord (rengjør/lader/dokket/pause/feil) til HA-tilstander
+        const egen = has('vacuumcleaner_state') ? null : Object.keys(co).find((k) => /(state|status)$/i.test(k) && typeof v(k) === 'string');
+        const ord = egen ? String(v(egen)).toLowerCase() : '';
+        const vs = v('vacuumcleaner_state') || (!ord ? undefined : /clean|vask|rengj|mop|segment|zone|room/.test(ord) ? 'cleaning' : /return|tilbake|hjem/.test(ord) ? 'returning' : /charg|lad/.test(ord) ? 'charging' : /dock|stasjon|idle|sleep|hvile|klar/.test(ord) ? 'docked' : /paus/.test(ord) ? 'stopped' : /error|feil|stuck/.test(ord) ? 'error' : undefined);
+        if (egen) a.status = v(egen);
+        st = { cleaning: 'cleaning', spot_cleaning: 'cleaning', docked: 'docked', charging: 'docked', stopped: 'idle', returning: 'returning', error: 'error' }[vs] || (v('onoff') ? 'cleaning' : 'docked');
+        Object.assign(a, { battery_level: v('measure_battery'), status: a.status || vs, supported_features: 1 | 4 | 8 | 16 | 8192 | 4096 }); pcaps = ['vacuumcleaner_state', 'onoff'];
       } else if (dom === 'media_player') {
         st = has('onoff') && v('onoff') === false ? 'off' : has('speaker_playing') ? (v('speaker_playing') ? 'playing' : 'paused') : 'on';
         Object.assign(a, {

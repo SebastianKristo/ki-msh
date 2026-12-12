@@ -63,7 +63,9 @@
       this._sync();
       const title = c.title || 'Gjøremål';
       const head = (meta) => `<button class="hd" data-act="open"><span class="t">${esc(title)}</span><span class="m">${esc(meta)}</span></button>`;
-      if (!lists.length) return `<section class="sec">${head('–')}${M.emptyState('Fant ingen gjøremålslister (todo.*)', 'entities')}</section>`;
+      // Fiks 70.21: ingen gjøremålslister (f.eks. Homey, som ikke har todo.*) → blokken vises ikke i det hele tatt
+      if (!lists.length) { this.style.display = 'none'; return ''; }
+      this.style.display = '';
       const multi = lists.length > 1;
       let all = [];
       lists.forEach((id) => (this._items[id] || []).forEach((it) => {
