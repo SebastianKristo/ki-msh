@@ -49,7 +49,9 @@
   Object.assign(CAT, { rolf: ['mdi:robot-vacuum', 'Støvsuger'], strom: ['mdi:power-plug-outline', 'Strøm'], tesla: ['mdi:car-electric', 'Tesla'], server: ['mdi:server', 'Server'], settings: ['mdi:tune-variant', 'Innstillinger'] });
   // Fiks 60.3: Planter · Søvn · 3D-printer i «Mer» – bare når popupen finnes (strategiens rapport, ellers entitetene)
   Object.assign(CAT, { planter: ['potted_plant', 'Planter'], sovn: ['bedtime', 'Søvn'], '3d-printer': ['mdi:printer-3d', '3D-printer'] });
-  const OPT = new Set(['planter', 'sovn', '3d-printer', 'rolf', 'strom', 'tesla', 'server']);
+  // Fiks 70.36: Sikkerhet og Kamera i «Mer» når popupen finnes (på Homey var de ellers bare nåbare fra Hjem-flisene)
+  Object.assign(CAT, { sikkerhet: ['mdi:shield-home', 'Sikkerhet'], kamera: ['mdi:cctv', 'Kamera'] });
+  const OPT = new Set(['planter', 'sovn', '3d-printer', 'rolf', 'strom', 'tesla', 'server', 'sikkerhet', 'kamera']);
   const optOk = (id) => {
     if (!OPT.has(id)) return true;
     const R = M.popupReport, hash = '#' + id;

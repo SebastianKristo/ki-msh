@@ -495,7 +495,7 @@
     return {
       lock: o.lock || first(M.all(hass, 'lock')),
       garage: o.garage || first(M.all(hass, 'cover', (s) => ['garage', 'gate'].includes(s.attributes.device_class))),
-      alarm: o.alarm || first(M.all(hass, 'alarm_control_panel')),
+      alarm: (o.alarm && hass.states[o.alarm] ? o.alarm : null) || (M.autoAlarm ? M.autoAlarm(hass) : first(M.all(hass, 'alarm_control_panel'))), // Fiks 70.36
       cam: o.cam || first(M.all(hass, 'camera')),
       ruter: o.ruter || (() => {
         // Fiks 17.11: entur-sensoren med kortest due_in (ellers sensorer med route + due_in/due_at-attributter)

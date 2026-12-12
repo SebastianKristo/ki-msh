@@ -33,7 +33,7 @@
   function auto(h, c) {
     const E = c.ent || {}, ok = (id) => (id && h.states[id] ? id : null);
     const lock = ok(E.lock) || (M.hjemLockList ? M.hjemLockList(h)[0] : first(h, 'lock')) || null;
-    const alarm = ok(E.alarm) || first(h, 'alarm_control_panel');
+    const alarm = ok(E.alarm) || (M.autoAlarm ? M.autoAlarm(h) : first(h, 'alarm_control_panel')); // Fiks 70.36
     const strom = ok(E.strom) || (M.priceSensor ? M.priceSensor(h, {}) : null);
     const vaer = ok(E.vaer) || first(h, 'weather');
     const mp = M.all(h, 'media_player');

@@ -104,7 +104,7 @@
     watt: (h) => M.kiRomId(h, null, 'effekt') || (M.stromEnt ? M.stromEnt(h, null, 'effekt') : null) || null,
     lights: (h) => M.kiRomId(h, null, 'lys') || null,
     lock: (h) => M.all(h, 'lock')[0] || null,
-    alarm: (h) => M.all(h, 'alarm_control_panel')[0] || null,
+    alarm: (h) => (M.autoAlarm ? M.autoAlarm(h) : M.all(h, 'alarm_control_panel')[0] || null), // Fiks 70.36
     trash: (h) => (M.hjemTrashAuto ? M.hjemTrashAuto(h) : null),
   };
   const ents = (h, c) => {
