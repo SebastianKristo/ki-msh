@@ -922,6 +922,13 @@ export function buildModel(raw, ids, now) {
       T('sensor.tesla_shift_state', 'car_shift_state', V('car_shift_state') == null ? 'unknown' : String(V('car_shift_state')), { n: 'gir', a: {} });
       T('sensor.tesla_speed', 'measure_car_drive_speed', num('measure_car_drive_speed'), { n: 'fart', a: { unit_of_measurement: 'km/h', device_class: 'speed' } });
       T('sensor.tesla_odometer', 'meter_car_odo', num('meter_car_odo'), { n: 'kilometerstand', a: { unit_of_measurement: 'km', device_class: 'distance', state_class: 'total_increasing' } });
+      // Fiks 70.24: daglig kjøring (Tesla-appen har ingen) = kilometerstand nå − kilometerstand ved midnatt (fra Insights,
+      // raw.teslaDag lastes i connect). Historikk per dag: statistics() regner endringen i kilometerstanden (ix.daily).
+      if (capDev.meter_car_odo && V('meter_car_odo') != null) {
+        const TD = raw.teslaDag, dk0 = new Date(now || Date.now()); dk0.setHours(0, 0, 0, 0);
+        const km0 = TD && TD.dato === dk0.valueOf() && TD.start > 0 ? Math.max(0, Math.round((Number(V('meter_car_odo')) - TD.start) * 10) / 10) : null, km = km0 != null && km0 < 1500 ? km0 : null;
+        T('sensor.tesla_daily_distance', 'meter_car_odo', km == null ? 'unknown' : String(km), { n: 'daglig kjøring', a: { unit_of_measurement: 'km', device_class: 'distance', state_class: 'total_increasing', icon: 'mdi:chart-bar' } }, { daily: true });
+      }
       T('sensor.tesla_state', 'car_state', V('car_state') == null ? 'unknown' : String(V('car_state')), { n: 'tilstand', a: { icon: 'mdi:car-connected' } });
       if (capDev.target_temperature || capDev.climate_preconditioning) {
         const c0 = capDev.climate_preconditioning ? 'climate_preconditioning' : 'target_temperature';
@@ -937,14 +944,18 @@ export function buildModel(raw, ids, now) {
   // com.ubnt.unifiprotect: bildet «snapshot») → camera.<navn>. Kamera-popupen henter bildet på nytt (…&_t=) bare mens
   // den er åpen; Homey lager et ferskt stillbilde for hvert GET /api/image/<id>. Status: opptak / tilkoblet fra appen.
   devs.forEach((d) => {
-    const im = (d.images || []).find((x) => x && x.imageObj && x.imageObj.url && (x.type === 'camera' || /snapshot|camera|kamera/i.test(String(x.id || '')) || d.class === 'camera'));
+    // Fiks 70.24: Homey gir bildet enten som imageObj.url eller bare imageId (avhengig av versjon) – begge virker. UniFi-
+    // kameraer og enheter med klassen camera tas med også uten bilde (da vises plassholderen).
+    const imgs = vals(d.images).map((x) => (x && !x.imageObj && x.imageId ? { ...x, imageObj: { url: '/api/image/' + x.imageId } } : x));
+    const camDev = d.class === 'camera' || (UNIFI_APP.test(appOf(d)) && /camera|doorbell|kamera/i.test(String(d.driverId || d.driverUri || '')));
+    const im = imgs.find((x) => x && x.imageObj && x.imageObj.url && (x.type === 'camera' || /snapshot|camera|kamera/i.test(String(x.id || '')) || camDev)) || (camDev ? { imageObj: {} } : null);
     if (!im) return;
     const co = d.capabilitiesObj || {}, v = (c) => (co[c] ? co[c].value : null), ds = slug(d.name);
     const off = d.available === false || v('camera_connection_status') === false;
     const rec = v('camera_recording_status') === true;
     const lu = iso((im.imageObj && im.imageObj.lastUpdated) || (co.alarm_motion && co.alarm_motion.lastUpdated));
     const priv = !!camPriv()[d.id];
-    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
+    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv || !im.imageObj.url ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
       { device_id: d.id, area_id: zArea[d.zone] || null, platform: /unifi|ubnt/i.test(appOf(d)) ? 'unifiprotect' : 'homey', unique_id: d.id + '_camera' }, { kind: 'camera', id: d.id });
     // Personvern (UniFi Protect): appen har ingen personvern-capability, bare flowkortet «Sett opptaksmodus». Privat =
     // opptaksmodus «never» + svart bilde i appen; av = forrige modus tilbake. Per kamera: switch.<kamera>_privacy.
@@ -954,7 +965,7 @@ export function buildModel(raw, ids, now) {
   // Privatmodus (Innstillinger-toppkortet): alle innendørs UniFi-kameraer privat på/av. En Homey-variabel «Privatmodus»
   // vinner (den blir selv input_boolean.privatmodus).
   {
-    const inne = devs.filter((d) => UNIFI_APP.test(appOf(d)) && (d.images || []).length && isInneOf(raw, d));
+    const inne = devs.filter((d) => UNIFI_APP.test(appOf(d)) && (vals(d.images).length || d.class === 'camera') && isInneOf(raw, d));
     if (inne.length && !states['input_boolean.privatmodus']) {
       const P = camPriv(), on = inne.every((d) => P[d.id]);
       put('input_boolean.privatmodus', { state: on ? 'on' : 'off', attributes: { friendly_name: 'Privatmodus', icon: on ? 'mdi:video-off' : 'mdi:video', kameraer: inne.map((d) => d.name) }, last_changed: iso(), last_updated: iso() },
@@ -1187,7 +1198,7 @@ export async function connect(onChange, opts) {
   const udSet = (key, value) => { ud[key] = value; lsSet(UD_KEY, ud); (udSubs.get(key) || new Set()).forEach((f) => f({ value })); };
 
   // Insights → HA-historikk
-  const logFor = (eid) => { const ix = model.index[eid]; if (!ix || ix.kind !== 'device' || !ix.cap) return null; return 'homey:device:' + ix.id + ':' + ix.cap; };
+  const logFor = (eid) => { const ix = model.index[eid]; if (!ix || (ix.kind !== 'device' && ix.kind !== 'tesla') || !ix.cap) return null; return 'homey:device:' + ix.id + ':' + ix.cap; };
   const ICACHE = new Map();
   const insights = async (eid, start) => {
     const id = logFor(eid); if (!id) return [];
@@ -1219,7 +1230,8 @@ export async function connect(onChange, opts) {
     await Promise.all((m.statistic_ids || []).map(async (eid) => {
       const pts = (await insights(eid, start)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).filter((p) => p.t >= start && p.t <= end);
       if (!pts.length) return;
-      const meter = (model.states[eid] && model.states[eid].attributes.state_class) === 'total_increasing';
+      const dly = !!(model.index[eid] && model.index[eid].daily); // Fiks 70.24: daglig kjøring = endring i kilometerstanden per periode
+      const meter = dly || (model.states[eid] && model.states[eid].attributes.state_class) === 'total_increasing';
       const B = new Map();
       pts.forEach((p) => { const k = Math.floor(p.t / step) * step; if (!B.has(k)) B.set(k, []); B.get(k).push(p.v); });
       let prevLast = null;
@@ -1227,6 +1239,8 @@ export async function connect(onChange, opts) {
         const last = vs[vs.length - 1], first = prevLast != null ? prevLast : vs[0];
         const r = { start: k, end: k + step, mean: vs.reduce((q, x) => q + x, 0) / vs.length, min: Math.min(...vs), max: Math.max(...vs), state: last, sum: last };
         if (meter) r.change = Math.max(0, last - first);
+        if (dly && (first <= 0 || r.change > 1500)) r.change = null; // tull i historikken (0-verdier) gir ingen søyle
+        if (dly) { r.max = r.change; r.state = r.change; r.sum = r.change; r.mean = r.change; r.min = 0; }
         prevLast = last;
         return r;
       });
@@ -1263,7 +1277,7 @@ export async function connect(onChange, opts) {
     // Personvern på UniFi-kameraer (én eller alle innendørs) → flowkortet «Sett opptaksmodus» (never / forrige modus)
     if (ix.kind === 'campriv') {
       const want = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
-      const L = ix.all ? Object.values(raw.devices).filter((x) => x && UNIFI_APP.test(appOf(x)) && (x.images || []).length && isInneOf(raw, x)) : [raw.devices[ix.id]].filter(Boolean);
+      const L = ix.all ? Object.values(raw.devices).filter((x) => x && UNIFI_APP.test(appOf(x)) && (vals(x.images).length || x.class === 'camera') && isInneOf(raw, x)) : [raw.devices[ix.id]].filter(Boolean);
       const P = camPriv();
       for (const d of L) {
         const co = d.capabilitiesObj || {}, cur = co.camera_recording_mode ? co.camera_recording_mode.value : null;
@@ -1670,17 +1684,20 @@ export async function connect(onChange, opts) {
   raw.kiBereder = async (handling, o) => { const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen'); await call('POST', 'app/' + id + '/bereder', { handling, ...(o || {}) }); setTimeout(loadKiHus, 800); };
 
   // Fiks 70.20: Hjemmealarm-appens status (modus/fase/sensorer) – hvert 15. s når appen er synlig, og rett etter handlinger
-  const alarmAppId = () => { const ids0 = raw.apps ? Object.keys(raw.apps) : []; if (ids0.some((i) => ALARM_APP.test(i))) return 'no.kristo.alarm'; return vals(raw.devices).some((d) => ALARM_APP.test(appOf(d))) ? 'no.kristo.alarm' : ''; };
+  // Fiks 70.24: appen spørres direkte – applisten krever «homey.app.readonly», og appen har ofte ingen egne enheter
+  // (Ring Keypad er en Z-Wave-enhet). Svarer den ikke, prøves den igjen etter 5 min.
+  let alarmMiss = 0;
+  const alarmAppId = () => { const ids0 = raw.apps ? Object.keys(raw.apps) : []; if (ids0.some((i) => ALARM_APP.test(i)) || vals(raw.devices).some((d) => ALARM_APP.test(appOf(d)))) return 'no.kristo.alarm'; return Date.now() - alarmMiss > 5 * 60000 ? 'no.kristo.alarm' : ''; };
   const loadAlarm = async () => {
-    const id = alarmAppId(); if (!id) { if (raw.alarmStatus) { raw.alarmStatus = null; rebuild(); onChange && onChange(); } return; }
+    const id = alarmAppId(); if (!id) return;
     try {
       const s0 = await call('GET', 'app/' + id + '/status');
-      raw.alarmStatus = s0 && typeof s0 === 'object' ? s0 : null;
-    } catch (e) { if (e instanceof InvalidAuth) return; raw.alarmStatus = null; }
+      raw.alarmStatus = s0 && typeof s0 === 'object' ? s0 : null; alarmMiss = 0;
+    } catch (e) { if (e instanceof InvalidAuth) return; alarmMiss = Date.now(); if (!raw.alarmStatus) return; raw.alarmStatus = null; }
     rebuild(); onChange && onChange();
   };
   raw.alarmMode = async (mode) => {
-    const id = alarmAppId(); if (!id) throw new Error('Hjemmealarm er ikke installert på denne Homeyen');
+    const id = 'no.kristo.alarm';
     if (raw.alarmStatus) { raw.alarmStatus = { ...raw.alarmStatus, mode, phase: mode === 'disarmed' ? 'idle' : raw.alarmStatus.phase }; rebuild(); onChange && onChange(); } // optimistisk
     try { await call('POST', 'app/' + id + '/mode', { mode }); } finally { setTimeout(loadAlarm, 600); setTimeout(loadAlarm, 3000); }
   };
@@ -1699,6 +1716,14 @@ export async function connect(onChange, opts) {
     rebuild(); onChange && onChange();
     return { ok: !raw.haPos.err, error: raw.haPos.err, persons: raw.haPos.persons.length, zones: raw.haPos.zones.length };
   };
+  // Fiks 70.24: feilsøking – rå enhetsdata (app, klasse, capabilities, bilder) som brukeren kan kopiere/dele fra Innstillinger
+  if (typeof window !== 'undefined') window.kiHomeyDiag = () => ({
+    homey: { versjon: (auth && auth.version) || null, tid: new Date().toISOString() },
+    apper: raw.apps ? Object.keys(raw.apps) : [],
+    soner: vals(raw.zones).map((z) => ({ id: z.id, navn: z.name, parent: z.parent })),
+    enheter: vals(raw.devices).map((d) => ({ id: d.id, navn: d.name, app: appOf(d), klasse: d.class, virtualClass: d.virtualClass || undefined, driverId: d.driverId, driverUri: d.driverUri, ownerUri: d.ownerUri,
+      sone: d.zone, tilgjengelig: d.available, klar: d.ready, bilder: d.images, capabilities: Object.fromEntries(Object.entries(d.capabilitiesObj || {}).map(([k, c]) => [k, { verdi: c && typeof c.value === 'string' && c.value.length > 200 ? c.value.slice(0, 200) + '…' : c && c.value, type: c && c.type, setable: c && c.setable, enhet: c && c.units, tittel: c && c.title }])) })),
+  });
   if (typeof window !== 'undefined') window.kiHaPos = {
     cfg: haPosCfg,
     status: () => raw.haPos,
@@ -1706,6 +1731,19 @@ export async function connect(onChange, opts) {
     set: (c) => { haPosSet(c); return loadHaPos(); },
     refresh: loadHaPos,
   };
+
+  // Fiks 70.24: Teslaens kilometerstand ved midnatt (for daglig kjøring) – fra Insights, ved oppstart og hver time
+  const loadTeslaDag = async () => {
+    const eid = 'sensor.tesla_odometer'; if (!model || !model.index[eid]) return;
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.valueOf();
+    if (raw.teslaDag && raw.teslaDag.dato === t0 && raw.teslaDag.start != null) return;
+    const pts = (await insights(eid, t0 - 864e5)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v }));
+    const før = pts.filter((p) => p.t <= t0), etter = pts.filter((p) => p.t > t0);
+    const start = før.length ? før[før.length - 1].v : etter.length ? etter[0].v : null;
+    raw.teslaDag = { dato: t0, start }; rebuild(); onChange && onChange();
+  };
+  setTimeout(loadTeslaDag, 4000);
+  setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);
 
   poll();
   realtime();

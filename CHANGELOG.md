@@ -3,6 +3,11 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste
+- **Homey · Tesla daglig kjøring:** Kjøring-fanen viser km i dag og de siste 7 dagene, regnet ut fra kilometerstanden i Homey Insights (Tesla-appen har ingen egen sensor). Insights virker nå for alle Tesla-sensorene.
+- **Homey · Tilpass Tesla uten Home Assistant:** Entiteter-fanen, entitetsfeltene på hurtigknappene, «Lås: på betyr åpen» og prefikset er borte – Tesla-appens enheter brukes automatisk.
+- **Homey · Alarm:** Hjemmealarm-appen (`no.kristo.alarm`) spørres direkte, også når Homey ikke lister appene eller appen ikke har egne enheter (prøver igjen hvert 5. minutt).
+- **Homey · Kameraer:** bildet leses også når Homey bare oppgir `imageId`, og UniFi-kameraer/enheter med klassen kamera vises også uten bilde.
+- **Homey · Enhetsdata (feilsøking):** Innstillinger → Homey → Enhetsdata viser app, klasse, capabilities og bilder per enhet, og kan dele/kopiere alt som JSON.
 - **Varslingsskuffen er fjernet:** nedtrekkspanelet fra toppen (hurtigpanelet med varsler og fliser) finnes ikke lenger på Hjem (mobil) eller Stue (nettbrett), heller ikke «Dra ned fra toppen»-hintet eller innstillingene for det.
 
 ## 1.13.7 · Tesla, Apple TV og UniFi Protect på Homey, Homey-appen uten Home Assistant

@@ -108,6 +108,8 @@ window.fetch = async (input, init) => {
     else if ((x = /^manager\/logic\/variable\/([^/]+)$/.exec(p)) && VARIABLES[x[1]] && body && body.variable) VARIABLES[x[1]].value = body.variable.value;
     return json({});
   }
+  // Fiks 70.24: Teslaens kilometerstand – 8 dager med kjøring (daglig kjøring regnes av endringen)
+  if (/^manager\/insights\/log\/.*meter_car_odo/.test(p)) { const KM = [38, 52, 12, 0, 74, 41, 27, 18], end = Number((DEVICES.dtc && DEVICES.dtc.capabilitiesObj.meter_car_odo || {}).value) || 41210, d0 = new Date(); d0.setHours(0, 0, 0, 0); let odo = end - KM.reduce((a, b) => a + b, 0); const vals0 = []; for (let i = 7; i >= 0; i--) { const t0 = d0.valueOf() - i * 864e5; vals0.push({ t: new Date(t0 + 60e3).toISOString(), v: Math.round(odo * 10) / 10 }); odo += KM[7 - i]; vals0.push({ t: new Date(Math.min(Date.now() - 60e3, t0 + 18 * 3600e3)).toISOString(), v: Math.round(odo * 10) / 10 }); } return json({ values: vals0 }); }
   if (/^manager\/insights\//.test(p)) return json({ values: insightValues() });
   const f = API[p];
   return f ? json(f()) : json({ error: 'not found' }, 404);

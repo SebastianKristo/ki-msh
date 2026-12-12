@@ -69,6 +69,7 @@
       return `${ui.sec(T('Tilpass dashbordet', 'Customize dashboard'))}${ui.group(tp.join(''))}
         ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ...(S && S.fraKonto ? [ui.row({ a: 'homey-cloud', icon: 'mdi:account-sync-outline', title: S.konto && S.konto() ? T('Hent Homeyene fra Homey-kontoen', 'Get the Homeys from your Homey account') : T('Logg inn med Homey-kontoen', 'Log in with your Homey account'), sub: T('Alle Homeyene (hjemmene) på kontoen legges til', 'All Homeys (homes) on the account are added'), chev: true })] : []), ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
         ${ui.sec('Homey')}${ui.group([ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }),
+          ...(window.kiHomeyDiag ? [ui.row({ a: 'go', v: 'homey-diag', icon: 'mdi:bug-outline', iconBg: C.orange, title: T('Enhetsdata', 'Device data'), sub: T('Feilsøking · kopier eller del rådata fra Homey', 'Troubleshooting · copy or share raw data from Homey'), chev: true })] : []),
           ...(window.kiHaPos ? [ui.row({ a: 'go', v: 'homey-hapos', icon: 'mdi:map-marker-account-outline', iconBg: C.green, title: T('Posisjon fra Home Assistant', 'Location from Home Assistant'), sub: haPosSub(), chev: true })] : [])].join(''))}`;
     },
     act(c, a, el) {
@@ -98,6 +99,35 @@
     if (st && st.err) return T('Feil: ', 'Error: ') + st.err;
     return st ? T(`${st.persons.length} personer · ${st.zones.length} soner`, `${st.persons.length} people · ${st.zones.length} zones`) : T('Kobler til …', 'Connecting …');
   };
+  /* Fiks 70.24: Enhetsdata (feilsøking) – rådata per enhet: app, klasse, capabilities og bilder. Kopier/del én enhet
+     eller alt som JSON, så feil i oversettelsen (f.eks. kamera, Apple TV, støvsugerrom) kan rettes fra ekte data. */
+  const diagQ = { q: '' };
+  const diagShare = (obj, name) => {
+    const txt = JSON.stringify(obj, null, 2);
+    const done = () => { M.haptic('success'); M.toast(T('Kopiert', 'Copied')); };
+    if (navigator.share) return navigator.share({ title: name, text: txt }).catch(() => (navigator.clipboard ? navigator.clipboard.writeText(txt).then(done) : null));
+    if (navigator.clipboard) return navigator.clipboard.writeText(txt).then(done, () => M.toast(T('Kunne ikke kopiere', 'Could not copy'), { type: 'error' }));
+    return null;
+  };
+  M.ha.page('homey-diag', {
+    title: () => T('Enhetsdata', 'Device data'),
+    sub: () => T('Trykk på en enhet for å dele dataene', 'Tap a device to share its data'),
+    render() {
+      const D = window.kiHomeyDiag ? window.kiHomeyDiag() : null; if (!D) return ui.empty('mdi:bug-outline', T('Bare i Homey-appen', 'Only in the Homey app'));
+      const q = diagQ.q.toLowerCase(), L = D.enheter.filter((d) => !q || `${d.navn} ${d.app} ${d.klasse}`.toLowerCase().includes(q)).sort((a, b) => String(a.app).localeCompare(String(b.app)) || String(a.navn).localeCompare(String(b.navn)));
+      return `${ui.field({ f: 'diag-q', value: diagQ.q, ph: T('Søk: navn, app eller klasse', 'Search: name, app or class'), attrs: 'type="search"' })}
+        <div class="bts" style="margin:8px 0 12px">${ui.btn(T('Del alt', 'Share all'), 'diag-all', null, 'sm', 'mdi:share-variant-outline')}</div>
+        ${ui.sec(T(`${L.length} enheter`, `${L.length} devices`))}${ui.group(L.map((d) => ui.row({ a: 'diag-one', v: d.id, key: 'dg-' + d.id, icon: 'mdi:code-json', titleHtml: `<span data-noi18n>${esc(d.navn)}</span>`, subHtml: `<span data-noi18n>${esc(d.app || '–')} · ${esc(d.klasse || '–')} · ${Object.keys(d.capabilities).length} cap${(d.bilder || []).length ? ' · ' + (d.bilder || []).length + ' bilde' : ''}</span>` })).join(''))}`;
+    },
+    input(c, el, val) { if (el.dataset.f === 'diag-q') { diagQ.q = String(val || ''); c.render(); } },
+    act(c, a, el) {
+      const D = window.kiHomeyDiag ? window.kiHomeyDiag() : null; if (!D) return undefined;
+      if (a === 'diag-all') { M.haptic('light'); return diagShare(D, 'Homey-enheter'); }
+      if (a === 'diag-one') { const d = D.enheter.find((x) => x.id === el.dataset.v); M.haptic('light'); return d ? diagShare({ homey: D.homey, enhet: d }, d.navn) : undefined; }
+      return undefined;
+    },
+  });
+
   const hpDraft = { url: null, token: null };
   M.ha.page('homey-hapos', {
     title: () => T('Posisjon', 'Location'),
@@ -450,7 +480,7 @@
 
   /* ------------------------------------------------------------ i Homey-appen åpner Innstillinger appene */
   const open0 = M.ha.open;
-  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page', 'homey-hapos', 'homey-stil']);
+  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page', 'homey-hapos', 'homey-stil', 'homey-diag']);
   M.ha.open = function (page, args) {
     if (isHomey(hassNow()) && !HOMEY_PAGES.has(page)) page = 'homey-hub';
     return open0.call(M.ha, page, args);
