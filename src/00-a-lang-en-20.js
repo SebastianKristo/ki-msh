@@ -66,4 +66,6 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Strøm denne måneden': 'Electricity this month',
   'Strøm estimert denne måneden': 'Electricity estimate this month',
   'Forbruk i dag': 'Usage today',
+  // Fiks 70.25 · Nattmodus-appen + System i Innstillinger (Homey)
+  'Neste vekking': 'Next wake-up',
 });

@@ -38,5 +38,13 @@
     },
     "version": "1.1.0",
     "repo": "homey-yale_doorman_bluetooth/unifi-door-access"
+  },
+  "no.kristo.nattmodus": {
+    "name": {
+      "en": "Night Mode",
+      "no": "Nattmodus"
+    },
+    "version": "1.0.0",
+    "repo": "sebastiankristo/homey-apps"
   }
 }

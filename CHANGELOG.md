@@ -2,6 +2,17 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.8 · Nattmodus-appen, onboarding og Strømregning på Homey, uten varslingsskuff
+- **Homey · Nattmodus-appen (ny, `homey-apps/nattmodus`, `no.kristo.nattmodus`):** nattmodus for hele huset – på ved klokkeslett eller når alle som er hjemme sover, av ved vekketid (hverdag/helg), når noen våkner eller når alle har dratt; slukker lyset (hele huset eller valgte soner, unntatt valgte lys), pauser musikk/TV og kan sette Hjemmealarm. Flowkort for på/av, betingelse og vekketid. I KI MSH: Innstillinger-toppkortet («God natt», «Vekking kl. …») bruker appens Nattmodus-enhet, og den nye System-delen viser Nattmodus-status og Homey-systemet (CPU, minne, lagringsplass, oppetid, enheter offline) med snarvei til appens innstillinger.
+- **Homey · Strømregning fra KI Energi:** Måned-visningen i Strømregning fylles fra KI Energi-appens `/status` (strøm, nettleie, avgifter, strømstøtte, Norgespris, estimat, i dag, forbruk dag/natt) og nettleie-toppene (snitt, topp 1–3, margin, trinn). Dag/uke/år har ikke historikk i appen ennå.
+- **Homey-appen · onboarding ved første oppstart:** Velkommen (språk) → Homeyer (hent fra Homey-kontoen eller legg til flere) → Posisjon fra Home Assistant (valgfritt) → Klar (Tilpass alt eller rett til dashbordet). Vises én gang per enhet, kan hoppes over.
+- **Homey · Tesla daglig kjøring:** Kjøring-fanen viser km i dag og de siste 7 dagene, regnet ut fra kilometerstanden i Homey Insights (Tesla-appen har ingen egen sensor). Insights virker nå for alle Tesla-sensorene.
+- **Homey · Tilpass Tesla uten Home Assistant:** Entiteter-fanen, entitetsfeltene på hurtigknappene, «Lås: på betyr åpen» og prefikset er borte – Tesla-appens enheter brukes automatisk.
+- **Homey · Alarm:** Hjemmealarm-appen (`no.kristo.alarm`) spørres direkte, også når Homey ikke lister appene eller appen ikke har egne enheter (prøver igjen hvert 5. minutt).
+- **Homey · Kameraer:** bildet leses også når Homey bare oppgir `imageId`, og UniFi-kameraer/enheter med klassen kamera vises også uten bilde.
+- **Homey · Enhetsdata (feilsøking):** Innstillinger → Homey → Enhetsdata viser app, klasse, capabilities og bilder per enhet, og kan dele/kopiere alt som JSON.
+- **Varslingsskuffen er fjernet:** nedtrekkspanelet fra toppen (hurtigpanelet med varsler og fliser) finnes ikke lenger på Hjem (mobil) eller Stue (nettbrett), heller ikke «Dra ned fra toppen»-hintet eller innstillingene for det.
+
 ## 1.13.7 · Tesla, Apple TV og UniFi Protect på Homey, Homey-appen uten Home Assistant
 - **Homey-appen uten Home Assistant – bortsett fra posisjon:** Home Assistant-menyene (Mer/Tilpass, Innstillinger, Tilpass-senteret, kiosk-modus og kiosk-steget i «Tilpass alt») er borte i Homey-appen. Nytt: Innstillinger → Homey → **Posisjon** kobler til Home Assistant (adresse + langtidstoken, lagres bare på enheten) og leser bare `person.*` og `zone.*`. Homey avgjør hjemme/borte; er du borte, viser avataren sonen fra Home Assistant (Jobb, Hytta …) med posisjon. Personene kobles automatisk på navn/fornavn, eller velges per Homey-bruker («Ingen» = bare Homey).
 - **Homey · kameraer fra UniFi Protect (`com.ubnt.unifiprotect`):** alle Homey-enheter med kamerabilde blir kameraer i Kamera-popupen (stillbildet hentes på nytt bare mens popupen er åpen), med Opptak/Frakoblet-merke. Frigate-fanen vises ikke på Homey.

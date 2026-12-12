@@ -795,6 +795,10 @@
    * Avansert (4 kolonner, Liquid Glass-drag), seksjoner som egne kort #3a3a3a r24 rett på arket, brytere (rosa), segmenterte
    * valg, og fast høyde (bare innholdet scroller). GUI-editoren (getConfigElement) bruker fortsatt skjemaet over. */
   const ED_TABS = [['bil', 'Bil'], ['faner', 'Faner'], ['ents', 'Entiteter'], ['adv', 'Avansert']];
+  // Fiks 70.24: i Homey-appen finnes ingen Home Assistant-entiteter å velge – Tesla-appens enheter brukes automatisk,
+  // så Entiteter-fanen, entitetsfeltene på hurtigknappene, lås-polariteten og prefikset vises ikke.
+  const isHomey = (h) => !!(h && h.config && h.config.platform === 'homey');
+  const edTabs = (h) => (isHomey(h) ? ED_TABS.filter((t) => t[0] !== 'ents') : ED_TABS);
   const focusTab = (f) => (!f ? null : /^(bil|buttons)$/.test(f) ? 'bil' : f === 'faner' ? 'faner' : /^(ent|entiteter)/.test(f) ? 'ents' : /^(avansert|spacing)$/.test(f) ? 'adv' : null);
   const niceId = (id) => { const n = obj(id).replace(/_/g, ' '); return n.charAt(0).toUpperCase() + n.slice(1); };
   const swH = (on, attrs) => `<button class="tsw${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" ${attrs}><i></i></button>`;
@@ -815,7 +819,7 @@
     .stat{flex:none;height:26px;padding:0 11px;border-radius:13px;display:inline-flex;align-items:center;font-size:12px;font-weight:600;background:var(--ki-pill-bg, #e1e1e1);color:var(--ki-pill-fg, #232323);opacity:0;transition:opacity .2s;pointer-events:none}
     .stat.on{opacity:1}.stat.ok{background:${GREEN};color:#12291d}.stat.err{background:var(--red,#f28073);color:#2c1411}
     .tbw{flex:none;padding:0 14px 12px}
-    .etabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:4px;border-radius:24px;background:var(--ki-surface, #3a3a3a);box-shadow:inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)))}
+    .etabs{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:2px;padding:4px;border-radius:24px;background:var(--ki-surface, #3a3a3a);box-shadow:inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)))}
     .etabs button{height:40px;border-radius:20px;font-size:13px;font-weight:500;color:var(--ki-text-2, #afafaf);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .2s,color .2s}
     .etabs button.on{background:${ACC};color:var(--ki-on-accent, #3a3a3a)}
     .tsc{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:none;padding:0 14px calc(40px + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:8px}
@@ -896,12 +900,13 @@
       if (M.pickerBusy && M.pickerBusy(this.shadowRoot)) return;
       const tb = this._tab = this._tab || {};
       if (tb.tesla == null) tb.tesla = focusTab(this.focusSection) || 'bil';
+      if (isHomey(this._hass) && tb.tesla === 'ents') tb.tesla = 'bil';
       const cur = tb.tesla;
       let body = '';
       try { body = this['_p_' + cur](); } catch (e) { console.error('[ki-msh] Tilpass Tesla', e); body = `<div class="sec pad"><span class="ft">Feil: ${esc(e.message)}</span></div>`; }
       const html = `<style>${TED_CSS}</style><div class="ted">
         <div class="th kt-head" data-sheet-head>${M.tp.head({ title: 'Tilpass Tesla', sub: 'Endringer vises live', cancel: 'cancel', done: 'save', busy: this._busy, stat: `<span class="stat ${this.statusKind || ''}${this._statOn ? ' on' : ''}" role="status" aria-live="polite">${esc(this.status || '')}</span>` })}</div>
-        <div class="tbw"><div class="etabs" role="tablist" data-glass-drag="x">${ED_TABS.map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" role="tab" aria-selected="${k === cur}" data-a="tetab" data-v="${k}">${l}</button>`).join('')}</div></div>
+        <div class="tbw"><div class="etabs" role="tablist" data-glass-drag="x" style="--n:${edTabs(this._hass).length}">${edTabs(this._hass).map(([k, l]) => `<button class="${k === cur ? 'on' : ''}" role="tab" aria-selected="${k === cur}" data-a="tetab" data-v="${k}">${l}</button>`).join('')}</div></div>
         <div class="tsc" data-key="tsc-${cur}">${body}</div></div>`;
       if (!this._did) { this.shadowRoot.innerHTML = html; this._did = true; } else M.morph(this.shadowRoot, html);
       this._glassSync();
@@ -923,7 +928,7 @@
       const btns = BTNS.map(([k, label, icon]) => {
         const b = btnCfg(c, k), on = b.show !== false, conf = b.confirm != null ? !!b.confirm : CONF_DEF[k], auto = entOf(h, c, k);
         return `<div class="brow" data-key="b-${k}"><div class="bl"><span class="bic">${M.icon(icon, 20)}</span><span class="bn">${esc(label)}</span>${swH(on, `data-a="tbool" data-name="buttons.${k}.show" data-v="${on ? 0 : 1}" aria-label="Vis ${esc(label)}"`)}</div>
-          <input class="inp mono sm" data-name="buttons.${k}.entity" value="${esc(b.entity || auto || '')}" placeholder="Velg entitet" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${esc(label)}: entitet">
+          ${isHomey(h) ? '' : `<input class="inp mono sm" data-name="buttons.${k}.entity" value="${esc(b.entity || auto || '')}" placeholder="Velg entitet" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${esc(label)}: entitet">`}
           <button class="cfm" data-a="tbool" data-name="buttons.${k}.confirm" data-v="${conf ? 0 : 1}" aria-pressed="${conf}">${M.icon(conf ? 'mdi:checkbox-marked' : 'mdi:checkbox-blank-outline', 18, `color:${conf ? '#f285c9' : 'var(--ki-text-3, #7f7f7f)'}`)}Be om bekreftelse</button></div>`;
       }).join('');
       return `${bil}<section class="sec" data-focus="buttons"><span class="lab lp">Hurtigknapper</span>
@@ -967,11 +972,11 @@
       const c = this._config, li = c.lock_inverted !== false, cf = c.confirm !== false;
       const sp = (k, d) => (c[k] != null ? Number(c[k]) : d);
       return `<section class="sec" data-focus="avansert">
-          <div class="row advr"><span class="tx"><b>Lås: «på» betyr åpen</b><i>Tesla-brua (doors_locked). Slå av for ekte lock.-entitet</i></span>${swH(li, `data-a="tbool" data-name="lock_inverted" data-v="${li ? 0 : 1}" aria-label="Lås: på betyr åpen"`)}</div>
+          ${isHomey(this._hass) ? '' : `<div class="row advr"><span class="tx"><b>Lås: «på» betyr åpen</b><i>Tesla-brua (doors_locked). Slå av for ekte lock.-entitet</i></span>${swH(li, `data-a="tbool" data-name="lock_inverted" data-v="${li ? 0 : 1}" aria-label="Lås: på betyr åpen"`)}</div>`}
           <div class="row advr"><span class="tx"><b>Bekreftelse på hurtigknapper</b><i>Spør før lås, tut, frunk og bagasje</i></span>${swH(cf, `data-a="tbool" data-name="confirm" data-v="${cf ? 0 : 1}" aria-label="Bekreftelse på hurtigknapper"`)}</div></section>
         <section class="sec pad">${segH('Smartlading: ferdig før', 'smart_until', [5, 6, 7, 8, 9].map((x) => [x, `${M.pad(x)}:00`]), sp('smart_until', DEF.smart_until))}</section>
         <section class="sec pad" data-focus="spacing"><span class="lab">Mellomrom</span>${M.spacingEditorHTML ? M.spacingEditorHTML(M.spacingSchema({ gap: 8, pad_top: 20, pad_bottom: 24 }).fields, c, 'ksp-tesla') : ''}</section>
-        <label class="sec pad fl" style="gap:6px"><span class="ft">Prefiks for autofunn (kommaseparert)</span><input class="inp mono" data-name="prefix" value="${esc(c.prefix != null ? [].concat(c.prefix).join(', ') : DEF_PREFIX.join(', '))}" placeholder="${esc(DEF_PREFIX.join(', '))}" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+        ${isHomey(this._hass) ? '' : `<label class="sec pad fl" style="gap:6px"><span class="ft">Prefiks for autofunn (kommaseparert)</span><input class="inp mono" data-name="prefix" value="${esc(c.prefix != null ? [].concat(c.prefix).join(', ') : DEF_PREFIX.join(', '))}" placeholder="${esc(DEF_PREFIX.join(', '))}" autocapitalize="off" autocorrect="off" spellcheck="false"></label>`}
         <button class="reset" data-a="treset">Nullstill til standard</button>`;
     }
     _click(e) {
