@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.12 · Homey-tillegg, romscener, KI Energi, Zaptec og ladepris
 
 - **Homey · Fiks 70.37:**
   - Innstillinger-toppkortet henter Nattmodus og Privatmodus fra Homey-tillegg (`switch.nattmodus`, `switch.privatmodus`); lagrede HA-entiteter som ikke finnes, faller tilbake til auto.
