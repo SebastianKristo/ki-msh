@@ -32,6 +32,7 @@
   const norm = (v) => (v === 'en' ? 'en' : v === 'no' || v === 'nb' || v === 'nn' ? 'no' : null);
   const stored = () => { try { return norm(localStorage.getItem(LS)); } catch (e) { return null; } };
   const cur = () => lang || stored() || auto;
+  const appSys = () => { try { return !!localStorage.getItem('ki-lang-sys'); } catch (e) { return false; } };
 
   function add(dict) {
     if (!dict) return;
@@ -238,13 +239,13 @@
     // Valg gjort på en annen enhet (ki-store 'lang', per HA-bruker) slår gjennom her også
     if (!subbed && M.store && M.store.subscribe) {
       subbed = true;
-      M.store.subscribe((d) => { const s = norm(d && d.lang); if (s && s !== cur()) { lang = s; try { localStorage.setItem(LS, s); } catch (e) { /* */ } apply(); } });
+      M.store.subscribe((d) => { const s = norm(d && d.lang); if (appSys()) return; /* appen følger telefonens språk (native.js, Fiks 70.28) */ if (s && s !== cur()) { lang = s; try { localStorage.setItem(LS, s); } catch (e) { /* */ } apply(); } });
     }
     const a = norm(String(hass.language || (hass.locale && hass.locale.language) || '').slice(0, 2)) || (hass.language ? 'en' : null);
     const s = M.store && M.store.get ? norm(M.store.get('lang')) : null;
     const was = cur();
     if (a) auto = a;
-    if (s && !lang && !stored()) lang = s;
+    if (s && !lang && !stored() && !appSys()) lang = s;
     if (cur() !== was) apply();
   }
   W.addEventListener('storage', (e) => { if (e.key === LS) { lang = norm(e.newValue); apply(true); } });

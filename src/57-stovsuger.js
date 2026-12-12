@@ -110,7 +110,10 @@
 
   /* ------------------------------------------------------------ oppsett: entiteter, rom, soner, faner */
   const has = (h, id) => !!(h && id && h.states[id]);
-  const vacOf = (h, c) => { const o = (c.entities || {}).vacuum; if (o) return o; if (has(h, DEF_ENT.vacuum)) return DEF_ENT.vacuum; return (h ? M.all(h, 'vacuum')[0] : null) || null; };
+  // Fiks 70.30: en lagret standard-ID (DEF_ENT, f.eks. fra getStubConfig) som ikke finnes her (Homey, annen HA) teller som «ikke valgt»,
+  // så støvsugeren og feltene autofinnes i stedet for å vise HA-ID-er som mangler
+  const stale = (h, k, v) => !!(h && v && v === DEF_ENT[k] && !has(h, v));
+  const vacOf = (h, c) => { const o = (c.entities || {}).vacuum; if (o && !stale(h, 'vacuum', o)) return o; if (has(h, DEF_ENT.vacuum)) return DEF_ENT.vacuum; return (h ? M.all(h, 'vacuum')[0] : null) || null; };
   const objOf = (id) => (id ? String(id).split('.')[1] || '' : '');
   // Automatisk verdi for et felt: brukerens standard når den finnes i HA, ellers prefiks-autofunn fra støvsugeren
   function autoEnt(h, c, k) {
@@ -124,7 +127,7 @@
   }
   function entsOf(h, c) {
     const o = c.entities || {}, R = {};
-    ENT.forEach(([k]) => { const v = o[k]; R[k] = v === 'none' ? null : v || autoEnt(h, c, k); });
+    ENT.forEach(([k]) => { const v = stale(h, k, o[k]) ? null : o[k]; R[k] = v === 'none' ? null : v || autoEnt(h, c, k); });
     return R;
   }
   const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
@@ -358,7 +361,7 @@
     // Rom: dra-rekkefølge (room_order), farge (trykk = neste), navn, m², vis/skjul · «Legg til rom»
     const rom = { type: 'html', html: (hh, cc, key, ed) => {
       installEd(ed);
-      const vac = vacOf(hh, cc), L = roomsOf(hh, cc, vac), add = ADD.has(cid(ed));
+      const vac = vacOf(hh, cc), L = roomsOf(hh, cc, vac), add = ADD.has(cid(ed)), hy = !!(hh && hh.config && hh.config.platform === 'homey'); // Fiks 70.30: ingen HA-ord på Homey
       const rows = L.map((r, i) => `<div class="ordrow vroom" data-edk="${esc(r.key)}" data-elist="room" data-key="vr-${esc(r.key)}" style="${ROW};${r.hidden ? 'opacity:.5' : ''}">${hdl('room')}
           <button data-a="fn" data-k="${key}" data-op="col" data-v="${esc(r.key)}" aria-label="Bytt farge for ${esc(r.name)}" style="width:36px;height:36px;border-radius:18px;display:grid;place-items:center;flex:none;background:var(--ki-surface, #2f2f2f)"><i style="width:16px;height:16px;border-radius:8px;background:${esc(r.color)}"></i></button>
           <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><input class="inp" data-name="rooms.${esc(r.key)}.name" value="${esc(r.name)}" aria-label="Navn på rom ${i + 1}" autocapitalize="off" spellcheck="false" style="${INP}"><span style="font-size:11px;color:var(--ki-text-mid, #979797);padding-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${i < 2 ? 'Stor · ' : ''}${esc(r.entity || (r.segment != null ? 'Segment ' + r.segment : r.key))}</span></span>
@@ -367,9 +370,9 @@
           ${eyeB(key, 'reye', '', r.key, r.hidden, r.name)}</div>`).join('');
       const form = add ? `<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:24px;background:var(--ki-surface-2, #404040)">
           <input class="inp" data-radd="name" placeholder="Navn (f.eks. Stue)" autocapitalize="off" spellcheck="false" style="${INP}">
-          <input class="inp" data-radd="src" placeholder="input_boolean.… eller segment-ID (tall)" autocapitalize="off" spellcheck="false" style="${INP}">
+          <input class="inp" data-radd="src" placeholder="${hy ? kiT('Rom-ID fra roboten (tall)', 'Room ID from the robot (number)') : 'input_boolean.… eller segment-ID (tall)'}" autocapitalize="off" spellcheck="false" style="${INP}">
           <button class="btn" style="height:44px" data-a="fn" data-k="${key}" data-op="radd" data-v="">${M.icon('mdi:check', 18)}Legg til</button></div>` : '';
-      return box(`${L.length ? rows : small(vac ? kiT('Fant ingen rom fra roboten (segmenter) eller ', 'Found no rooms from the robot (segments) or ') + 'input_boolean.' + objOf(vac) + '_*.' : 'Velg støvsuger under Entiteter.')}${form}
+      return box(`${L.length ? rows : small(vac ? (hy ? kiT('Fant ingen rom fra roboten. Legg dem til med rom-ID-en fra robotens app.', 'Found no rooms from the robot. Add them with the room ID from the robot\'s app.') : kiT('Fant ingen rom fra roboten (segmenter) eller ', 'Found no rooms from the robot (segments) or ') + 'input_boolean.' + objOf(vac) + '_*.') : 'Velg støvsuger under Entiteter.')}${form}
         <button class="btn" style="height:48px" data-a="fn" data-k="${key}" data-op="raddopen" data-v="">${M.icon(add ? 'mdi:close' : 'mdi:plus', 20)}${add ? 'Lukk' : 'Legg til rom'}</button>
         ${small('Dra i håndtaket for rekkefølge: plass 1–2 er store, 3–5 ligger nederst. Farge-prikken bytter farge, øyet skjuler rommet.')}`);
     }, click: (dd, ed) => {

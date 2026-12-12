@@ -2,6 +2,17 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.9 · Renere velkomst, Tesla på alle Homeyer, ekte Vær og KI Energi-varsler i Homey-appen
+
+- **Ringeklokke fra UniFi Protect på Homey:** ringet (appens last_ring_at) gir binary_sensor.<kamera>_doorbell i 30 s, så ringebanneret («Det ringer på · Inngang») og #ringeklokke virker i Homey-appen.
+- **Homey-appen uten Ruter og Kart:** popupene lages ikke på Homey (heller ikke når navbaren peker dit).
+- **Oppstart uten fontbytte (Homey-appen):** Space Grotesk ligger nå i appen og lastes før oppstartsbildet (logoen og «Et prosjekt fra Skjold Lab») tegnes. Før kom fonten fra Google Fonts etter bundelen, så teksten byttet font midt i oppstarten.
+- **Velkomstsiden (Homey-appen):** renere – lite hode, alle Homeyene i én liste som ruller, «Legg til en Homey» og de andre valgene samlet nederst. Ingen språkvelger: appen følger telefonens språk for appen (iOS: Innstillinger → KI MSH Homey → Språk).
+- **Tesla på alle Homeyer:** bilen kjennes igjen også via Homey Link, og har Homeyen ingen Tesla, hentes den fra en annen lagret Homey (Oslo først). Knappene styrer bilen på den Homeyen.
+- **Støvsuger på Homey:** lagrede Home Assistant-ID-er som ikke finnes ignoreres, så roboten fra Homey brukes. Rom-oppsettet bruker ikke HA-ord.
+- **Vær i Homey-appen:** #vaer er nå den ekte vær-popupen med data fra met.no (Yr), ikke Nordlys-designet med eksempeldata.
+- **KI Energi-varsler på Homey:** appens egne varslingsvalg (Hjemkomst, Helgespørsmål, Ferie) vises som brytere i Innstillinger → Strøm og lagres i KI Energi-appen (husinnstillinger.varsler).
+
 ## 1.13.8 · Nattmodus-appen, onboarding og Strømregning på Homey, uten varslingsskuff
 - **Homey · Nattmodus-appen (ny, `homey-apps/nattmodus`, `no.kristo.nattmodus`):** nattmodus for hele huset – på ved klokkeslett eller når alle som er hjemme sover, av ved vekketid (hverdag/helg), når noen våkner eller når alle har dratt; slukker lyset (hele huset eller valgte soner, unntatt valgte lys), pauser musikk/TV og kan sette Hjemmealarm. Flowkort for på/av, betingelse og vekketid. I KI MSH: Innstillinger-toppkortet («God natt», «Vekking kl. …») bruker appens Nattmodus-enhet, og den nye System-delen viser Nattmodus-status og Homey-systemet (CPU, minne, lagringsplass, oppetid, enheter offline) med snarvei til appens innstillinger.
 - **Homey · Strømregning fra KI Energi:** Måned-visningen i Strømregning fylles fra KI Energi-appens `/status` (strøm, nettleie, avgifter, strømstøtte, Norgespris, estimat, i dag, forbruk dag/natt) og nettleie-toppene (snitt, topp 1–3, margin, trinn). Dag/uke/år har ikke historikk i appen ennå.

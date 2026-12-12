@@ -117,12 +117,13 @@
     const has = (dom, f) => M.all(hass, dom, f).length > 0;
     const plat = (...p) => R.entities.some((e) => p.includes(e.platform) && hass.states[e.entity_id]);
     const rx = (re, doms) => Object.keys(hass.states).some((id) => (!doms || doms.includes(id.split('.')[0])) && (re.test(id) || re.test(String(hass.states[id].attributes.friendly_name || '').toLowerCase())));
+    const homey = !!(hass && hass.config && hass.config.platform === 'homey'); // Fiks 70.32: Homey-appen har ikke Ruter og Kart
     const cond = {
       '#media': () => has('media_player'),
       '#klima': () => has(['climate', 'fan']),
       '#kamera': () => has('camera'),
       '#sikkerhet': () => has(['alarm_control_panel', 'lock']),
-      '#ruter': () => plat('entur', 'entur_public_transport', 'entur_sx'),
+      '#ruter': () => !homey && plat('entur', 'entur_public_transport', 'entur_sx'),
       '#vanning': () => has('valve') || plat('opensprinkler') || rx(/vanning|sprinkler|drypp|irrigation/, ['switch', 'valve', 'input_boolean']),
       '#vaer': () => has('weather'),
       '#lys': () => has('light'),
@@ -131,7 +132,7 @@
       '#garasje': () => has('cover', (st) => st.attributes.device_class === 'garage'), // fiks 32.2: garasjeport(er)
       '#ringeklokke': () => plat('unifiprotect') && !!(M.ringFind && M.ringFind(hass)), // fiks 19.17: binary_sensor.*_doorbell (unifiprotect)
       '#energi': () => has('sensor', (s) => ['energy', 'power', 'water'].includes(s.attributes.device_class)), // fiks 21.1: energi-/effekt-/vannmålere (Energi-oppsettet)
-      '#kart': () => ['person', 'device_tracker'].some((d) => M.all(hass, d).some((id) => hass.states[id].attributes.latitude != null)), // fiks 20.22: personer/sporere med posisjon
+      '#kart': () => !homey && ['person', 'device_tracker'].some((d) => M.all(hass, d).some((id) => hass.states[id].attributes.latitude != null)), // fiks 20.22: personer/sporere med posisjon
       '#kalender': () => has('calendar') || rx(/nar_kommer_posten/, ['sensor']) || plat('norwegian_parcel_tracker', 'postnord', 'ki_hyttebesok') || !!(M.kalenderLegacy && M.kalenderLegacy(config)), // fiks 23.8: kalendere/Posten/pakker/hytta, eller den gamle importerte #kalender
       '#tesla': () => !!(M.teslaHas && M.teslaHas(hass)), // fiks 24.8: Tesla-entiteter (prefiks/plattform, 56-tesla.js)
       '#rolf': () => has('vacuum'), // fiks 24.9: Sir Sweeps – bare med vacuum.*
@@ -146,7 +147,7 @@
       '#basseng': () => (M.poolWanted ? M.poolWanted(hass, poolEn).reason : 'msh-basseng-card er ikke lastet'),
       '#dorlas': () => 'ingen lock.*', '#garasje': () => 'ingen cover.* med device_class garage', '#ringeklokke': () => 'ingen UniFi Protect-ringeklokke',
       '#tesla': () => 'ingen Tesla-entiteter', '#rolf': () => 'ingen vacuum.*', '#varmepumpe': () => 'ingen NIBE-enhet', '#innstillinger': () => 'innholdet er #settings – lages bare når noe peker dit',
-      '#server': () => 'ingen UniFi/Proxmox/Unraid/Supervisor', '#ruter': () => 'ingen Entur-sensor', '#soppel': () => 'ingen avfallssensor (days_to_pickup)',
+      '#server': () => 'ingen UniFi/Proxmox/Unraid/Supervisor', '#ruter': () => (homey ? 'ikke i Homey-appen' : 'ingen Entur-sensor'), '#kart': () => (homey ? 'ikke i Homey-appen' : 'ingen person/sporer med posisjon'), '#soppel': () => 'ingen avfallssensor (days_to_pickup)',
     };
     const skipped = (out.skipped = {});
     const skip = (hash, r) => { skipped[hash] = r; };
@@ -154,6 +155,7 @@
     M.FUNCTION_POPUPS.forEach(([hash, name, icon, tag]) => {
       const key = hash.slice(1);
       if (hide[key] === false || (M.hashAliasesOf || (() => []))(hash).some((a) => hide[a.slice(1)] === false)) return skip(hash, `skjult i strategi-configen (popups.${key}: false)`); // 30.1: alias-nøkkelen (popups.nibe: false) skjuler fortsatt
+      if (homey && (hash === '#ruter' || hash === '#kart')) return skip(hash, why[hash]()); // Fiks 70.32: heller ikke når noe peker dit
       if (cond[hash] && !cond[hash]() && !popupRefs(hash, config, user)) return skip(hash, why[hash] ? why[hash]() : 'ingen entiteter funnet');
       if (hash === '#basseng') { if (!cond[hash]()) return skip(hash, why[hash]()); } // 42 C.3: slått av = av, også når noe peker dit
       else if (M.popupNeeds && M.popupNeeds[hash] && !M.popupNeeds[hash](hass)) return skip(hash, why[hash] ? why[hash]() : 'mangler påkrevde entiteter'); // Dørlås: aldri uten lock.*

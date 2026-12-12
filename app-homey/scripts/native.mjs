@@ -37,7 +37,10 @@ rmSync(I, { recursive: true, force: true });
 cpSync(join(ha, 'ios'), I, { recursive: true, filter: (s) => !SKIP.test(s.slice(ha.length)) });
 edit(join(I, 'App/App.xcodeproj/project.pbxproj'), (s) => s.replace(/PRODUCT_BUNDLE_IDENTIFIER = no\.kristo\.kimsh;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${ID};`));
 edit(join(I, 'App/App/Info.plist'), (s) => s.replace(/(<key>CFBundleDisplayName<\/key>\s*<string>)[^<]*(<\/string>)/, `$1${NAME}$2`)
-  .replace(/(<key>NSLocalNetworkUsageDescription<\/key>\s*<string>)[^<]*(<\/string>)/, '$1KI MSH Homey kobler til Homey Pro på hjemmenettet.$2'));
+  .replace(/(<key>NSLocalNetworkUsageDescription<\/key>\s*<string>)[^<]*(<\/string>)/, '$1KI MSH Homey kobler til Homey Pro på hjemmenettet.$2')
+  // Fiks 70.28: to språk – iOS viser da «Språk» under appen i Innstillinger, og appen følger det (native.js)
+  .replace(/<key>CFBundleLocalizations<\/key>\s*<array>[\s\S]*?<\/array>\s*/, '')
+  .replace(/<dict>/, '<dict>\n\t<key>CFBundleLocalizations</key>\n\t<array>\n\t\t<string>nb</string>\n\t\t<string>en</string>\n\t</array>'));
 
 for (const f of [join(javaNew, 'MainActivity.java'), join(A, 'app/build.gradle'), join(I, 'App/App.xcodeproj/project.pbxproj')]) {
   if (!existsSync(f) || !readFileSync(f, 'utf8').includes(ID)) { console.error('fikk ikke satt appId i', f); process.exit(1); }
