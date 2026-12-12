@@ -1174,6 +1174,29 @@ export function buildModel(raw, ids, now) {
   });
 
   if (raw.weather) put('weather.home', raw.weather.state, { device_id: null, area_id: null }, { kind: 'weather' });
+
+  // Fiks 70.35 · Homey-tillegg (no.kristo.nattmodus): opphold fra alle lagrede Homeyer → sensor.<sted>_oversikt i
+  // KI Hyttebesøk-form (Kalender → Hytta), og Sonarr/Radarr-kalenderen → *_upcoming_media med «data» (Kalender → Framover).
+  const T = raw.tillegg;
+  if (T) {
+    const brukt = new Set();
+    (T.opphold || []).forEach((o) => {
+      const d = o.data || {}, sted = d.sted || o.navn || 'Homey';
+      let eid = 'sensor.' + slug(sted) + '_oversikt';
+      if (brukt.has(eid)) eid = 'sensor.' + slug(sted + '_' + o.navn) + '_oversikt';
+      brukt.add(eid);
+      const t = iso(d.oppdatert);
+      put(eid, { state: String((d.her_naa || []).length), attributes: { ...d, integrasjon: 'ki_hyttebesok', ki_type: 'oversikt', sted, homey: o.navn, friendly_name: sted + ' oversikt', icon: d.rolle === 'hytte' ? 'mdi:home-group' : 'mdi:home' }, last_changed: t, last_updated: t },
+        { device_id: null, area_id: null, platform: 'ki_hyttebesok', unique_id: 'ki_tillegg_opphold_' + o.homeyId }, { kind: 'ro' });
+    });
+    const K = T.kalender || {};
+    [['sonarr', 'Sonarr'], ['radarr', 'Radarr']].forEach(([k, navn]) => {
+      if (!Array.isArray(K[k])) return;
+      const t = iso(K.at);
+      put('sensor.' + k + '_upcoming_media', { state: String(K[k].length), attributes: { data: K[k], friendly_name: navn + ' kommende', icon: k === 'sonarr' ? 'mdi:television-classic' : 'mdi:filmstrip', kilde: 'homey-tillegg' }, last_changed: t, last_updated: t },
+        { device_id: null, area_id: null, platform: k + '_upcoming_media', unique_id: 'ki_tillegg_' + k }, { kind: 'ro' });
+    });
+  }
   const sun = raw.geo ? sunState(now, raw.geo.latitude, raw.geo.longitude) : null;
   if (sun) put('sun.sun', sun, { device_id: null, area_id: null }, { kind: 'sun' });
   return { states, entities, devices, areas, floors, index };
@@ -1386,6 +1409,38 @@ export async function connect(onChange, opts) {
     await R.call('PUT', 'manager/devices/device/' + devId + '/capability/' + cap, { value });
     setTimeout(loadTeslaRemote, 2500);
   };
+  // Fiks 70.35 · Homey-tillegg på alle lagrede Homeyer: opphold hvert 10. min, kalenderen fra den første som har
+  // Sonarr/Radarr satt opp. Mangler appen (404) på en Homey, spørres den ikke igjen på 30 min.
+  const TILLEGG = 'no.kristo.nattmodus', tMiss = {}, tSess = {};
+  const tCall = async (h, path) => {
+    if (h.homeyId === auth.homeyId) return call('GET', path);
+    let S = tSess[h.homeyId];
+    if (!S) S = tSess[h.homeyId] = await sideSession(h);
+    try { return await api(S.url, S.token, 'GET', path); } catch (e) { delete tSess[h.homeyId]; throw e; }
+  };
+  const loadTillegg = async () => {
+    const alle = [{ ...auth, homeyId: auth.homeyId }, ...homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)];
+    const opphold = [], fra = new Date(Date.now() - 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
+    let kal = null;
+    await Promise.all(alle.map(async (h) => {
+      if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000) return;
+      try {
+        const d = await tCall(h, 'app/' + TILLEGG + '/opphold');
+        if (d && d.integrasjon) opphold.push({ homeyId: h.homeyId, navn: homeyLabel(h), egen: h.homeyId === auth.homeyId, data: d });
+      } catch (e) { tMiss[h.homeyId] = Date.now(); }
+    }));
+    for (const h of alle) {
+      if (kal || (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000)) continue;
+      try {
+        const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
+        if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
+      } catch (e) { /* neste Homey */ }
+    }
+    opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
+    const neste = opphold.length || kal ? { opphold, kalender: kal } : null;
+    if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
+  };
+
   // Ingen Tesla her → finn den på en annen lagret Homey (Homey-navn med «Oslo» først) og hent bilens enheter hvert minutt
   const loadTeslaRemote = async () => {
     if (vals(raw.devices).some((d) => isTesla(d))) { if (raw.teslaRemote) { raw.teslaRemote = null; changed(); } return; }
@@ -1896,6 +1951,7 @@ export async function connect(onChange, opts) {
         enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
         entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
       },
+      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, feil: raw.tillegg.kalender.feil } : null, mangler_på: Object.keys(tMiss).length },
       feil: DLOG.slice(0, 40),
     };
   };
@@ -1928,6 +1984,8 @@ export async function connect(onChange, opts) {
   };
   setTimeout(loadTeslaRemote, 2500);
   setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
+  setTimeout(loadTillegg, 3500);
+  setInterval(() => { if (!document.hidden) loadTillegg(); }, 10 * 60000);
   setTimeout(loadTeslaDag, 4000);
   setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);
 

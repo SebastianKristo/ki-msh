@@ -118,6 +118,24 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
     'ingen Tesla på denne Homeyen → bilen fra Oslo-Homeyen (raw.teslaRemote), handlinger merket remote', mr.index['sensor.tesla_battery_level']);
 }
 
+// Fiks 70.35 · Homey-tillegg: opphold fra flere Homeyer → sensor.<sted>_oversikt (ki_hyttebesok), Sonarr/Radarr → *_upcoming_media
+{
+  const R = RAW();
+  R.tillegg = {
+    opphold: [
+      { homeyId: 'h1', navn: 'Oslo', egen: true, data: { integrasjon: 'ki_hyttebesok', ki_type: 'oversikt', sted: 'Hjemme', rolle: 'hjem', opphold: [{ person: 'Kari', start: '2026-06-01', slutt: '2026-06-03', netter: 2 }], kommende: [], her_naa: [{ navn: 'Kari', siden: '2026-06-20T15:00:00Z' }], netter_i_aar: 2, besok_i_aar: 1, personer: [{ navn: 'Kari', her: true }], oppdatert: '2026-06-21T10:00:00Z' } },
+      { homeyId: 'h2', navn: 'Hytta-Homey', data: { integrasjon: 'ki_hyttebesok', ki_type: 'oversikt', sted: 'Hytta', rolle: 'hytte', opphold: [], kommende: [{ id: 'a', person: 'Ola', start: '2026-07-01', slutt: '2026-07-05', netter: 4 }], her_naa: [], netter_i_aar: 0, besok_i_aar: 0, personer: [] } },
+    ],
+    kalender: { at: Date.parse('2026-06-21T10:00:00Z'), sonarr: [{ title: 'Serie', number: 'S01E02', episode: 'Pilot', airdate: '2026-06-22T02:00:00Z', poster: 'https://img/p.jpg' }], radarr: [{ title: 'Film', release_date: '2026-06-30', release: 'Digital' }] },
+  };
+  const m = H.buildModel(R, {}), S = m.states;
+  const hj = S['sensor.hjemme_oversikt'], hy = S['sensor.hytta_oversikt'];
+  ok(hj && hj.attributes.integrasjon === 'ki_hyttebesok' && hj.attributes.ki_type === 'oversikt' && hj.attributes.opphold.length === 1 && hj.state === '1' && hy && hy.attributes.kommende.length === 1 && m.entities['sensor.hytta_oversikt'].platform === 'ki_hyttebesok',
+    'Homey-tillegg: opphold fra to Homeyer → sensor.hjemme_oversikt + sensor.hytta_oversikt (Kalender → Hytta)', [hj, hy]);
+  ok(S['sensor.sonarr_upcoming_media'] && S['sensor.sonarr_upcoming_media'].attributes.data[0].number === 'S01E02' && S['sensor.radarr_upcoming_media'].attributes.data[0].release_date === '2026-06-30',
+    'Homey-tillegg: Sonarr/Radarr → sensor.*_upcoming_media med data (Kalender → Framover)', S['sensor.sonarr_upcoming_media']);
+}
+
 // Fiks 70.33 · UniFi Protect-ringeklokka: last_ring_at → binary_sensor.<kamera>_doorbell «on» i 30 s (ringebanneret)
 {
   const cap = (value) => ({ value, lastUpdated: '2026-06-21T11:59:55Z' });
@@ -332,6 +350,23 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.waitForTimeout(300);
   ok(puts.some((x) => x.p === 'manager/devices/device/d2/capability/onoff'), 'trykk i dashbordet → PUT capability mot Homey', puts);
   ok(!errors.length, 'ingen JS-feil i dashbordet', errors.slice(0, 5));
+  // Fiks 70.35 · Homey-tillegg → Kalender (Hytta + Framover)
+  await page.waitForFunction(() => window.__H.states['sensor.hytta_oversikt'] && window.__H.states['sensor.sonarr_upcoming_media'], null, { timeout: 12000 }).catch(() => {});
+  ok(await page.evaluate(() => !!(window.__H.states['sensor.hytta_oversikt'] && window.__H.states['sensor.radarr_upcoming_media'])), 'Homey-tillegg hentes: sensor.hytta_oversikt + sonarr/radarr_upcoming_media');
+  {
+    const deep = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
+    const tab = (v) => page.evaluate((v) => { let hit = null; const walk = (r) => { if (hit) return; const x = r.querySelector(`msh-kalender-card`); if (x && x.shadowRoot) { hit = x.shadowRoot.querySelector(`[data-act="tab"][data-v="${v}"]`); } r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot && !hit) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return !!hit; }, v);
+    await page.evaluate(() => { location.hash = '#kalender'; }); await page.waitForTimeout(1500);
+    ok(await tab('hytta'), 'Kalender → Hytta-fanen finnes'); await page.waitForTimeout(900);
+    const ht = await deep();
+    ok(/Hytta/.test(ht) && /Kari/.test(ht) && !/Ingen hyttebesøk-kilde/.test(ht), 'Kalender → Hytta viser opphold fra Homey-tillegg', ht.match(/.{0,60}Kari.{0,60}/));
+    await page.screenshot({ path: join(root, 'docs', 'homey-kalender-hytta.png') });
+    ok(await tab('framover'), 'Kalender → Framover-fanen finnes'); await page.waitForTimeout(900);
+    const ft = await deep();
+    ok(/The Last of Us/.test(ft) && /Dune/.test(ft), 'Kalender → Framover viser Sonarr/Radarr fra Homey-tillegg', ft.match(/.{0,80}Last of Us.{0,40}/));
+    await page.screenshot({ path: join(root, 'docs', 'homey-kalender-framover.png') });
+    await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new Event('location-changed')); }); await page.waitForTimeout(600);
+  }
   { const v = await page.evaluate(() => { const a = window.MSH.vanAuto(window.__H, {}); return { zones: a.zones, ctrl: a.os_controller }; });
     ok(v.zones.filter((z) => /_station_status$/.test(z)).length === 2 && !v.zones.some((z) => /opensprinkler/.test(z)) && /_controller_enabled$/.test(v.ctrl || ''), 'Vanning: sonene fra OpenSprinkler-appen, kontrolleren som kontroller', v); }
   // Demo uten Homey (samme runtime, testdataene) virker fortsatt

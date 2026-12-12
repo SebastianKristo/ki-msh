@@ -2,8 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.10 · Feilsøking og Homey-tillegg (Hytta og Framover) i Homey-appen
 
+- **Kalender på Homey: Hytta og Framover fra Homey-tillegg:** den nye Homey-appen «Homey-tillegg» (tidligere Nattmodus, `no.kristo.nattmodus` 1.1.0) logger hvem som sover hvor, natt for natt, og henter Sonarr/Radarr-kalenderen på hjemmenettet. KI MSH-appen henter oppholdene fra alle lagrede Homeyer (hjemme, hytta …) → Kalender → Hytta, og kalenderen → Framover. Hvert 10. minutt; Homeyer uten appen spørres igjen etter 30 min. Status står i Feilsøking.
 - **Feilsøking i Homey-appen:** Innstillinger → Homey → Feilsøking viser hvilket bygg som kjører (versjon, commit, tidspunkt), Homey-tilkoblingen, Hjemmealarm (appen funnet, status hentet, feilmeldingen), kamera (UniFi Protect, kamera-enheter fra Homey, kameraer i appen), apptilgang og de siste feilene (API-kall som feilet, JS-feil). «Kopier rapport» gir JSON uten nøkler, klar til å lime inn i en feilmelding.
 
 ## 1.13.9 · Renere velkomst, Tesla på alle Homeyer, ekte Vær og KI Energi-varsler i Homey-appen
