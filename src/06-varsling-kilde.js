@@ -52,6 +52,8 @@
     [/ki_varsel_sommer/, 'Sommermodus', 'Varsel når sommermodus slår inn', 'mdi:white-balance-sunny'],
     [/ki_varsel_vvb/, 'Varmtvann', 'Varsel om berederen og legionella', 'mdi:water-boiler'],
     [/ki_varsel_hanklevarmer/, 'Håndklevarmer', 'Varsel om håndklevarmeren', 'mdi:radiator'],
+    [/ki_varsel_helgesporsmal/, 'Helgespørsmål', 'Spør før helgen om dere skal bort', 'mdi:calendar-question'],
+    [/ki_varsel_ferie/, 'Ferie', 'Varsel når huset regnes som på ferie', 'mdi:airplane'],
     [/ki_varsel_helg/, 'Bortemodus', 'Varsel når huset settes i bortemodus', 'mdi:bag-suitcase'],
     [/ki_helg_spor_torsdag/, 'Spør torsdag', 'Spør om dere drar bort i helgen', 'mdi:calendar-question'],
     [/ki_helg_spor_fredag/, 'Spør fredag', 'Spør igjen fredag hvis du ikke svarte', 'mdi:calendar-question'],

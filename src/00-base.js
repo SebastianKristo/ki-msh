@@ -15,6 +15,7 @@
   MSH.FONT_WEIGHTS = [300, 400, 500, 600];
   MSH.loadFonts = function () {
     if (document.getElementById('msh-fonts')) return;
+    if (document.querySelector('meta[name="ki-fonts"]')) return; // appen har fonten lokalt (runtime.html, Fiks 70.27) – ikke bytt til Google-fonten midt i oppstarten
     const head = document.head || document.documentElement;
     for (const [id, href] of [['msh-fonts-pc1', 'https://fonts.googleapis.com'], ['msh-fonts-pc2', 'https://fonts.gstatic.com']]) {
       if (document.getElementById(id)) continue;

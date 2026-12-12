@@ -308,6 +308,11 @@ const KI_SETT = [
   ['input_number.ki_vvb_maks_dager', 'hus', 'vvb.maksDager', 'num', 'Hard legionellafrist', 1, 21, 1, 'd'],
   ['input_datetime.ki_vvb_vindu_start', 'hus', 'vvb.vinduStart', 'time', 'Vindu starter'],
   ['input_datetime.ki_vvb_klar_innen', 'hus', 'vvb.klarInnen', 'time', 'Ferdig innen'],
+  // Fiks 70.26: KI Energi-appens egne varslingsvalg (husinnstillinger.varsler) → brytere i Innstillinger → Strøm (platform ki_energi,
+  // ID med «varsel»). Appen varsler alltid om legionella, bereder ikke klar, feil, borte/hjemme – de har ingen bryter.
+  ['input_boolean.ki_varsel_hjemkomst', 'hus', 'varsler.hjemkomst', 'bool', 'Hjemkomst'],
+  ['input_boolean.ki_varsel_helgesporsmal', 'hus', 'varsler.helg', 'bool', 'Helgespørsmål'],
+  ['input_boolean.ki_varsel_ferie', 'hus', 'varsler.ferie', 'bool', 'Ferie'],
   ['input_boolean.ki_helgemodus', 'husdata', 'borte', 'bool', 'Bortemodus'],
 ];
 const ROBOROCK_APP = /roborock/i; // be.functor.roborock (og andre Roborock-apper)
@@ -741,7 +746,8 @@ export function buildModel(raw, ids, now) {
   for (const [eid, kilde, sti, type, navn, min, max, step, unit] of KI_SETT) {
     const src = kilde === 'motor' ? raw.kiMotorInnst : kilde === 'hus' ? raw.kiHusInnst : kilde === 'husdata' ? raw.kiHus : null;
     if (!src || typeof src !== 'object' || states[eid]) continue;
-    const v = sti.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), src);
+    let v = sti.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), src);
+    if (v === undefined && /^varsler\./.test(sti) && kilde === 'hus') v = true; // appens standard: alle varsler på
     if (v === undefined) continue;
     const t2 = new Date().toISOString(), reg = { device_id: null, area_id: null, platform: 'ki_energi', unique_id: eid.split('.')[1] }, ix = { kind: 'kisett', id: kilde, cap: sti };
     if (type === 'bool') put(eid, { state: v ? 'on' : 'off', attributes: { friendly_name: navn }, last_changed: t2, last_updated: t2 }, reg, ix);
@@ -1744,7 +1750,9 @@ export async function connect(onChange, opts) {
     const [k0, k1] = sti.split('.');
     if (kilde === 'husdata' && k0 === 'borte') { if (raw.kiHus) raw.kiHus = { ...raw.kiHus, borte: !!val }; rebuild(); onChange && onChange(); await call('POST', 'app/' + id + '/bortemodus', { paa: !!val }); setTimeout(loadKiHus, 800); return; }
     const src = kilde === 'motor' ? 'kiMotorInnst' : 'kiHusInnst', cur = raw[src] || {};
-    const body = k1 ? { [k0]: { ...(cur[k0] || {}), [k1]: val } } : { [k0]: val };
+    // KI Energi bytter ut hele undergruppen (settInnstillinger) – varsler uten lagret objekt får appens standard med, så helgDag/-Tid beholdes
+    const base = k0 === 'varsler' && kilde === 'hus' ? { helg: true, helgDag: 3, helgTid: '17:00', ferie: true, ferieDager: 2, hjemkomst: true } : {};
+    const body = k1 ? { [k0]: { ...base, ...(cur[k0] || {}), [k1]: val } } : { [k0]: val };
     raw[src] = { ...cur, ...body }; rebuild(); onChange && onChange(); // optimistisk
     const r = await call('PUT', 'app/' + id + '/' + (kilde === 'motor' ? 'motorinnstillinger' : 'husinnstillinger'), body);
     if (r && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).length > 2) raw[src] = r;

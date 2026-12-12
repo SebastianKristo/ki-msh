@@ -89,6 +89,15 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(!Object.keys(SN).some((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id) && !/^(switch\.nattmodus|sensor\.(nattmodus_|homey_))/.test(e)), 'ingen generiske dubletter for app-enhetene', Object.keys(SN).filter((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id)));
 }
 
+// Fiks 70.26 · KI Energi-appens varslingsvalg (husinnstillinger.varsler) → input_boolean.ki_varsel_* (Innstillinger → Strøm)
+{
+  const R = RAW(); R.kiHusInnst = { varsler: { helg: false } };
+  const mv = H.buildModel(R, {}), SV = mv.states;
+  ok(SV['input_boolean.ki_varsel_helgesporsmal'] && SV['input_boolean.ki_varsel_helgesporsmal'].state === 'off' && SV['input_boolean.ki_varsel_hjemkomst'].state === 'on' && SV['input_boolean.ki_varsel_ferie'].state === 'on'
+    && mv.entities['input_boolean.ki_varsel_ferie'].platform === 'ki_energi' && mv.index['input_boolean.ki_varsel_hjemkomst'].kind === 'kisett' && mv.index['input_boolean.ki_varsel_hjemkomst'].cap === 'varsler.hjemkomst',
+    'KI Energi-varsler → input_boolean.ki_varsel_hjemkomst/_helgesporsmal/_ferie (mangler = på, som appen)', ['hjemkomst', 'helgesporsmal', 'ferie'].map((k) => SV['input_boolean.ki_varsel_' + k] && SV['input_boolean.ki_varsel_' + k].state));
+}
+
 console.log('Vær og sol');
 const w = H.metWeather(MET(), new Date());
 ok(w && w.state.state === 'cloudy' && w.state.attributes.temperature === 4 && w.forecast.hourly.length === 30 && w.forecast.daily.length >= 1, 'met.no → weather.home + prognoser', w && w.state.attributes);
