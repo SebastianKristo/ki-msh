@@ -1,13 +1,13 @@
-/*! KI MSH 1.13.6 – My SmartHome-dashbord for Home Assistant · https://github.com/SebastianKristo/ki-msh */
+/*! KI MSH 1.13.7 – My SmartHome-dashbord for Home Assistant · https://github.com/SebastianKristo/ki-msh */
 (function () { try {
-  if (window.KI_MSH_VERSION && window.KI_MSH_VERSION !== "1.13.6") console.warn('[ki-msh] To versjoner er lastet (' + window.KI_MSH_VERSION + ' og ' + "1.13.6" + '). Fjern den gamle Lovelace-ressursen og tøm cachen.');
+  if (window.KI_MSH_VERSION && window.KI_MSH_VERSION !== "1.13.7") console.warn('[ki-msh] To versjoner er lastet (' + window.KI_MSH_VERSION + ' og ' + "1.13.7" + '). Fjern den gamle Lovelace-ressursen og tøm cachen.');
   var cs = document.currentScript && document.currentScript.src; // klassisk <script>; som modul (HA-ressurs): ressurslisten
   var urls = cs ? [cs] : (performance.getEntriesByType ? performance.getEntriesByType('resource') : []).map(function (e) { return e.name; }).filter(function (u) { return /ki-msh(\.min)?\.js/.test(u); });
-  var bad = urls.map(function (u) { try { return new URL(u, location.href).searchParams.get('v'); } catch (e) { return null; } }).filter(function (v) { return v && /^\d+\.\d+/.test(v) && v.split('-')[0] !== "1.13.6"; });
-  if (bad.length) console.warn('[ki-msh] Ressurs-URL-en har ?v=' + bad[0] + ', men bundelen er ' + "1.13.6" + ' – nettleseren/appen bruker en gammel kopi. Sett ?v=' + "1.13.6" + ' på ressursen og tøm cachen (se README).');
+  var bad = urls.map(function (u) { try { return new URL(u, location.href).searchParams.get('v'); } catch (e) { return null; } }).filter(function (v) { return v && /^\d+\.\d+/.test(v) && v.split('-')[0] !== "1.13.7"; });
+  if (bad.length) console.warn('[ki-msh] Ressurs-URL-en har ?v=' + bad[0] + ', men bundelen er ' + "1.13.7" + ' – nettleseren/appen bruker en gammel kopi. Sett ?v=' + "1.13.7" + ' på ressursen og tøm cachen (se README).');
 } catch (e) { /* */ } })();
-window.KI_MSH_VERSION = "1.13.6";
-window.KI_MSH_BUILD = "2026-12-12T11:03:05.709Z";
+window.KI_MSH_VERSION = "1.13.7";
+window.KI_MSH_BUILD = "2026-12-12T11:05:14.752Z";
 (function () { try { if (window.__kiMshInfo) return; window.__kiMshInfo = true; var d = new Date(window.KI_MSH_BUILD), p = function (n) { return String(n).padStart(2, '0'); };
   window.KI_MSH_BUILT_TEXT = 'Versjon ' + window.KI_MSH_VERSION + ' · bygget ' + p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' kl. ' + p(d.getHours()) + ':' + p(d.getMinutes());
   console.info('[ki-msh] ' + window.KI_MSH_BUILT_TEXT); } catch (e) { /* */ } })();
@@ -12760,4 +12760,4 @@ try{(function(){const M=window.MSH;if(!M||M.tps)return;const esc=M.esc,T=(n,e)=>
 /* ---- 99-ui-persist.js ---- */
 try{(function(){const KEYS={"msh-hjem-faner-card":["tab"],"msh-klima-card":["tab","zone","water"],"msh-lys-card":["tab","fold"],"msh-basseng-card":["tab"],"msh-vanning-card":["tab","period"],"msh-vaer-card":["dayOpen"],"msh-vaer-hero-card":["hero"],"msh-gjoremal-card":["tab","filter"]};Object.keys(KEYS).forEach(tag=>{const cls=customElements.get(tag);!cls||Object.prototype.hasOwnProperty.call(cls,"uiPersist")||Object.defineProperty(cls,"uiPersist",{get:()=>KEYS[tag],configurable:!0})})})()}catch(e){console.error("[ki-msh] 99-ui-persist.js",e)}
 
-setTimeout(console.info, 0, '%c KI MSH %c 1.13.6 ', 'background:#f285c9;color:#2a1720;font-weight:600;border-radius:4px 0 0 4px;padding:2px 4px', 'background:#3a3a3a;color:#fafafa;border-radius:0 4px 4px 0;padding:2px 4px');
+setTimeout(console.info, 0, '%c KI MSH %c 1.13.7 ', 'background:#f285c9;color:#2a1720;font-weight:600;border-radius:4px 0 0 4px;padding:2px 4px', 'background:#3a3a3a;color:#fafafa;border-radius:0 4px 4px 0;padding:2px 4px');
