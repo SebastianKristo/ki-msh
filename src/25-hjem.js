@@ -87,8 +87,6 @@
         ] },
         // Fiks 36.4: kombinerte rom (Hjem-configen combined_rooms, samme som «Tilpass Hjem» → Kort → «Kombiner rom»)
         { type: 'section', id: 'kombiner', label: 'Kombiner rom', icon: 'mdi:vector-combine', fields: [M.combinedField ? M.combinedField('hjem') : { type: 'info', label: '–' }] },
-        // Fiks 58 A: hurtigpanel (11-hurtigpanel.js) – samme felt som «rediger fliser» i panelet
-        ...(M.hurtigSchema ? [M.hurtigSchema('hurtigpanel.', 'mobil')] : []),
         { type: 'order', name: 'order', hiddenName: 'hidden', label: 'Blokker (rekkefølge på mobil · skjul)', options: BLOCKS.map((b) => [b[0], b[2]]) },
         // 23.7: «Tilpass alt» (54-onboarding.js) – samler alle Tilpass-arkene med hurtigvalg
         { type: 'section', id: 'tilpass_alt', label: 'Tilpass alt', icon: 'mdi:tune', fields: [
@@ -131,7 +129,7 @@
       if (!this._onPc) { this._onPc = () => this._schedule(true); window.addEventListener('ki-pc-change', this._onPc); }
       requestAnimationFrame(() => this._measure());
       if (M.ringHjemBind) M.ringHjemBind(this); // 19.18/19.19: ringe-kort + #ringeklokke fra URL ved kaldstart
-      if (M.hurtig) M.hurtig.attach(this); // Fiks 58 A: nedtrekkspanel (bare i Hjem, aldri med popup/ark åpent)
+      // Fiks 70.24: nedtrekkspanelet (varslingsskuffen, 11-hurtigpanel.js) er fjernet – festes ikke lenger
       if (M.devicePresetGo) setTimeout(() => M.devicePresetGo(false), 800); // Fiks 58 B (2b): Stue-tablet → /stue ved oppstart
     }
     disconnectedCallback() {

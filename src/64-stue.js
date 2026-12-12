@@ -332,7 +332,6 @@
         { type: 'section', id: 'nav', label: 'Navbar', icon: 'mdi:dock-left', fields: [
           { type: 'order', name: 'dock_order', hiddenName: 'dock_hidden', label: 'Snarveier (rekkefølge · skjul)', options: DOCK.map(([h, , l]) => [h.slice(1), l + ' (' + h + ')']) },
         ] },
-        ...(M.hurtigSchema ? [M.hurtigSchema('hurtigpanel.', 'nettbrett')] : []),
       ];
     }
     get cardSize() { return 20; }
@@ -347,7 +346,7 @@
     get hass() { return super.hass; }
     connectedCallback() {
       super.connectedCallback();
-      if (!this._hp && M.hurtig) {
+      if (false && !this._hp && M.hurtig) { // Fiks 70.24: nedtrekkspanelet (varslingsskuffen) er fjernet
         this._hp = M.hurtig.create(this, {
           variant: 'nettbrett',
           cfg: () => this.config.hurtigpanel || {},
@@ -560,7 +559,7 @@
       const bar = M.tabBar ? M.tabBar.html(items, tab, { variant: 'pop', mode: 'tekst', gear: false, keyPrefix: 'st-' }) : '';
       const hid = new Set(this.lay.hidden);
       return `${this._nav()}<div class="sd" data-key="sd">${this._header()}
-        <div class="tr" data-key="tr">${bar}<span class="tip">${tab === 'hjem' && !edit ? 'Dra ned fra toppen for hurtigpanel' : ''}</span>${tab === 'hjem' && !edit ? `<button class="tpb press" data-act="edit" aria-label="Tilpass">${M.icon('mdi:view-dashboard-edit-outline', 20)}Tilpass</button>` : ''}</div>
+        <div class="tr" data-key="tr">${bar}<span class="tip"></span>${tab === 'hjem' && !edit ? `<button class="tpb press" data-act="edit" aria-label="Tilpass">${M.icon('mdi:view-dashboard-edit-outline', 20)}Tilpass</button>` : ''}</div>
         ${edit ? this._editBar() : ''}
         ${tab === 'hjem' ? this._night() + (hid.has('scener') && !edit ? '' : `<div class="${hid.has('scener') ? 'gc ph' : ''}" data-key="scw">${this._scenes()}</div>`) : ''}
         ${this._masonry()}</div>`;

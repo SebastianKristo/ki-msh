@@ -2,6 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+- **Varslingsskuffen er fjernet:** nedtrekkspanelet fra toppen (hurtigpanelet med varsler og fliser) finnes ikke lenger på Hjem (mobil) eller Stue (nettbrett), heller ikke «Dra ned fra toppen»-hintet eller innstillingene for det.
+
 ## 1.13.7 · Tesla, Apple TV og UniFi Protect på Homey, Homey-appen uten Home Assistant
 - **Homey-appen uten Home Assistant – bortsett fra posisjon:** Home Assistant-menyene (Mer/Tilpass, Innstillinger, Tilpass-senteret, kiosk-modus og kiosk-steget i «Tilpass alt») er borte i Homey-appen. Nytt: Innstillinger → Homey → **Posisjon** kobler til Home Assistant (adresse + langtidstoken, lagres bare på enheten) og leser bare `person.*` og `zone.*`. Homey avgjør hjemme/borte; er du borte, viser avataren sonen fra Home Assistant (Jobb, Hytta …) med posisjon. Personene kobles automatisk på navn/fornavn, eller velges per Homey-bruker («Ingen» = bare Homey).
 - **Homey · kameraer fra UniFi Protect (`com.ubnt.unifiprotect`):** alle Homey-enheter med kamerabilde blir kameraer i Kamera-popupen (stillbildet hentes på nytt bare mens popupen er åpen), med Opptak/Frakoblet-merke. Frigate-fanen vises ikke på Homey.

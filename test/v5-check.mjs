@@ -1,4 +1,4 @@
-// Fiks 61 (prompt v5): servere · «Tilpass alt» v2 · strømpris (visning og valuta) · hurtigpanel (scroll, lys-søk, hint) ·
+// Fiks 61 (prompt v5): servere · «Tilpass alt» v2 · strømpris (visning og valuta) · hurtigpanelet fjernet (70.24) ·
 // Ringeopptak. Kjør: node test/v5-check.mjs
 import { createRequire } from 'node:module';
 import { readdirSync, mkdirSync } from 'node:fs';
@@ -116,52 +116,16 @@ for (const [label, servere, want] of [['én server', [{ navn: 'Oslo' }], false],
   await ctx.close();
 }
 
-/* ---------------- 4–6 · hurtigpanel */
+/* ---------------- 4–6 · hurtigpanelet (varslingsskuffen) er fjernet (Fiks 70.24) */
 {
-  const { p, ctx, errs } = await page({ width: 412, height: 900 }, () => window.mockExtend(({ add }) => add('light.alle_lys', 'on', { friendly_name: 'Alle lys', brightness: 128, supported_color_modes: ['brightness'] })));
-  await p.evaluate(async () => { localStorage.removeItem('hurtigpanel-cfg'); window.__el = await window.mk('msh-hjem-card', { card_id: 'hj' }); });
-  // lys-søk
+  const { p, ctx, errs } = await page({ width: 412, height: 900 });
   const s = await p.evaluate(async () => {
-    const hp = window.__el.__hurtig; hp.open(1); await new Promise((q) => setTimeout(q, 400));
-    const R = hp.root, out = {};
-    out.lockH = getComputedStyle(document.documentElement).overflow === 'hidden' && getComputedStyle(document.body).overflow === 'hidden';
-    R.querySelector('[data-a="lpick"]').click(); await new Promise((q) => setTimeout(q, 200));
-    const inp = R.querySelector('[data-lq]'); inp.value = 'alle'; inp.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((q) => setTimeout(q, 200));
-    out.hit = [...R.querySelectorAll('.lpl .lo2')].map((b) => b.dataset.v).includes('light.alle_lys');
-    const i2 = R.querySelector('[data-lq]'); i2.value = 'light.finnes_ikke'; i2.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((q) => setTimeout(q, 200));
-    out.custom = !!R.querySelector('.lcu') && R.querySelector('.lcu').textContent.includes('light.finnes_ikke');
-    const i3 = R.querySelector('[data-lq]'); i3.value = 'alle'; i3.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((q) => setTimeout(q, 200));
-    R.querySelector('.lpl .lo2[data-v="light.alle_lys"]').click(); await new Promise((q) => setTimeout(q, 200));
-    out.saved = localStorage.getItem('hurtigpanel-lys');
-    out.label = R.querySelector('[data-sl="lights"]').textContent.trim();
-    out.list = !!R.querySelector('.nl[data-qs-scroll]');
-    hp.close(false); await new Promise((q) => setTimeout(q, 100));
-    out.unlock = getComputedStyle(document.documentElement).overflow !== 'hidden';
-    return out;
+    window.__el = await window.mk('msh-hjem-card', { card_id: 'hj' }); await new Promise((q) => setTimeout(q, 300));
+    const st = await window.mk('msh-stue-card', { card_id: 'st' }); await new Promise((q) => setTimeout(q, 300));
+    return { hjem: !window.__el.__hurtig, stue: !st._hp, tip: !/hurtigpanel/i.test(st.shadowRoot ? st.shadowRoot.textContent : '') };
   });
-  ok('4 bakgrunnslås mens panelet er åpent (html/body overflow hidden) – fjernes ved lukk', s.lockH && s.unlock, s);
-  ok('4 varsellista er [data-qs-scroll]', s.list, s);
-  ok('5 søk «alle» viser light.alle_lys', s.hit, s);
-  ok('5 ukjent ID → «Bruk denne entiteten»', s.custom, s);
-  ok('5 valget lagres i hurtigpanel-lys og slideren viser navnet', /alle_lys/.test(s.saved || '') && /Alle lys/.test(s.label), s);
-  // hint
-  const hn = await p.evaluate(async () => {
-    const hp = window.__el.__hurtig; hp.open(1); await new Promise((q) => setTimeout(q, 300));
-    hp.root.querySelector('[data-a="set"]').click(); await new Promise((q) => setTimeout(q, 150));
-    hp.root.querySelector('[data-a="hint"]').click(); await new Promise((q) => setTimeout(q, 150));
-    const cfg = JSON.parse(localStorage.getItem('hurtigpanel-cfg') || '{}');
-    hp.close(false); await new Promise((q) => setTimeout(q, 400));
-    hp._hintUpd();
-    const off = !hp.hint.classList.contains('on');
-    hp.open(1); await new Promise((q) => setTimeout(q, 300));
-    hp.root.querySelector('[data-a="set"]') && !hp.setOpen && hp.root.querySelector('[data-a="set"]').click(); await new Promise((q) => setTimeout(q, 150));
-    hp.root.querySelector('[data-a="reset"]').click(); await new Promise((q) => setTimeout(q, 150));
-    const back = (MSH.hurtigSwipe('mobil').hint !== false);
-    hp.close(false);
-    return { cfg, off, back };
-  });
-  ok('6 «Vis hint øverst» av → hint: false lagret og streken skjult', hn.cfg.hint === false && hn.off, hn);
-  ok('6 «Tilbakestill» slår hintet på igjen', hn.back, hn);
+  ok('4 Hjem har ikke lenger nedtrekkspanelet (varslingsskuffen)', s.hjem, s);
+  ok('5 Stue har ikke lenger nedtrekkspanelet eller «Dra ned …»-hintet', s.stue && s.tip, s);
   ok('4–6 ingen sidefeil', !errs.length, errs);
   await ctx.close();
 }
@@ -186,13 +150,6 @@ for (const [label, servere, want] of [['én server', [{ navn: 'Oslo' }], false],
     out.acts = [...R.querySelectorAll('.ac')].map((x) => x.textContent.trim());
     R.querySelector('.bg').click(); await new Promise((q) => setTimeout(q, 200));
     out.closed = !MSH.ringRec.current;
-    // hurtigpanelet: varselet «Det ringte på» med «Se opptak» åpner modalen
-    const hp = window.__el.__hurtig; hp.open(1); await new Promise((q) => setTimeout(q, 400));
-    const nc = hp.root.querySelector('.nc[data-nc="ring"]');
-    out.hpCard = !!nc && /Det ringte på/.test(nc.textContent) && /Se opptak/.test(nc.textContent) && !!nc.querySelector('.snp');
-    [...nc.querySelectorAll('[data-a="nact"]')].find((b) => /Se opptak/.test(b.textContent)).click(); await new Promise((q) => setTimeout(q, 300));
-    out.fromHp = !!MSH.ringRec.current;
-    MSH.ringRec.close(); hp.close(false);
     // X fjerner banneret
     MSH.ringMissedSet(Date.now() - 60000); await new Promise((q) => setTimeout(q, 300));
     deep('msh-ring-banner').shadowRoot.querySelector('[data-a="mx"]').click(); await new Promise((q) => setTimeout(q, 400));
@@ -204,7 +161,6 @@ for (const [label, servere, want] of [['én server', [{ navn: 'Oslo' }], false],
   ok('7 fanene Video og Bilder, tidslinje for spoling', JSON.stringify(r.tabs) === '["Video","Bilder"]' && r.seek, r.tabs);
   ok('7 Bilder: fire bilder +0/+2/+4/+6 s', r.thumbs === 4 && r.labels.join() === '+0 s,+2 s,+4 s,+6 s', r.labels);
   ok('7 knapper Se live · Lagre · Del, bakgrunnen lukker', r.acts.join() === 'Se live,Lagre,Del' && r.closed, r.acts);
-  ok('7 hurtigpanelet: «Det ringte på»-varsel med play-merke og «Se opptak» → modal', r.hpCard && r.fromHp, r);
   ok('7 X fjerner banneret', r.xGone, r);
   ok('7 ingen sidefeil', !errs.length, errs);
   await ctx.close();
