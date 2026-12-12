@@ -3,6 +3,7 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste · KI Energi uten enhet på Homey, pille-header og hilsen
+- **Hurtigpanelet (varsler) er jevnere:** panelet tegnes allerede ved berøring (ikke midt i første dra-frame), høyden måles én gang per trekk, slippet tegner ikke panelet på nytt, åpning/lukking følger Apple-fjæra, og uskarpheten bak glir inn i stedet for å smelle på etter animasjonen.
 - **Homey · bare Homey i menyene:** «Bytt sted» viser bare Homeyene (og Innstillinger) – «Fra Homey-kontoen» og «Legg til Homey» ligger i Innstillinger → Homeyer. Home Assistant-rutenettet (Automasjoner, Scener, Backup …) vises ikke i Innstillinger-popupen i Homey-appen.
 - **Hjem · Gjøremål bare når det finnes lister:** gjøremålsblokken og Gjøremål-flisen vises ikke uten `todo.*` (Homey har ingen).
 - **Media åpner fanen med spillere:** er startfanen tom (f.eks. ingen TV, bare høyttalere fra Squeezebox- og Skjold-appene), åpnes fanen som har spillere.

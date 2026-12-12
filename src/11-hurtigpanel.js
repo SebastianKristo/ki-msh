@@ -25,6 +25,10 @@
  */
 (function () {
   const M = window.MSH;
+  // Fiks 70.21: slipp/åpne/lukke følger Apple-fjæra (MSH.spring, Fiks 67) i stedet for en fast kurve; uskarpheten
+  // bak glir inn (backdrop-filter-overgang) i stedet for å smelle på etter animasjonen
+  const SP = M.spring ? M.spring({ duration: 0.42, bounce: 0.1 }) : null;
+  const SCRIM_T = 'opacity .3s ease, -webkit-backdrop-filter .35s ease, backdrop-filter .35s ease';
   if (!M || M.hurtig) return;
   const esc = M.esc, C = M.C;
   // 2b · maks én oppdatering per skjermbilde under dra: M.rs(nøkkel, fn) kjører siste fn i neste rAF, M.flushRs(nøkkel) straks
@@ -325,12 +329,13 @@
     .hint.on{opacity:1}
     .scrim{position:fixed;top:0;bottom:0;z-index:1000;background:rgb(0 0 0/0.5);opacity:0;pointer-events:none}
     /* Runde 2: blur bare mens panelet står åpent (blur(0px) lager også et eget lag på GPU-en) – aldri i Ytelsesmodus */
+    .scrim{-webkit-backdrop-filter:blur(0px);backdrop-filter:blur(0px)}
     .scrim.blur{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
     :host-context([data-ki-perf=lite]) .scrim.blur,.scrim.blur.lite{-webkit-backdrop-filter:none;backdrop-filter:none}
     .scrim.on{pointer-events:auto}
-    .pn{position:fixed;top:0;z-index:1001;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--ki-popup, #2f2f2f);border-radius:0 0 36px 36px;padding:calc(env(safe-area-inset-top, 0px) + 18px) 16px 10px;box-shadow:0 18px 50px rgb(0 0 0/0.45);transform:translateY(calc(-100% - 24px));will-change:transform;touch-action:none;user-select:none;-webkit-user-select:none;visibility:hidden}
+    .pn{position:fixed;top:0;z-index:1001;will-change:transform;contain:layout paint;max-height:100dvh;overflow-y:auto;overscroll-behavior:contain;background:var(--ki-popup, #2f2f2f);border-radius:0 0 36px 36px;padding:calc(env(safe-area-inset-top, 0px) + 18px) 16px 10px;box-shadow:0 18px 50px rgb(0 0 0/0.45);transform:translateY(calc(-100% - 24px));will-change:transform;touch-action:none;user-select:none;-webkit-user-select:none;visibility:hidden}
     .pn.vis{visibility:visible}
-    .pn.anim{transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+    .pn.anim{transition:transform var(--hp-sp-d, 420ms) var(--hp-sp, cubic-bezier(.2,.8,.2,1))}
     .tb{display:flex;align-items:flex-start;gap:10px;padding:0 4px 14px;touch-action:none}
     .tb .ck{font-size:40px;font-weight:300;line-height:1;letter-spacing:-.5px}
     .tb .dt{font-size:13px;color:var(--ki-text-2, #afafaf);margin-top:6px}
@@ -501,14 +506,17 @@
       this.hint.classList.toggle('on', on);
     }
     // Fremdrift 0..1 for scrim/blur under trekket
-    _paint(pull, anim) {
-      const H = this.pn.offsetHeight || 400;
+    _sp() { if (SP && !this._spSet && this.pn) { this._spSet = true; this.pn.style.setProperty('--hp-sp', SP.easing); this.pn.style.setProperty('--hp-sp-d', SP.ms + 'ms'); } }
+    _paint(pull, anim, H0) {
+      // Fiks 70.21: høyden måles én gang per trekk (ikke hver frame – det tvang layout midt i dra-animasjonen)
+      this._sp();
+      const H = H0 || this.pn.offsetHeight || 400;
       this.pn.classList.toggle('anim', !!anim);
       this.pn.classList.add('vis');
       const p = M.clamp(pull, 0, H + 260);
       this.pn.style.transform = `translateY(calc(-100% - 24px + ${Math.min(p, H + 24)}px))`;
       const f = M.clamp(p / Math.max(1, H), 0, 1);
-      this.scrim.style.transition = anim ? 'opacity .32s ease' : 'none';
+      this.scrim.style.transition = anim ? SCRIM_T : 'none';
       this.scrim.style.opacity = String(f);
       this.scrim.classList.remove('blur'); // 2b: blur bare når panelet ligger åpent og ikke dras
       if (this.variant === 'mobil' && p > H + 24) this._setExp(M.clamp((p - H - 24) / 220, 0, 1));
@@ -542,19 +550,20 @@
     open(level) {
       if (this.isOpen && level == null) return;
       this.isOpen = true;
+      this._sp();
       this.hint.classList.remove('on');
       this._place();
-      this._render(true);
+      if (now() - (this._rt || 0) > 1500) this._render(true); // Fiks 70.21: trekket har nettopp tegnet panelet – ikke på nytt midt i slipp-animasjonen
       this._setExp(level === 2 ? 1 : 0, true);
       requestAnimationFrame(() => {
         this.pn.classList.add('anim', 'vis');
         this.pn.style.transform = 'translateY(0)';
-        this.scrim.style.transition = 'opacity .32s ease';
+        this.scrim.style.transition = SCRIM_T;
         this.scrim.style.opacity = '1';
         this.scrim.classList.add('on');
       });
       clearTimeout(this._blurT);
-      this._blurT = setTimeout(() => this._blur(true), 340);
+      this._blurT = setTimeout(() => this._blur(true), 120);
       this._subPN();
       clearInterval(this._tick);
       this._tick = setInterval(() => { if (!this.active()) this.close(); else this._clock(); }, 500);
@@ -574,7 +583,7 @@
       this.scrim.classList.remove('on');
       this.pn.classList.toggle('anim', !!anim);
       this.pn.style.transform = 'translateY(calc(-100% - 24px))';
-      this.scrim.style.transition = anim ? 'opacity .28s ease' : 'none';
+      this.scrim.style.transition = anim ? SCRIM_T : 'none';
       this.scrim.style.opacity = '0';
       this.scrim.classList.remove('blur');
       clearTimeout(this._hideT);
@@ -628,6 +637,7 @@
       if (!h) return;
       const html = this.variant === 'nettbrett' ? this._htmlTab(h) : this._htmlMob(h);
       M.morph(this.pn, html);
+      this._rt = now();
       this.pn.style.setProperty('--hp-exmax', this._lpOpen ? '720px' : '470px'); // åpen lys-velger får plass
       this._setExp(this.variant === 'nettbrett' ? 1 : this.exp);
       this._fit(this.variant === 'nettbrett' ? 1 : this.exp > 0.5 ? 1 : 0);
@@ -800,6 +810,8 @@
     _gStart(e, pt, src) {
       if (!this._canStart(e, pt)) { this._g = null; return; }
       this._g = { x: pt.clientX, y: pt.clientY, src, mode: 'pending', id: e.pointerId };
+      // Fiks 70.21: tegn panelet allerede ved berøring (utenfor touch-hendelsen), så første dra-frame ikke venter på tegningen
+      if (!this.isOpen && now() - (this._rt || 0) > 1500) setTimeout(() => { if (this._g && this._g.mode === 'pending' && !this.isOpen) this._render(true); }, 0);
     }
     _gMove(e, pt) {
       const g = this._g;
@@ -807,13 +819,13 @@
       const dx = pt.clientX - g.x, dy = pt.clientY - g.y;
       if (g.mode === 'pending') {
         if (Math.abs(dy) <= 10 && Math.abs(dx) <= 10) return;
-        if (dy > 10 && dy > Math.abs(dx)) { g.mode = 'pull'; this._place(); this._render(true); this._setExp(0); this.pn.classList.add('vis'); this.scrim.classList.remove('on'); this.hint.classList.remove('on'); }
+        if (dy > 10 && dy > Math.abs(dx)) { g.mode = 'pull'; this._place(); if (now() - (this._rt || 0) > 1500) this._render(true); this._setExp(0); g.H = this.pn.offsetHeight || 400; this.pn.classList.add('vis'); this.scrim.classList.remove('on'); this.hint.classList.remove('on'); }
         else { this._g = null; return; }
       }
       if (e.cancelable) e.preventDefault();
       const S = this.sw();
       g.pull = Math.max(0, dy - S.dead);
-      M.rs(this, () => { if (this._g === g) this._paint(g.pull, false); });
+      M.rs(this, () => { if (this._g === g) this._paint(g.pull, false, g.H); });
     }
     _gEnd(e, cancel) {
       const g = this._g;
@@ -935,7 +947,7 @@
       if ((p.lift || 0) < -close) { this.close(); return; }
       this.pn.classList.add('anim');
       this.pn.style.transform = 'translateY(0)';
-      this.scrim.style.transition = 'opacity .3s ease';
+      this.scrim.style.transition = SCRIM_T;
       this.scrim.style.opacity = '1';
       if (this.variant === 'mobil') {
         const thr = p.base === 0 ? 0.3 : 0.7, to = this.exp >= thr ? 1 : 0;
