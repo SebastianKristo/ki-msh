@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.11 · Alarm og Kamera på Homey
 
 - **Alarm og Kamera på Homey (Fiks 70.36):** Alarm-flisa og teksten på Hjem tok det første alarmpanelet – hos en med UniFi Protect var det et utilgjengelig «Alarm», så flisa var tom og pekte aldri til Hjemmealarm. Nå velges Hjemmealarm-appen først, så et panel som svarer (`M.autoAlarm`), også når en lagret alarm ikke finnes her. Sikkerhet og Kamera ligger i «Mer» når popupene finnes, og en lagret kameraliste der ingen av kameraene finnes (f.eks. fra Home Assistant) gir autokonfig i stedet for «Fant ingen kameraer».
 
