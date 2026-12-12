@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.8 · Nattmodus-appen, onboarding og Strømregning på Homey, uten varslingsskuff
 - **Homey · Nattmodus-appen (ny, `homey-apps/nattmodus`, `no.kristo.nattmodus`):** nattmodus for hele huset – på ved klokkeslett eller når alle som er hjemme sover, av ved vekketid (hverdag/helg), når noen våkner eller når alle har dratt; slukker lyset (hele huset eller valgte soner, unntatt valgte lys), pauser musikk/TV og kan sette Hjemmealarm. Flowkort for på/av, betingelse og vekketid. I KI MSH: Innstillinger-toppkortet («God natt», «Vekking kl. …») bruker appens Nattmodus-enhet, og den nye System-delen viser Nattmodus-status og Homey-systemet (CPU, minne, lagringsplass, oppetid, enheter offline) med snarvei til appens innstillinger.
 - **Homey · Strømregning fra KI Energi:** Måned-visningen i Strømregning fylles fra KI Energi-appens `/status` (strøm, nettleie, avgifter, strømstøtte, Norgespris, estimat, i dag, forbruk dag/natt) og nettleie-toppene (snitt, topp 1–3, margin, trinn). Dag/uke/år har ikke historikk i appen ennå.
 - **Homey-appen · onboarding ved første oppstart:** Velkommen (språk) → Homeyer (hent fra Homey-kontoen eller legg til flere) → Posisjon fra Home Assistant (valgfritt) → Klar (Tilpass alt eller rett til dashbordet). Vises én gang per enhet, kan hoppes over.
