@@ -202,6 +202,7 @@
       if (card && typeof card.s === 'function') return card.s(m);
       return hass.states[m] || null;
     };
+    HOMEY = !!(hass && hass.config && hass.config.platform === 'homey');
     const K = {
       hass, card, mapId, st,
       s(id, d = '–') { const s = st(id); return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : d; },
@@ -258,7 +259,10 @@
   const helpBtn = (card, id, cls = '') => (HJELP[id] ? `<button type="button" class="kb-q sm${S(card).help.has('r:' + id) ? ' on' : ''} ${cls}" data-act="k-help" data-k="r:${esc(id)}" aria-label="Forklaring">?</button>` : '');
   const helpBox = (card, id, extra = '') => (S(card).help.has('r:' + id) && HJELP[id] ? `<div class="kb-help">${esc(HJELP[id])}${extra ? `<div style="margin-top:6px">${esc(extra)}</div>` : ''}</div>` : '');
   // Info-rad: prikk · navn (+ chip) · undertekst · verdi. o.act/o.data gjør raden trykkbar, o.ent gir hold → more-info.
+  // Fiks 70.21: på Homey finnes bare innstillingene KI Energi-appen har – rader uten entitet skjules der i stedet for «mangler»
+  let HOMEY = false;
   function row(o) {
+    if (o.missing && HOMEY) return '';
     const data = Object.entries(o.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
     const tap = o.act ? ` data-act="${o.act}" role="button" tabindex="0"` : '';
     const sw = o.tog === undefined || o.tog === null ? '' : `<span class="kb-sw${o.tog ? ' on' : ''}${o.missing ? ' miss' : ''}"><i></i></span>`;
@@ -273,6 +277,7 @@
   // Bryter (veksle i JS-kortet): input_boolean/switch via _kall; 'bryter' = fysisk switch direkte.
   function tog(K, card, id, name, sub, o = {}) {
     const s = K.st(id);
+    if (!s && HOMEY) return '';
     const on = !!s && s.state === 'on';
     return row({ name, sub, tog: on, missing: !s, act: s ? 'k-tog' : null, data: { id, kind: o.kind || 'veksle' }, ent: s ? mapId(id) : null, after: o.help ? helpBtn(card, o.help) : '', cls: o.cls, haptic: 'selection' })
       + (o.help ? helpBox(card, o.help) : '');
@@ -281,6 +286,7 @@
   function step(K, card, id, label, dec = 0, unit = '', o = {}) {
     const mid = mapId(id);
     const s = K.st(id);
+    if (!s && HOMEY) return '';
     const st = s && s.attributes ? Number(s.attributes.step) : NaN;
     const sd = isFinite(st) && st < 1 ? (String(st).split('.')[1] || '').length : 0;
     const opts = { unit: String(unit || '').trim(), decimals: Math.max(dec, sd), key: 'stp-' + mid };
@@ -498,13 +504,14 @@
       row({ dot: styrerNaa ? 'ok' : 'noytral', name: 'Motoren styrer ovnene', missing: !finnes, after: helpBtn(card, 'overtakelse'),
         sub: styrerNaa ? 'Skriver settpunkt til alle soner som står på «KI styrer».' : 'Regner og logger, men rører ingen ovner. Slå av skyggemodus for å la den styre.',
         tog: styrerNaa, act: finnes ? 'k-styrer' : null, data: { on: styrerNaa ? 1 : 0 }, ent: finnes ? 'switch.ki_skyggemodus' : null, haptic: 'selection' }) + helpBox(card, 'overtakelse'),
-      (!kompakt || !styrerNaa) ? row({ dot: klasse, name: `Beredskap: ${klar}`, after: helpBtn(card, 'beredskap'), sub: hindringer.length ? hindringer.length + ' ting å være klar over' : 'Ingenting i veien', act: 'k-more', data: { id: 'sensor.ki_overgang_klar' }, ent: 'sensor.ki_overgang_klar' }) + helpBox(card, 'beredskap') : '',
+      // Fiks 70.20: beredskapen finnes bare i HA-integrasjonen – vis ikke «Beredskap: ukjent» når den mangler (Homey)
+      (K.st('sensor.ki_overgang_klar') && (!kompakt || !styrerNaa)) ? row({ dot: klasse, name: `Beredskap: ${klar}`, after: helpBtn(card, 'beredskap'), sub: hindringer.length ? hindringer.length + ' ting å være klar over' : 'Ingenting i veien', act: 'k-more', data: { id: 'sensor.ki_overgang_klar' }, ent: 'sensor.ki_overgang_klar' }) + helpBox(card, 'beredskap') : '',
       row({ dot: K.st('sensor.ki_energi_status') ? 'ok' : 'feil', name: 'Status fra motoren', sub: K.st('sensor.ki_energi_status') ? K.a('sensor.ki_energi_status', 'modus', K.s('sensor.ki_klima_status', '')) || 'Rapporterer' : 'sensor.ki_energi_status finnes ikke', v: SONE_TEKST[K.s('sensor.ki_energi_status', '')] || K.s('sensor.ki_energi_status') }),
       row({ dot: maler.length ? 'ok' : 'advarsel', name: 'Timesmåler', sub: maler.length ? maler.join(', ') : 'Ingen utility_meter funnet — motoren måler timen selv', v: maler.length ? nf(K.n(maler[0]), 2) + ' kWh' : 'egen måling' }),
       Object.keys(tauSoner).length ? row({ dot: laerer ? 'advarsel' : 'ok', name: 'Tidskonstanter', sub: laerer ? `${laerer} av ${Object.keys(tauSoner).length} soner har under 20 målinger` : 'Alle soner har nok målinger', v: laerer ? 'Lærer fortsatt' : 'Klar' }) : '',
       row({ dot: avslatt ? 'feil' : 'ok', name: 'Ovner', sub: avslatt ? `${avslatt} sone(r) avslått eller utilgjengelig` : 'Ingen ovner står avslått', v: avslatt ? String(avslatt) : 'OK' }),
     ]) + (hindringer.length && !kompakt ? `<ul class="kb-ul">${hindringer.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : '')
-      + (!motorPa ? warn('Energimotoren er slått av under Oppsett. Ingenting styres.') : '');
+      + (!motorPa && (K.st('input_boolean.ki_energi_hovedbryter') || K.s('sensor.ki_energi_status', '') === 'av') ? warn('Energimotoren er slått av under Oppsett. Ingenting styres.') : '');
   }
   function budsjett(K, card) {
     const a = (n, d) => K.a('sensor.ki_energi_status', n, d);
@@ -1399,9 +1406,12 @@
     const kb = S(card);
     const hOpen = helps.length && kb.help.has('b:' + key);
     let body = '';
-    if (!col) {
+    if (!col || HOMEY) {
       try { body = b.body(K, card); } catch (e) { console.error('[ki-msh] klima-blokk', key, e); body = note('Feil i blokken: ' + (e && e.message)); }
       if (body === null || body === undefined) return '';
+      // Fiks 70.21: på Homey kan alle radene i en blokk mangle (HA-hjelpere uten motstykke i KI Energi) – da vises ikke blokken
+      if (HOMEY && !String(body).replace(/<[^>]*>/g, '').trim()) return '';
+      if (col) body = '';
     }
     let meta = '', mst = null;
     try { meta = b.meta ? b.meta(K) : ''; } catch (e) { meta = ''; }
@@ -1727,10 +1737,10 @@
     const f2 = (v) => nf(v, 2);
     let sentence = '', sentenceHtml = '';
     switch (zone) {
-      case 'ok': sentenceHtml = `Du kan slå på <b>${f2(freeKw)} kW</b> til uten å passere ${f2(limitKwh)} kWh.`; break;
-      case 'yellow': sentenceHtml = `Du har <b>${f2(freeKw)} kW</b> å gå på. Vent med store apparater.`; break;
-      case 'orange': sentenceHtml = `Unngå å slå på mer. Motoren senker ${esc(nextZone || 'en sone')} snart.`; break;
-      case 'red': sentenceHtml = `Motoren senker ${esc(senket.length ? senket.join(', ') : nextZone || 'soner')} nå for å holde timen.`; break;
+      case 'ok': sentenceHtml = kiT(`Du kan slå på <b>${f2(freeKw)} kW</b> til uten å passere ${f2(limitKwh)} kWh.`, `You can switch on <b>${f2(freeKw)} kW</b> more without passing ${f2(limitKwh)} kWh.`); break;
+      case 'yellow': sentenceHtml = kiT(`Du har <b>${f2(freeKw)} kW</b> å gå på. Vent med store apparater.`, `You have <b>${f2(freeKw)} kW</b> to spare. Wait with large appliances.`); break;
+      case 'orange': sentenceHtml = kiT(`Unngå å slå på mer. Motoren senker ${esc(nextZone || 'en sone')} snart.`, `Avoid switching on more. The engine will lower ${esc(nextZone || 'a zone')} soon.`); break;
+      case 'red': sentenceHtml = kiT(`Motoren senker ${esc(senket.length ? senket.join(', ') : nextZone || 'soner')} nå for å holde timen.`, `The engine is lowering ${esc(senket.length ? senket.join(', ') : nextZone || 'zones')} now to stay within the hour.`); break;
       case 'critical': sentenceHtml = 'Timen går over grensen. Slå av det du kan.'; break;
       case 'fallback': sentenceHtml = 'Styrer etter fast reserve til måleren svarer igjen.'; break;
       default: sentenceHtml = st ? 'Ingenting styres. Slå på under Oppsett → Motor.' : '';

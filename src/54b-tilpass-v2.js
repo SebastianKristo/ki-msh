@@ -32,7 +32,7 @@
   const mv = (a, i, d) => { const j = i + d; if (j < 0 || j >= a.length) return a; const n = [...a]; [n[i], n[j]] = [n[j], n[i]]; return n; };
   const clean = (o) => { const r = { ...o }; Object.keys(r).forEach((k) => { if (r[k] === undefined) delete r[k]; }); return r; };
 
-  const STEPS = [
+  const STEPS_ALL = [
     ['lang', 'mdi:translate', 'Språk', 'Velg språk for hele dashbordet.'],
     ['device', 'mdi:devices', 'Ny enhet', 'Hva skal denne skjermen brukes til? Velg et oppsett som passer.'],
     ['servers', 'mdi:dns', 'Servere', 'Velg hvilke Home Assistant-servere dashbordet skal kunne bytte mellom, og gi dem et navn. Med bare én server vises ingen bytteknapp.'],
@@ -47,6 +47,10 @@
     ['kiosk', 'mdi:fit-to-screen', 'Kiosk-modus', 'Hva som skjules i Home Assistant, og på hvilke enheter.'],
     ['done', 'mdi:check-circle', 'Ferdig', 'Alt er lagret. Trykk Endre for å gå tilbake til et steg.'],
   ];
+  // Fiks 70.23: Homey-appen har ingen Home Assistant – kiosk-steget faller bort, og servere/«hva skal med» handler om Homeyene
+  const HOMEY_TXT = { servers: ['Homeyer', 'Velg hvilke Homeyer appen skal kunne bytte mellom, og gi dem et navn. Med bare én vises ingen bytteknapp.'], ha: ['Hva skal med', 'Dashbordet konfigureres automatisk fra soner, enheter og brukere i Homey. Velg hva som skal tas med.'] };
+  const stepsFor = (h) => (h && h.config && h.config.platform === 'homey' ? STEPS_ALL.filter((x) => x[0] !== 'kiosk').map((x) => (HOMEY_TXT[x[0]] ? [x[0], x[1], ...HOMEY_TXT[x[0]]] : x)) : STEPS_ALL);
+  let STEPS = STEPS_ALL;
   const SRV_ICONS = [['home', 'mdi:home'], ['apartment', 'mdi:office-building'], ['cabin', 'mdi:home-group'], ['sailing', 'mdi:sail-boat'], ['agriculture', 'mdi:tractor'], ['villa', 'mdi:home-modern'], ['business', 'mdi:domain']];
   const SRV_COLS = ['rgb(102 209 158)', 'rgb(242 210 111)', 'rgb(115 185 242)', 'rgb(242 133 201)', 'rgb(242 181 115)', 'rgb(190 160 242)'];
   const PRE = [['', 'Hele dashbordet', 'Mobil og PC · alle rom og popups', [[0, 0, 12, 2], [0, 3, 6, 6], [6, 3, 6, 6]]], ['stue', 'Stue-tablet', 'Vegg-tablet i stua · lys, varme, media og scener', [[0, 0, 1, 12], [2, 0, 10, 3], [2, 4, 10, 2], [2, 7, 3, 5], [5, 7, 4, 5], [9, 7, 3, 5]]], ['kiosk', 'Kiosk', 'Klokke, vær og kalender i stor skrift', [[0, 0, 12, 5], [0, 6, 6, 6], [6, 6, 6, 6]]], ['rom', 'Ett rom', 'Bare ett rom · velg rom etterpå', [[0, 0, 12, 4], [0, 5, 12, 7]]]];
@@ -227,7 +231,7 @@
       return grp('I navbaren', mk(N.bar, 'bar')) + grp('I Mer-menyen', mk(N.more, 'more')) + grp('Skjult', mk(N.off, 'off'))
         + grp('Utseende', seg('Bredde', 'nwidth', [['kompakt', 'Kompakt'], ['std', 'Standard'], ['full', 'Full']], c.width || 'std')
           + tog('nflag', 'show_names', 'mdi:label', 'Vis navn under ikonene', '', !!c.show_names) + tog('nflag', 'menu_names', 'mdi:format-list-bulleted', 'Navn i Mer-menyen', '', c.menu_names !== false))
-        + grp('Mini-spiller', tog('nmini', 'on', 'mdi:play-circle', 'Vis mini-spiller', 'Over navbaren når noe spiller', mini.on !== false) + tog('nmini', 'hide_in_media', 'mdi:music-off', 'Skjul i Media-popupen', '', mini.hide_in_media !== false) + tog('nmini', 'hide_in_popups', 'mdi:application-outline', 'Skjul når en popup er åpen', '', !!mini.hide_in_popups));
+        + grp('Mini-spiller', tog('nmini', 'on', 'mdi:play-circle', 'Vis mini-spiller', 'Over navbaren når noe spiller', mini.on !== false) + tog('nmini', 'hide_in_media', 'mdi:music-off', 'Skjul i Media-popupen', '', mini.hide_in_media !== false) + tog('nmini', 'hide_in_popups', 'mdi:application-outline', 'Skjul når en popup er åpen', '', mini.hide_in_popups !== false));
     }
     if (k === 'tabs') {
       const c = fan(), TT = h && M.hjemAllTabs ? M.hjemAllTabs(h, c) : [], vis = TT.filter((t) => !t.hidden).length;
@@ -355,7 +359,7 @@
       case 'nmv': { const [w, id] = k.split(':'), N = navLists(), arr = N[w], i = arr.indexOf(id); return navSet({ [w]: mv(arr, i, Number(d.d)) }); }
       case 'nwidth': return navSet({ width: v === 'std' ? undefined : v });
       case 'nflag': { const c = nav(), on = k === 'show_names' ? !!c.show_names : c[k] !== false; return navSet({ [k]: k === 'show_names' ? (on ? undefined : true) : (on ? false : undefined) }); }
-      case 'nmini': { const c = nav(), m = { on: true, hide_in_media: true, ...(c.mini || {}) }; const cur = k === 'hide_in_popups' ? !!m[k] : m[k] !== false; return navSet({ mini: { ...(c.mini || {}), [k]: !cur } }); }
+      case 'nmini': { const c = nav(), m = { on: true, hide_in_media: true, ...(c.mini || {}) }; const cur = m[k] !== false; return navSet({ mini: { ...(c.mini || {}), [k]: !cur } }); }
       case 'tmv': { const c = fan(), TT = M.hjemAllTabs(h, c).map((t) => t.id), i = TT.indexOf(k); return fanSet({ tab_order: mv(TT, i, Number(d.d)) }); }
       case 'teye': { const c = fan(), hid = new Set(c.tab_hidden || []), TT = M.hjemAllTabs(h, c); if (hid.has(k)) hid.delete(k); else if (TT.filter((t) => !t.hidden).length > 1) hid.add(k); return fanSet({ tab_hidden: [...hid] }); }
       case 'tview': { const c = fan(); return fanSet({ tab_views: { ...(c.tab_views || {}), [k]: v } }); }
@@ -418,6 +422,7 @@
   let open = null;
   function openV2(o) {
     o = o || {};
+    STEPS = stepsFor(hassNow());
     if (open && open.isOpen) { open.st.step = Math.max(0, Math.min(STEPS.length - 1, o.step || 0)); open.draw(); return open.api; }
     const st = { step: Math.max(0, Math.min(STEPS.length - 1, Number(o.step) || 0)), jump: false, on: { areas: true, floors: true, people: true }, first: !!o.first, roomTab: null, srv: null };
     const ov = M.overlay({ html: '', css: CSS, sheet: false, maxWidth: 600, tall: true, footer: true, bgHaptic: false, onClose: () => { if (st.first) put('onboarded', true); open = null; } });

@@ -167,7 +167,7 @@
     const okSrc = (id) => !c.source || c.source === 'custom' || SRC_OK[c.source](hass, id);
     const rank = (id) => {
       const s = hass.states[id], a = s.attributes || {}, p = platOf(hass, id);
-      const pi = SRC_ORDER.indexOf(p) >= 0 ? SRC_ORDER.indexOf(p) : SRC_OK.nordpool(hass, id) ? 0 : SRC_OK.tibber(hass, id) ? 1 : 5;
+      const pi = p === 'ki_energi' && /strompris/i.test(id) ? -1 : SRC_ORDER.indexOf(p) >= 0 ? SRC_ORDER.indexOf(p) : SRC_OK.nordpool(hass, id) ? 0 : SRC_OK.tibber(hass, id) ? 1 : 5;
       const ar = areaOfSensor(hass, id);
       return (area && ar ? (ar === area ? 0 : 40) : 10) + (hasSeries(a) ? 0 : 4) + (M.isNum(s.state) ? 0 : 20) + pi;
     };

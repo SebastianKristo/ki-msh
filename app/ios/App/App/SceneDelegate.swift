@@ -74,11 +74,26 @@ class KiHostViewController: UIViewController {
         var l; try { l = root.elementsFromPoint(x, y); } catch (e) { return; }
         for (var i = 0; i < l.length; i++) { var el = l[i]; if (seen.has(el)) continue; seen.add(el); if (el.shadowRoot) stack(el.shadowRoot, x, y, seen, out); out.push(el); }
       }
+      var pin = new WeakMap();
+      function pinned(el) {
+        var n = el, chain = [];
+        for (var i = 0; n && i < 60; i++) {
+          if (pin.has(n)) { var v = pin.get(n); chain.forEach(function (c) { pin.set(c, v); }); return v; }
+          chain.push(n);
+          if (i > 0 && n.nodeType === 1 && n.scrollTop > 0) { chain.forEach(function (c) { pin.set(c, false); }); return false; } // innhold i et scrollet felt
+          if (n.nodeType === 1) { var p = getComputedStyle(n).position; if (p === 'fixed' || p === 'sticky') { chain.forEach(function (c) { pin.set(c, true); }); return true; } }
+          n = n.parentNode || n.host;
+        }
+        chain.forEach(function (c) { pin.set(c, false); }); return false;
+      }
       function sample() {
+        pin = new WeakMap();
         if (document.hidden || !document.body) return;
         var out = [], tail = [document.body, document.documentElement];
         stack(document, window.innerWidth / 2, 1, new Set(), out);
-        var list = out.filter(function (e) { return tail.indexOf(e) < 0; }).concat(tail);
+        // Bare lag som ligger fast øverst (ark, popups, hurtigpanel, HA-headeren) – ikke innhold som scroller forbi
+        // (en hvit pille i hilsenteksten gjorde ellers statuslinjen hvit mens man scrollet)
+        var list = out.filter(function (e) { return tail.indexOf(e) < 0 && pinned(e); }).concat(tail);
         var r = 0, g = 0, b = 0, a = 0;
         for (var i = 0; i < list.length && a < 0.99; i++) {
           var cs = getComputedStyle(list[i]); if (cs.visibility === 'hidden') continue;

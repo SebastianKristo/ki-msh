@@ -137,7 +137,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     st.busy = false; render();
   }
   // Fiks 70.10: eget navn, ikon og bakgrunnsfarge per Homey (H.homeyStyle / H.setHomeyStyle – egen nøkkel i appen)
-  const ICONS = ['mdi:hexagon-outline', 'mdi:home', 'mdi:home-variant', 'mdi:home-modern', 'mdi:home-heart', 'mdi:home-city', 'mdi:home-roof', 'mdi:barn', 'mdi:castle', 'mdi:office-building', 'mdi:tent', 'mdi:pine-tree', 'mdi:beach', 'mdi:island', 'mdi:sail-boat', 'mdi:snowflake'];
+  const ICONS = ['mdi:hexagon-outline', 'mdi:home', 'mdi:home-variant', 'mdi:home-modern', 'mdi:home-heart', 'mdi:home-city', 'mdi:home-roof', 'mdi:barn', 'mdi:castle', 'mdi:office-building', 'mdi:tent', 'mdi:pine-tree', 'mdi:beach', 'mdi:island', 'mdi:sail-boat', 'mdi:snowflake', 'mdi:tractor', 'mdi:city', 'mdi:lighthouse'];
   const COLORS = [['red', '#f28073'], ['orange', '#f2b573'], ['yellow', '#f2d26f'], ['lime', '#b8e674'], ['green', '#66d19e'], ['teal', '#5fc4c4'], ['blue', '#73b9f2'], ['purple', '#ad99e6'], ['pink', '#f285c9'], ['brown', '#8c794d']].map(([k, hex]) => 'var(--' + k + ', ' + hex + ')');
   const mdiCls = (n) => 'mdi mdi-' + (/^mdi:[a-z0-9-]+$/.test(n || '') ? n.slice(4) : 'hexagon-outline');
   const sty = (id) => (H.homeyStyle ? H.homeyStyle(id) : {});

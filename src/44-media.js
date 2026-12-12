@@ -80,7 +80,9 @@
       return { id: eid, obj: obj(id), slot: id, kind, auto: autoKind(hass, eid), area, areaName: area ? M.areaName(hass, area) : null, name: pc.name || s.attributes.friendly_name || obj(eid), pc };
     }).filter((p) => (withHidden || p.kind !== 'skjul') && (!cfg.area || p.area === cfg.area));
     const ai = (p) => (p.area ? (aIdx[p.area] != null ? aIdx[p.area] : 98) : 99);
-    out.sort((a, b) => ai(a) - ai(b) || M.cmpNb(a.name, b.name));
+    // 70.22: Apple TV (HA apple_tv / Homey-appen com.basmilius.apple) står først i TV-fanen = standard-TV
+    const atv = (p) => (p.kind === 'tv' && (M.regEntry(hass, p.id) || {}).platform === 'apple_tv' ? 0 : 1);
+    out.sort((a, b) => atv(a) - atv(b) || ai(a) - ai(b) || M.cmpNb(a.name, b.name));
     // Fiks 17.22: rekkefølge per fane (config.order.tv/musikk = [entity_id …]) og skjulte spillere (config.hidden[id] = true).
     // Skjulte tas ikke med i karusellen, men minst én spiller per fane er alltid synlig.
     const ord = cfg.order && typeof cfg.order === 'object' ? cfg.order : {}, hid = cfg.hidden && typeof cfg.hidden === 'object' ? cfg.hidden : {};
@@ -1911,7 +1913,8 @@
       const dt = M.startTab ? M.startTab.value(cfg, startLegacy) : cfg.default_tab, ui = this.ui;
       let tab = this.__startTab || (dt === 'last' ? ui.tab : dt), sel = {};
       this.__startTab = null;
-      if (!T.includes(tab)) tab = T.find((t) => (P[t] || []).length) || T[0];
+      // Fiks 70.21: startfanen uten spillere (f.eks. bare høyttalere fra Squeezebox/Skjold, ingen TV) → fanen som har spillere
+      if (!T.includes(tab) || (!(P[tab] || []).length && T.some((t) => (P[t] || []).length))) tab = T.find((t) => (P[t] || []).length) || T[0];
       if (dt === 'last' && ui.sel && typeof ui.sel === 'object') sel = { ...ui.sel };
       if (tab && !sel[tab] && P[tab] && P[tab][0]) sel[tab] = P[tab][0].id;
       b.main = this; b.tab = tab; b.sel = sel;

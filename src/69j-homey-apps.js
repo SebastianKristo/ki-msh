@@ -68,7 +68,8 @@
         right: S && S.settStil ? `<button class="hb" data-a="homey-edit" data-v="${esc(x.id)}" aria-label="${esc(T('Tilpass', 'Customize'))}" data-haptic="light">${ui.ic('mdi:pencil-outline', 20)}</button>` : '', chev: x.id !== cur }));
       return `${ui.sec(T('Tilpass dashbordet', 'Customize dashboard'))}${ui.group(tp.join(''))}
         ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ...(S && S.fraKonto ? [ui.row({ a: 'homey-cloud', icon: 'mdi:account-sync-outline', title: S.konto && S.konto() ? T('Hent Homeyene fra Homey-kontoen', 'Get the Homeys from your Homey account') : T('Logg inn med Homey-kontoen', 'Log in with your Homey account'), sub: T('Alle Homeyene (hjemmene) på kontoen legges til', 'All Homeys (homes) on the account are added'), chev: true })] : []), ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
-        ${ui.sec('Homey')}${ui.group(ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }))}`;
+        ${ui.sec('Homey')}${ui.group([ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }),
+          ...(window.kiHaPos ? [ui.row({ a: 'go', v: 'homey-hapos', icon: 'mdi:map-marker-account-outline', iconBg: C.green, title: T('Posisjon fra Home Assistant', 'Location from Home Assistant'), sub: haPosSub(), chev: true })] : [])].join(''))}`;
     },
     act(c, a, el) {
       const v = el && el.dataset ? el.dataset.v : '';
@@ -88,7 +89,68 @@
     },
   });
 
+  /* Fiks 70.23: Home Assistant bare for posisjon – hvilken sone personene er i når Homey sier «borte».
+     URL + langtidstoken lagres bare på denne enheten (live-homey.js, window.kiHaPos). */
+  const HP = () => window.kiHaPos || null;
+  const haPosSub = () => {
+    const P = HP(), cfg = P ? P.cfg() : {}, st = P ? P.status() : null;
+    if (!cfg.url) return T('Av · soner for personer som er borte', 'Off · zones for people who are away');
+    if (st && st.err) return T('Feil: ', 'Error: ') + st.err;
+    return st ? T(`${st.persons.length} personer · ${st.zones.length} soner`, `${st.persons.length} people · ${st.zones.length} zones`) : T('Kobler til …', 'Connecting …');
+  };
+  const hpDraft = { url: null, token: null };
+  M.ha.page('homey-hapos', {
+    title: () => T('Posisjon', 'Location'),
+    sub: () => T('Soner fra Home Assistant · Homey avgjør hjemme/borte', 'Zones from Home Assistant · Homey decides home/away'),
+    render(c) {
+      const P = HP(); if (!P) return ui.empty('mdi:map-marker-off', T('Bare i Homey-appen', 'Only in the Homey app'));
+      const cfg = P.cfg(), st = P.status(), on = !!cfg.url;
+      if (hpDraft.url == null) { hpDraft.url = cfg.url || ''; hpDraft.token = cfg.token || ''; }
+      const info = `<div class="fh" style="padding:4px 6px 10px;line-height:1.45">${esc(T('Homey sier om du er hjemme eller borte. Er du borte, viser avataren hvilken sone du er i (Jobb, Hytta …) fra Home Assistant. Appen leser bare person- og sone-entitetene.', 'Homey says whether you are home or away. When you are away, the avatar shows which zone you are in (Work, Cabin …) from Home Assistant. The app only reads the person and zone entities.'))}</div>`;
+      const stat = !on ? '' : st && st.err ? ui.group(ui.row({ icon: 'mdi:alert-circle-outline', iconBg: 'var(--red,#f28073)', title: T('Kunne ikke hente posisjon', 'Could not get location'), sub: st.err }))
+        : st ? ui.group(ui.row({ icon: 'mdi:check-circle-outline', iconBg: C.green, title: T('Tilkoblet', 'Connected'), subHtml: `<span data-noi18n>${esc(st.url)}</span> · ${esc(T(`${st.persons.length} personer, ${st.zones.length} soner`, `${st.persons.length} people, ${st.zones.length} zones`))}` })) : ui.spin(T('Kobler til …', 'Connecting …'));
+      const persons = (st && st.persons) || [];
+      const opts = [['', T('Automatisk (samme navn)', 'Automatic (same name)')], ['-', T('Ingen', 'None')], ...persons.map((p) => [p.entity_id, (p.attributes || {}).friendly_name || p.entity_id])];
+      const map = on && st && !st.err ? `${ui.sec(T('Personer', 'People'))}${ui.group(P.users().map((u) => {
+        const hp = persons.find((p) => p.entity_id === u.person), zst = hp ? hp.state : null;
+        return `<div class="hr" data-key="hp-${esc(u.id)}" style="flex-wrap:wrap"><span class="ht"><b data-noi18n>${esc(u.name)}</b><i>${hp ? `<span data-noi18n>${esc((hp.attributes || {}).friendly_name || hp.entity_id)}</span> · ${esc(zst === 'home' ? T('hjemme', 'home') : zst === 'not_home' ? T('borte', 'away') : zst)}` : esc(T('Ingen person i Home Assistant', 'No person in Home Assistant'))}</i></span>
+          <div style="flex:1 1 100%">${ui.select({ f: 'hp-map', t: u.id, value: (cfg.map || {})[u.id] || '', opts })}</div></div>`;
+      }).join(''))}` : '';
+      return `${info}${ui.sec(T('Home Assistant', 'Home Assistant'))}
+        ${ui.field({ f: 'hp-url', value: hpDraft.url, ph: 'https://ha.example.no:8123', label: T('Adresse', 'Address'), mono: true, type: 'url', attrs: 'data-noi18n inputmode="url"' })}
+        ${ui.field({ f: 'hp-token', value: hpDraft.token, ph: T('Langtidstilgangstoken', 'Long-lived access token'), label: T('Token', 'Token'), type: 'password', mono: true, hint: T('Lag det i Home Assistant: Profil → Sikkerhet → Langtidstilgangstokener. Lagres bare på denne enheten.', 'Create it in Home Assistant: Profile → Security → Long-lived access tokens. Stored only on this device.') })}
+        <div class="bts" style="margin:10px 0 14px">${ui.btn(T('Lagre og koble til', 'Save and connect'), 'hp-save', null, 'pri', 'mdi:link-variant')}${on ? ui.btn(T('Koble fra', 'Disconnect'), 'hp-off', null, 'sm', 'mdi:link-variant-off') : ''}</div>
+        ${stat}${map}`;
+    },
+    input(c, el, val, commit) {
+      const f = el.dataset.f;
+      if (f === 'hp-url') hpDraft.url = String(val || '');
+      else if (f === 'hp-token') hpDraft.token = String(val || '');
+      else if (f === 'hp-map' && commit !== false) {
+        const P = HP(); if (!P) return;
+        const cfg = P.cfg(), map = { ...(cfg.map || {}) };
+        if (val) map[el.dataset.t] = val; else delete map[el.dataset.t];
+        M.haptic('selection');
+        P.set({ ...cfg, map }).then(() => c.render());
+      }
+    },
+    act(c, a) {
+      const P = HP(); if (!P) return undefined;
+      if (a === 'hp-save') {
+        const url = String(hpDraft.url || '').trim().replace(/\/+$/, ''), token = String(hpDraft.token || '').trim();
+        if (!/^https?:\/\//.test(url) || !token) { M.haptic('failure'); M.toast(T('Fyll inn adresse (https://…) og token', 'Enter an address (https://…) and a token'), { type: 'error' }); return undefined; }
+        M.haptic('light');
+        P.set({ ...P.cfg(), url, token }).then((r) => { if (r && r.ok) { M.haptic('success'); M.toast(T('Posisjon fra Home Assistant er på', 'Location from Home Assistant is on')); } else M.haptic('failure'); c.render(); });
+        c.render();
+      }
+      if (a === 'hp-off') { M.haptic('light'); hpDraft.url = ''; hpDraft.token = ''; P.set(null).then(() => c.render()); }
+      return undefined;
+    },
+  });
+
   /* Fiks 70.10: «Tilpass <Homey>» – eget navn, ikon og bakgrunnsfarge per Homey (lagres i appen med en gang) */
+  // Fiks 70.19: hurtigvalg for steder (alle ikoner finnes fortsatt i søkevelgeren over)
+  const STED_IKONER = ['mdi:home', 'mdi:home-modern', 'mdi:home-roof', 'mdi:barn', 'mdi:tractor', 'mdi:city', 'mdi:office-building', 'mdi:lighthouse', 'mdi:castle', 'mdi:tent', 'mdi:pine-tree', 'mdi:beach', 'mdi:sail-boat', 'mdi:snowflake'];
   const STIL_FARGER = () => (M.THEME_COLORS || []).filter(([k]) => /^(red|orange|yellow|lime|green|teal|blue|light-blue|purple|pink|brown)$/.test(k)).map(([k, hex]) => `var(--${k}, ${hex})`);
   const stilHy = (id) => { const S = steder(); return ((S && S.liste()) || []).find((x) => x.id === id) || { id, navn: 'Homey', homeyNavn: 'Homey' }; };
   M.ha.page('homey-stil', {
@@ -102,6 +164,7 @@
       return `${ui.group(prev)}
         ${ui.sec(T('Navn', 'Name'))}${ui.field({ f: 'hs-navn', value: st.navn || '', ph: x.homeyNavn, hint: T('Tomt = navnet fra Homey', 'Empty = the name from Homey'), attrs: 'data-noi18n autocapitalize="words"' })}
         ${ui.sec(T('Ikon', 'Icon'))}${M.iconPicker ? `<div data-f="hs-ikon">${M.iconPicker.html({ key: 'hs-ikon-' + id, value: st.ikon || '', placeholder: 'mdi:hexagon-outline', label: T('Ikon', 'Icon'), attrs: 'data-f="hs-ikon"' })}</div>` : ui.field({ f: 'hs-ikon', value: st.ikon || '', ph: 'mdi:hexagon-outline', mono: true })}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 4px 0">${STED_IKONER.map((i) => `<button data-a="hs-ikon-q" data-v="${esc(i)}" aria-pressed="${st.ikon === i}" style="width:44px;height:44px;border:0;padding:0;border-radius:22px;display:grid;place-items:center;color:var(--ki-text, #fafafa);background:${st.ikon === i ? 'var(--ki-surface-2, #404040)' : 'var(--ki-surface, #3a3a3a)'};box-shadow:${st.ikon === i ? '0 0 0 2px var(--ki-text, #fafafa)' : 'none'}">${M.icon(i, 22)}</button>`).join('')}</div>
         ${ui.sec(T('Bakgrunnsfarge', 'Background colour'))}<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:4px">${dots}</div>
         <div class="bts" style="margin-top:12px">${ui.btn(T('Tilbakestill', 'Reset'), 'hs-reset', null, 'sm', 'mdi:restore')}</div>`;
     },
@@ -114,6 +177,7 @@
     act(c, a, el, args) {
       const S = steder(), id = args && args.id; if (!S || !S.settStil) return undefined;
       if (a === 'hs-farge') { M.haptic('selection'); S.settStil(id, { farge: el.dataset.v || '' }); c.render(); }
+      if (a === 'hs-ikon-q') { M.haptic('selection'); S.settStil(id, { ikon: el.dataset.v || '' }); c.render(); }
       if (a === 'hs-reset') { M.haptic('light'); S.settStil(id, { navn: '', ikon: '', farge: '' }); c.render(); }
       return undefined;
     },
@@ -386,7 +450,7 @@
 
   /* ------------------------------------------------------------ i Homey-appen åpner Innstillinger appene */
   const open0 = M.ha.open;
-  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page']);
+  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page', 'homey-hapos', 'homey-stil']);
   M.ha.open = function (page, args) {
     if (isHomey(hassNow()) && !HOMEY_PAGES.has(page)) page = 'homey-hub';
     return open0.call(M.ha, page, args);

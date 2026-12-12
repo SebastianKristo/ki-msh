@@ -211,6 +211,7 @@
     if (a.access_token) u = `/api/camera_proxy/${id}?token=${encodeURIComponent(a.access_token)}`;
     else if (a.entity_picture) u = a.entity_picture;
     else return '';
+    if (/^(data|blob):/.test(u)) return u;
     u += (u.includes('?') ? '&' : '?') + '_t=' + (tick || 0);
     return u[0] === '/' && hass.hassUrl ? hass.hassUrl(u) : u;
   };
@@ -411,13 +412,15 @@
       all.forEach((c) => this.s(c.id));
       const hid = new Set(cfg.hidden || []), vis = ordered(all, cfg).filter((x) => !hid.has(x));
       this._vis = vis;
-      const dash = this.profile === 'dashboard', mode = this._mode(), showEv = cfg.show_events !== false;
+      // 70.22: Homey har ikke Frigate – uten Frigate-kameraer vises bare Direkte (ingen faner)
+      const noFrig = !!(h.config && h.config.platform === 'homey') && !this._frigateCams().length;
+      const dash = this.profile === 'dashboard', mode = noFrig ? 'live' : this._mode(), showEv = cfg.show_events !== false;
       let view = ui.view || cfg.view || 'alle';
       if ((view !== 'alle' && view !== 'events' && !vis.includes(view)) || (view === 'events' && !showEv)) view = 'alle';
       const tOrd = Array.isArray(cfg.tab_order) ? cfg.tab_order : [], tIx = (k) => { const i = tOrd.indexOf(k); return i < 0 ? 9 : i; }; // Fiks 28.13: tab_order
-      const modes = [['live', 'Direkte', 'videocam'], ['frigate', 'Frigate', 'history']].sort((a, b) => tIx(a[0]) - tIx(b[0])).filter((m, i, A) => !(cfg.tab_hidden || []).includes(m[0]) || A.every((x) => (cfg.tab_hidden || []).includes(x[0]))).map(([k, l, i]) => `<button class="md ${mode === k ? 'on' : ''}" data-act="mode" data-v="${k}" data-haptic="selection">${M.icon(i, 18)}${l}</button>`).join('');
+      const modes = [['live', 'Direkte', 'videocam'], ['frigate', 'Frigate', 'history']].filter((m) => !noFrig || m[0] !== 'frigate').sort((a, b) => tIx(a[0]) - tIx(b[0])).filter((m, i, A) => noFrig || !(cfg.tab_hidden || []).includes(m[0]) || A.every((x) => (cfg.tab_hidden || []).includes(x[0]))).map(([k, l, i]) => `<button class="md ${mode === k ? 'on' : ''}" data-act="mode" data-v="${k}" data-haptic="selection">${M.icon(i, 18)}${l}</button>`).join('');
       // Visning-meny (▾): i popup til høyre for Direkte/Frigate, i dashbord i headeren
-      const top = `<div class="top" style="margin-top:${dash ? 0 : padTOf(cfg)}px;${M.tabH ? M.tabH.style(cfg) : ''}"><div class="seg">${modes}</div>${dash ? '' : `<button class="tune ${this._drop ? 'on' : ''}" data-act="drop" title="Visning">${M.icon('tune', 22)}</button>`}</div>`;
+      const top = `<div class="top" style="margin-top:${dash ? 0 : padTOf(cfg)}px;${M.tabH ? M.tabH.style(cfg) : ''}"><div class="seg" ${noFrig ? 'style="visibility:hidden"' : ''}>${modes}</div>${dash ? '' : `<button class="tune ${this._drop ? 'on' : ''}" data-act="drop" title="Visning">${M.icon('tune', 22)}</button>`}</div>`;
       const head = dash ? `<div class="hd"><button class="hb ${this._drop ? 'on' : ''}" data-act="drop" title="Visning"><span class="hi">${M.icon(cfg.icon || 'videocam', 22)}</span>${M.icon('mdi:chevron-down', 18, 'color:var(--ki-text-mid, var(--gray700,#979797))')}</button><span class="ht ell">${esc(cfg.title || 'Kamera')}</span><span class="hc">${vis.length} ${vis.length === 1 ? 'kamera' : 'kameraer'}</span></div>` : '';
       const back = dash && cfg.back_path ? `<button class="back" data-act="back" data-haptic="light">${M.icon('mdi:chevron-left', 22)}<span>Tilbake</span></button>` : '';
       const wrap = (inner) => `<div class="k ${dash ? 'dash' : 'pop'} ${back ? 'hasback' : ''}" style="--cg:${gapOf(cfg)}px;--tfs:${textOf(cfg)}px">${head}${top}${inner}</div>${back}`;

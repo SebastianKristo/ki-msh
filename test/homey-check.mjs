@@ -42,6 +42,15 @@ ok(S['vacuum.stovsuger'].state === 'docked' && S['alarm_control_panel.alarm'].st
 ok(S['switch.gammel_bryter'].state === 'unavailable', 'utilgjengelig enhet → unavailable');
 ok(S['scene.god_natt'] && S['scene.kinokveld'] && S['script.morgenrutine'] && !S['script.ikke_manuell'], 'flows som kan startes → scene (mappe Scener) / script; andre utelates');
 ok(S['person.sebastian'].state === 'home' && S['person.kari'].state === 'not_home', 'brukere → personer (hjemme/borte)');
+{ // Fiks 70.23: Home Assistant bare for posisjon – Homey avgjør hjemme/borte, HA gir sonen
+  const rp = RAW(); const per = (id, name, st) => ({ entity_id: id, state: st, attributes: { friendly_name: name, latitude: 60.1, longitude: 10.2 } });
+  rp.haPos = { url: 'http://ha', map: {}, persons: [per('person.sebastian_k', 'Sebastian Kristo', 'Jobb'), per('person.kari', 'Kari', 'home')], zones: [{ entity_id: 'zone.jobb', state: '1', attributes: { friendly_name: 'Jobb', latitude: 60.1, longitude: 10.2, radius: 100 } }] };
+  const usr = Object.values(rp.users); const seb = usr.find((u) => /sebastian/i.test(u.name)); if (seb) seb.present = false;
+  const P = H.buildModel(rp, {}, new Date('2026-06-21T12:00:00Z')).states;
+  ok(P['person.sebastian'].state === 'Jobb' && P['person.sebastian'].attributes.latitude === 60.1 && P['person.kari'].state === 'not_home' && P['zone.jobb'] && P['zone.jobb'].attributes.radius === 100,
+    'posisjon fra HA: borte i Homey → HA-sonen (fornavn-treff); HA «home» men Homey borte → not_home; zone.* fra HA', [P['person.sebastian'].state, P['person.kari'].state]);
+  rp.haPos.map = { [seb.id]: '-' }; ok(H.buildModel(rp, {}, new Date()).states['person.sebastian'].state === 'not_home', 'posisjon fra HA: «Ingen» i koblingen → bare Homey');
+}
 ok(S['input_boolean.gjestemodus'].state === 'off' && S['input_number.maltemperatur'].state === '21.5' && S['input_text.hilsen'], 'logikk-variabler → hjelpere');
 ok(S['sun.sun'] && S['sun.sun'].state === 'above_horizon' && S['sun.sun'].attributes.next_setting, 'sun.sun regnes ut fra Homeys posisjon (Oslo midt på dagen = oppe)');
 ok(m.entities['light.taklampe'].device_id === 'd1' && m.devices.d1.area_id === 'stue', 'entitets- og enhetsregister kobler til rom');
