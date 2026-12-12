@@ -59,4 +59,11 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   "Velg kamera": "Choose camera", "Velg liste": "Choose list", "Trygghet": "Safety", "Lys (antall)": "Lights (count)",
   "Energi · effekt": "Energy · power", "Elbillader · effekt": "EV charger · power", "Energi · full ring (W)": "Energy · full ring (W)", "Elbillader · full måler (kW)": "EV charger · full gauge (kW)",
   "Alt er lukket": "All closed", "ulåst": "unlocked", "ulåste": "unlocked", "åpne": "open", "varsler": "alerts", "sensorer": "sensors", "Satt til": "Set to", "Lader ikke": "Not charging", "maks": "max",
+  'KI Energi er installert, men svarer ikke akkurat nå. Prøver igjen hvert minutt.': 'KI Energi is installed but isn’t responding right now. Trying again every minute.',
+  'KI Energi svarer, men motoren har ikke regnet ennå. Sjekk at strømmåleren og rommene er satt opp i appen.': 'KI Energi is responding, but the engine hasn’t calculated yet. Check that the power meter and rooms are set up in the app.',
+  'Huset nå': 'House now',
+  'Strøm i dag': 'Electricity today',
+  'Strøm denne måneden': 'Electricity this month',
+  'Strøm estimert denne måneden': 'Electricity estimate this month',
+  'Forbruk i dag': 'Usage today',
 });

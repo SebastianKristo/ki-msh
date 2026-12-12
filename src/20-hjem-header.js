@@ -1184,7 +1184,7 @@
    * Fiks 37.4: før alt dette skjules ▾ (pil = false) når navn + pil ikke får plass i full størrelse.
    * W = radens bredde, tw1 = tekstbredde per px skrift, arr = ▾ + mellomrom (0 = ingen pil), n = antall personer.
    * → { fs, av, gap, k, bs, wrap, cut, pil } (k = bilder som vises; k < n → «+(n − k)»-sirkel etter dem) */
-  const HIL_MIN = { fs: 32, wrapFs: 26 }, HIL_ARR = 28, HIL_KEEP_AV = 40; // 70.12/70.15: minste bilde for å holde full tekst // HIL_ARR = ▾ 24 px + 4 px mellomrom
+  const HIL_MIN = { fs: 32, wrapFs: 26 }, HIL_ARR = 28, HIL_KEEP_AV = 48, HIL_BAL_AV = 48; // 70.12/70.15/70.17: minste bilde for å holde full tekst // HIL_ARR = ▾ 24 px + 4 px mellomrom
   const hilBadge = (S, av, narrow) => Math.max(8, Math.min(Math.round(av / 2), narrow ? Math.round(S.badge * HIL_NARROW.badge) : S.badge));
   const fitHil = (W, tw1, arr, n, S, narrow) => {
     const av = narrow ? Math.round(S.av * HIL_NARROW.av) : S.av, gap = S.gap, bs = hilBadge(S, av, narrow);
@@ -1207,8 +1207,8 @@
     }
     if (one >= Math.min(S.font, HIL_MIN.fs)) return R(one);
     // Fiks 69: før egen rad – mindre, overlappende bilder (samme trinn som fast størrelse), så færre bilder (+N)
-    // 70.15: helst nesten full tekst (≥ 82 %, 36 px) med mindre bilder, før teksten krymper mer
-    for (const lim of [Math.round(S.font * 0.82), Math.min(S.font, HIL_MIN.fs)]) for (const st of fixedSteps(S, narrow).slice(1)) {
+    // 70.17: litt mindre tekst (≥ 75 %, 33 px) så bildene kan være store (≤ 48 px), før teksten krymper mer
+    for (const lim of [Math.round(S.font * 0.75), Math.min(S.font, HIL_MIN.fs)]) for (const st of fixedSteps(S, narrow).slice(1).filter((x) => x.av <= HIL_BAL_AV)) {
       const kk = k, m = kk < n ? kk + 1 : kk, bs2 = hilBadge(S, st.av, narrow), r = m * st.av + (m - 1) * st.gap + Math.round(bs2 * 0.25);
       const f = fsIn(W - r - S.tgap);
       if (f >= lim) return { fs: f, av: st.av, gap: st.gap, k: kk, bs: bs2, wrap: false, cut: false, pil: a === arr };

@@ -618,6 +618,21 @@ export function buildModel(raw, ids, now) {
       put('sensor.ki_energi_status', { state: m.available === false ? 'unavailable' : sone, attributes: a, last_changed: when, last_updated: when },
         { device_id: m.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: m.id, cap: 'ki_motor_status' });
     }
+    // Fiks 70.18: ingen Energimotor-enhet, men appens /motor svarer → samme status rett fra appen
+    else if (!m && !states['sensor.ki_energi_status'] && raw.kiMotor && raw.kiMotor.budsjett) {
+      const M0 = raw.kiMotor, b = M0.budsjett, num = (x) => (typeof x === 'number' && isFinite(x) ? x : null), when = M0.tid || new Date().toISOString();
+      const a = { friendly_name: 'KI Energi Status', icon: 'mdi:flash', minutter_igjen: num(b.minutter_igjen), kilde: 'app' };
+      if (num(b.grense) != null) a.grense_kwh = b.grense;
+      if (num(b.forbrukt) != null) a.forbrukt_kwh = b.forbrukt;
+      if (num(b.tillatt_kw) != null) a.tillatt_effekt_kw = b.tillatt_kw;
+      if (num(M0.forventet_kw) != null) a.forventet_effekt_kw = M0.forventet_kw;
+      if (num(M0.forventet_time_kwh) != null) a.forventet_kwh = M0.forventet_time_kwh;
+      if (num(M0.ledig_kw) != null) a.ledig_kw = M0.ledig_kw;
+      if (M0.forklaring) a.forklaring = M0.forklaring;
+      if (M0.skygge) a.skyggemodus = true;
+      put('sensor.ki_energi_status', { state: M0.aktiv === false ? 'av' : String(M0.status || 'unknown'), attributes: a, last_changed: when, last_updated: when },
+        { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'kienergi', id: 'motor', cap: '' });
+    }
     // Appen er der (f.eks. bare Strømkalkulator), men ingen Energimotor: Klima sier hva som mangler i stedet for «Venter på KI Energi»
     else if (!m && !states['sensor.ki_energi_status']) {
       const k = devs.find((d) => KI_ENERGI_APP.test(appOf(d)));
@@ -627,6 +642,37 @@ export function buildModel(raw, ids, now) {
         { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'none', id: '', cap: '' });
       else if (k) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: 'energimotor' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
         { device_id: k.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: k.id, cap: '' });
+      // Fiks 70.18: appen er installert, men /motor svarer ikke (ennå) → si det, ikke «Fant ikke KI Energi»
+      else if (!k && apps && apps.some((id) => KI_ENERGI_APP.test(id))) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: raw.kiSvar ? 'motor' : 'svar' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
+        { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'none', id: '', cap: '' });
+    }
+  }
+
+  // Fiks 70.18: KI Energi-appens strømbilde (GET /status) → husets effekt, strømpris (med timepriser fra /priser) og
+  // kostnad/forbruk i dag og denne måneden – med navn som Hjem-prosaen, Strøm og Energi finner først
+  {
+    const S0 = raw.kiStatus;
+    if (S0 && typeof S0 === 'object') {
+      const t0 = S0.tid || new Date().toISOString(), num = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+      const reg = (k) => ({ device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_' + k });
+      const ix = { kind: 'kienergi', id: 'status', cap: '' };
+      const P0 = S0.pris || {}, mnd = S0.maaned || {}, dag = S0.idag || {};
+      const w = num(S0.effekt_w != null ? S0.effekt_w : S0.maaler && S0.maaler.effekt_w);
+      if (w != null && !states['sensor.hele_huset_effekt']) put('sensor.hele_huset_effekt', { state: String(Math.round(w)), attributes: { friendly_name: 'Huset nå', unit_of_measurement: 'W', device_class: 'power', state_class: 'measurement', icon: 'mdi:home-lightning-bolt' }, last_changed: t0, last_updated: t0 }, reg('effekt'), ix);
+      const pris = num(P0.total) != null ? P0.total : num(P0.strompris);
+      if (pris != null) {
+        // Timepriser: spot inkl. mva + det som kommer i tillegg nå (nettleie, fastledd, støtte) – med Norgespris er kraften fast
+        const add = num(P0.spot) != null ? pris - P0.spot : 0, mva = num(raw.kiPriser && raw.kiPriser.mva) != null ? raw.kiPriser.mva : 0.25;
+        const tim = ((raw.kiPriser && raw.kiPriser.timer) || []).map((x) => ({ start: x.start, end: new Date(new Date(x.start).valueOf() + 3600e3).toISOString(), value: P0.norgespris_aktiv ? pris : Math.round(((x.spot_eks_mva || 0) * (1 + mva) + add) * 10000) / 10000 }));
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0); const d1 = d0.valueOf() + 864e5, d2 = d1 + 864e5;
+        const today = tim.filter((x) => { const v = new Date(x.start).valueOf(); return v >= d0.valueOf() && v < d1; }), tomorrow = tim.filter((x) => { const v = new Date(x.start).valueOf(); return v >= d1 && v < d2; });
+        put('sensor.ki_energi_strompris', { state: String(pris), attributes: { friendly_name: 'Strømpris', unit_of_measurement: 'NOK/kWh', currency: 'NOK', icon: 'mdi:cash', raw_today: today, raw_tomorrow: tomorrow, today: today.map((x) => x.value), tomorrow: tomorrow.map((x) => x.value), tomorrow_valid: tomorrow.length > 0, spot: num(P0.spot), norgespris_aktiv: !!P0.norgespris_aktiv, strompris: num(P0.strompris), total: num(P0.total) }, last_changed: t0, last_updated: t0 }, reg('strompris'), ix);
+      }
+      const kr = (id, v, nm, k) => { if (num(v) != null) put(id, { state: String(v), attributes: { friendly_name: nm, unit_of_measurement: 'NOK', device_class: 'monetary', state_class: 'total' }, last_changed: t0, last_updated: t0 }, reg(k), ix); };
+      kr('sensor.ki_energi_kostnad_i_dag', dag.kostnad_kr, 'Strøm i dag', 'kostnad_i_dag');
+      kr('sensor.ki_energi_kostnad_maned', mnd.kostnad_kr, 'Strøm denne måneden', 'kostnad_maned');
+      kr('sensor.ki_energi_estimert_maned', mnd.estimert_kr, 'Strøm estimert denne måneden', 'estimert_maned');
+      if (num(dag.kwh) != null) put('sensor.ki_energi_forbruk_i_dag', { state: String(dag.kwh), attributes: { friendly_name: 'Forbruk i dag', unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' }, last_changed: t0, last_updated: t0 }, reg('forbruk_i_dag'), ix);
     }
   }
 
@@ -1263,11 +1309,18 @@ export async function connect(onChange, opts) {
   let kiInnstT = 0;
   const loadKiHus = async () => {
     const id = kiAppId(); if (!id) return;
+    // Fiks 70.18: motor (timebudsjett/status), status (effekt, pris, kostnad) og priser hentes hver for seg – også uten
+    // Energimotor-/Strømkalkulator-enhetene (appen regner uansett; enhetene speiler bare verdiene)
+    const get = (r) => call('GET', 'app/' + id + '/' + r).then((x) => (x && typeof x === 'object' ? x : null)).catch((e) => { if (e instanceof InvalidAuth) throw e; return undefined; });
     try {
-      const h = await call('GET', 'app/' + id + '/hus');
-      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); raw.kiHusInnst = await call('GET', 'app/' + id + '/husinnstillinger').catch(() => raw.kiHusInnst || null); }
-      raw.kiHus = h && typeof h === 'object' ? h : null; rebuild(); onChange && onChange();
-    } catch (e) { if (e instanceof InvalidAuth) return; /* appen svarer ikke / mangler tilgang: VVB-delen står som før */ }
+      const [h, mo, stt] = await Promise.all([get('hus'), get('motor'), get('status')]);
+      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); const [hi, pr] = await Promise.all([get('husinnstillinger'), get('priser')]); if (hi !== undefined) raw.kiHusInnst = hi; if (pr !== undefined) raw.kiPriser = pr; }
+      if (h !== undefined) raw.kiHus = h;
+      if (mo !== undefined) raw.kiMotor = mo;
+      if (stt !== undefined) raw.kiStatus = stt;
+      raw.kiSvar = [h, mo, stt].some((x) => x !== undefined);
+      rebuild(); onChange && onChange();
+    } catch (e) { /* utlogget: prøver igjen ved neste runde */ }
   };
   raw.kiBereder = async (handling, o) => { const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen'); await call('POST', 'app/' + id + '/bereder', { handling, ...(o || {}) }); setTimeout(loadKiHus, 800); };
 

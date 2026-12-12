@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste · KI Energi uten enhet på Homey, pille-header og hilsen
+- **Homey · KI Energi rett fra appen:** Klima, Hjem-prosaen og Strøm leser KI Energi-appens eget API (`/motor`, `/status`, `/priser`) – også når Energimotor-/Strømkalkulator-enhetene ikke er lagt til (da fant dashbordet ingenting og sa «Fant ikke KI Energi på denne Homeyen»). Gir timebudsjett/status, husets effekt (`sensor.hele_huset_effekt`), strømpris med timepriser (`sensor.ki_energi_strompris`, velges foran andre prissensorer) og kostnad/forbruk i dag og denne måneden. Svarer ikke appen, sier Klima det.
+- **Popup-header med pille (rom):** ikon-sirkelen har like mye luft til venstre som over og under (4 px).
+- **Hilsen:** navnet litt mindre (ned mot 33 px) så personbildene kan være større (opptil 48 px) når alt ikke får plass.
+
 ## 1.13.6 · Statusfliser, flere Homeyer, KI Energi og VVB på Homey, større hilsen
 - **Hilsen · alltid alle personene:** de (maks) 3 personbildene vises alltid – aldri færre bilder med «+N» for å få plass (+N bare for personer utover 3). Får ikke alt plass, krymper og overlapper bildene først (ned til 40 px ved full tekst), så går teksten ned mot 36 px så bildene kan være større; til slutt minste bilder (28 px).
 - **Homey-appen · større hilsen:** det gamle header-oppsettet (Stor hilsen + fast 26–30 px på telefon) i appens eget lager (`ki-homey-userdata`) gjøres om til Hilsen med 44 px én gang – 70.12 gjorde det bare i HA-demoen.

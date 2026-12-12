@@ -251,6 +251,10 @@
       case 'off': return 'Ingenting styres. Slå på under Oppsett → Motor.';
       default: return S.mangler === 'app'
         ? 'KI Energi-appen er ikke installert på denne Homeyen. Installer den fra Homey App Store for å styre strømmen.'
+        : S.mangler === 'svar'
+        ? 'KI Energi er installert, men svarer ikke akkurat nå. Prøver igjen hvert minutt.'
+        : S.mangler === 'motor'
+        ? 'KI Energi svarer, men motoren har ikke regnet ennå. Sjekk at strømmåleren og rommene er satt opp i appen.'
         : S.mangler === 'energimotor'
         ? 'KI Energi mangler Energimotor-enheten. Legg den til i Homey: + → Ny enhet → KI Energi → Energimotor.'
         : S.venter && S.homey

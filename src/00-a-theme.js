@@ -158,6 +158,8 @@
 /* Uten pille (som Tesla-popupen): ikon helt til venstre, ingen flate/kant bak navnet, × uten sirkel */
 .bubble-pop-up[data-ki-hdr=plain] > .bubble-header-container > .bubble-header .bubble-button-card-container,.bubble-pop-up[data-ki-hdr=plain] #header-container > div > div{background:none!important;box-shadow:none!important;border:0!important;padding-left:0!important}
 .bubble-pop-up[data-ki-hdr=plain] > .bubble-header-container > .bubble-header .bubble-icon-container{margin-inline-start:0!important}
+/* Fiks 70.16: med pille – ikon-sirkelen har like mye luft til venstre som over/under ((50 − ikon) / 2, 4 px ved 42 px) */
+.bubble-pop-up[data-ki-hdr=pill] > .bubble-header-container > .bubble-header .bubble-icon-container{margin-inline-start:4px!important}
 .bubble-pop-up[data-ki-hdr=plain] > .bubble-header-container > .bubble-header-actions > .bubble-close-button,.bubble-pop-up[data-ki-hdr=plain][data-ki-theme=light] #header-container .bubble-close-button{background:none!important;box-shadow:none!important;border:0!important}
 .bubble-pop-up[data-ki-hdr=plain] > .bubble-header-container > .bubble-header-actions > .bubble-close-button:active{background:rgb(255 255 255/.08)!important}
 ${ISLAND_CSS}

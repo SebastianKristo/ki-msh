@@ -17,6 +17,8 @@ if (!DEVICES.dki) DEVICES.dki = { id: 'dki', name: 'Energimotor', zone: 'z0', cl
     ki_ledig_effekt: scap(2.3, 'Ledig effekt', { units: 'kW' }), ki_modus: scap('Hjemme', 'Modus'), ki_bereder_status: scap('Varm', 'Bereder'), ki_legionella_ok: scap(true, 'Legionellasikret'),
     ki_bereder_dager: scap(1.4, 'Dager siden berederen var varm', { units: 'd' }), ki_bereder_overstyr: scap('av', 'Overstyr bereder', { setable: true }) } };
 DEVICES.dki.capabilities = Object.keys(DEVICES.dki.capabilitiesObj);
+if (globalThis.KI_NODEV) { delete DEVICES.dki; delete DEVICES.d18; } // test: KI Energi uten Energimotor-enheten (bare app-API-et)
+{ const a0 = API['manager/apps/app/']; API['manager/apps/app/'] = () => ({ ...a0(), 'no.kristo.kienergi': { id: 'no.kristo.kienergi', name: { no: 'KI Energi', en: 'KI Energi' }, version: '0.8.1', state: 'running', enabled: true, settings: true, origin: 'devkit_install', author: { name: 'Sebastian Kristoffersen' } } }); }
 if (!DEVICES.dvvb) DEVICES.dvvb = { id: 'dvvb', name: 'Varmtvannsbereder', zone: 'z0', class: 'socket', driverId: 'homey:app:no.test:plug', available: true, ready: true,
   capabilitiesObj: { onoff: scap(false, 'På', { setable: true }), measure_power: scap(0, 'Effekt', { units: 'W' }) } };
 DEVICES.dvvb.capabilities = Object.keys(DEVICES.dvvb.capabilitiesObj);
@@ -45,6 +47,9 @@ window.fetch = async (input, init) => {
   await new Promise((r) => setTimeout(r, 40)); // litt nettverk
   if (p === 'manager/system/ping') return new Response('', { headers: { 'X-Homey-ID': 'demo', 'X-Homey-Version': '12.4.0' } });
   if (/^app\/no\.kristo\.kienergi\//.test(p) && globalThis.KI_NOHUS) return json({ error: 'forbidden' }, 403);
+  if (p === 'app/no.kristo.kienergi/motor') { const d = new Date(), mi = 59 - d.getMinutes(); return json({ tid: d.toISOString(), aktiv: true, skygge: false, status: 'gul', forklaring: 'Følger med: timen ligger an til 4,1 kWh av 5.', budsjett: { grense: 5, forbrukt: 1.9, igjen: 3.1, minutter_igjen: mi, tillatt_kw: 3.4 }, forventet_time_kwh: 4.1, forventet_kw: 3.2, ledig_kw: 0.4, soner: [] }); }
+  if (p === 'app/no.kristo.kienergi/status') return json({ tid: new Date().toISOString(), effekt_w: 3180, pris: { spot: 0.92, total: 1.58, strompris: 1.41, norgespris_aktiv: false }, maaned: { kwh: 612.4, kostnad_kr: 954.2, estimert_kr: 1720 }, idag: { kwh: 38.2, kostnad_kr: 61.4 }, time: { kwh: 1.9 } });
+  if (p === 'app/no.kristo.kienergi/priser') { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(0); return json({ prisomraade: 'NO1', mva: 0.25, timer: Array.from({ length: 48 }, (_, i) => ({ start: new Date(d.valueOf() + i * 3600e3).toISOString(), spot_eks_mva: Math.round((0.55 + 0.35 * Math.sin((i % 24 - 6) / 24 * 2 * Math.PI)) * 1000) / 1000 })) }); }
   if (p === 'app/no.kristo.kienergi/hus') return json(kiHus());
   if (p === 'app/no.kristo.kienergi/husinnstillinger') return json(KI_INNST);
   if (p === 'app/no.kristo.kienergi/bereder' && m === 'POST') { KIB.boost = body && body.handling === 'boost' ? new Date(Date.now() + (Number(body.minutter) || 60) * 60000).toISOString() : null; return json({ ok: true }); }
