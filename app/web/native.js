@@ -15,6 +15,14 @@
       else H.impact({ style: t });
     } catch (e) { /* */ }
   };
+  // Fiks 70.28: språket følger telefonens språk for appen (iOS: Innstillinger → appen → Språk). Når systemspråket endres,
+  // tar appen det (ki-lang); et valg gjort i appen gjelder til systemspråket endres igjen. 'ki-lang-sys' = sist sette systemspråk.
+  if (window.kiNative.isApp) {
+    try {
+      const sys = /^(nb|nn|no)\b/i.test(navigator.language || '') ? 'no' : 'en';
+      if (localStorage.getItem('ki-lang-sys') !== sys) { localStorage.setItem('ki-lang-sys', sys); localStorage.setItem('ki-lang', sys); }
+    } catch (e) { /* */ }
+  }
   if (window.kiNative.isApp) {
     window.addEventListener('haptic', (e) => window.kiHaptic(e.detail));
     try { P.StatusBar && P.StatusBar.setStyle({ style: 'DARK' }); } catch (e) { /* */ }
