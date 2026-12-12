@@ -59,6 +59,12 @@ export const DEVICES = {
     ki_time_forventet: cap(3.1, { setable: false, type: 'number', units: 'kWh', title: 'Timen ligger an til' }), ki_ledig_effekt: cap(2.4, { setable: false, type: 'number', units: 'kW', title: 'Ledig effekt' }),
     ki_modus: cap('Hjemme', { setable: false, type: 'string', title: 'Modus' }),
   }, { driverId: 'homey:app:no.kristo.kienergi:energimotor' }),
+  // Fiks 70.38 · Zaptec-laderen (com.zaptec)
+  dz1: dev('dz1', 'Zaptec Go', 'hage', 'evcharger', {
+    evcharger_charging: cap(true), evcharger_charging_state: cap('plugged_in_charging', { setable: false }), measure_power: cap(7400, { setable: false, units: 'W' }),
+    'alarm_generic.car_connected': cap(true, { setable: false }), 'meter_power.current_session': cap(12.4, { setable: false, units: 'kWh' }), 'meter_power.last_session': cap(31.2, { setable: false }),
+    available_installation_current: cap(16, { units: 'A', min: 0, max: 40 }), charging_mode: cap('4', { type: 'enum' }), cable_permanent_lock: cap(false),
+  }, { driverId: 'homey:app:com.zaptec:go' }),
   // KI Utelys-appen (SebastianKristo/homey-utelys): status-enheten
   d19: dev('d19', 'Utelys', 'hage', 'other', {
     onoff: cap(false), automation_enabled: cap(true, { type: 'boolean', title: 'Automatikk' }), is_dark: cap(false, { setable: false, type: 'boolean', title: 'Mørkt ute' }),
@@ -159,6 +165,7 @@ export const API = {
   'manager/flow/flowcardaction/homey%3Aapp%3Ano.test/clean_room/autocomplete': () => [{ id: '16', name: 'trappegang' }, { id: '17', name: 'cybele soverom' }, { id: '18', name: 'sebastian soverom' }],
   // Fiks 70.37 · Homey-tillegg GET /status: nattmodus (uten Nattmodus-enheten) og privatmodus
   'app/no.kristo.nattmodus/status': () => ({ on: false, since: null, text: 'Av · på kl. 23:30', wake: { time: '06:30', day: 'tomorrow' }, privat: { on: false, siden: null, kameraer: [] },
+    lading: { lader: true, kw: 7.4, ladere: [{ id: 'dz1', navn: 'Zaptec Go', app: 'com.zaptec' }], bil: null, pris_na: 1.2, okt: { start: new Date().toISOString(), kwh: 12.4, kr: 14.9 }, forrige: { kwh: 31.2, kr: 36.5, snitt: 1.17 }, estimat: { kwh: 33.3, kr: 30, snitt: 0.9, timer: [] }, maaned: { id: '2026-12', kwh: 180, kr: 210, spart: 1050, liter: 60, co2: 158 }, aar: { id: '2026', kwh: 2100, kr: 2500, spart: 11000, liter: 700, co2: 1848 }, kost_per_mil_el: 2.1, kost_per_mil_diesel: 12.6, dieselpris: 21, ladepris: 1.17 },
     soppel: { neste_dager: 2, neste: ['Mat-, plast- og restavfall'], typer: [{ navn: 'Mat-, plast- og restavfall', dager: 2, dato: new Date(Date.now() + 2 * 864e5).toISOString(), hver: 7 }, { navn: 'Papp- og papiravfall', dager: 5, dato: new Date(Date.now() + 5 * 864e5).toISOString(), hver: 7 }] } }),
   // Fiks 70.37 · KI Energi (no.kristo.kienergi): bereder og håndklevarmer (/hus, /husinnstillinger), timepriser fra NÅ (/priser)
   'app/no.kristo.kienergi/hus': () => ({ modus: 'hjemme', personer: [], bereder: { status: 'Venter på vinduet', forklaring: 'Vinduet åpner kl. 22:00.', bryter: false, effekt_w: 0, varmer: false, mettet: false,

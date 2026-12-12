@@ -357,6 +357,8 @@ const KI_SETT = [
   ['input_boolean.ki_varsel_ferie', 'hus', 'varsler.ferie', 'bool', 'Ferie'],
   ['input_boolean.ki_helgemodus', 'husdata', 'borte', 'bool', 'Bortemodus'],
 ];
+const kiT2 = (no, en) => (typeof window !== 'undefined' && window.kiT ? window.kiT(no, en) : no);
+const ZAPTEC_APP = /^com\.zaptec$/; // Fiks 70.38: Zaptec-laderen (Go, Go 2, Home, Pro)
 const ROBOROCK_APP = /roborock/i; // be.functor.roborock (og andre Roborock-apper)
 const APPLE_APP = /basmilius\.apple/i; // Apple TV & HomePod (com.basmilius.apple)
 const UNIFI_APP = /unifiprotect|ubnt/i; // UniFi Protect (com.ubnt.unifiprotect)
@@ -1100,6 +1102,40 @@ export function buildModel(raw, ids, now) {
     }
   }
 
+  // Fiks 70.38 · Elbillader (Zaptec com.zaptec, og andre med klassen evcharger): HA-formen zaptec_<navn>_* så Tesla-popupen
+  // finner laderen (CHARGER_RX + charge_power / _charging) – start/stopp, ladeeffekt, status, kabel, strømgrense, ladeøkt.
+  {
+    const ZD = devs.filter((d) => ZAPTEC_APP.test(appOf(d)) || ((d.class === 'evcharger' || d.virtualClass === 'evcharger') && !isTesla(d)));
+    for (const d of ZD) {
+      const co = d.capabilitiesObj || {};
+      Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && e.device_id === d.id) { delete states[eid]; delete entities[eid]; delete index[eid]; } });
+      const nm = slug(d.name) || 'lader', base = /zaptec/.test(nm) || !ZAPTEC_APP.test(appOf(d)) ? nm : 'zaptec_' + nm;
+      const v = (c) => (co[c] ? co[c].value : null);
+      const Z = (dom, suf, c, state, attrs, ix) => {
+        if (!co[c]) return;
+        const lu = iso(co[c].lastUpdated);
+        put(dom + '.' + base + '_' + suf, { state: d.available === false ? 'unavailable' : state, attributes: { friendly_name: d.name + ' ' + attrs.n, ...attrs.a }, last_changed: lu, last_updated: lu },
+          { device_id: d.id, area_id: zArea[d.zone] || null, platform: ZAPTEC_APP.test(appOf(d)) ? 'zaptec' : 'homey', unique_id: d.id + '_' + c }, { kind: 'device', id: d.id, cap: c, ...(ix || {}) });
+      };
+      const n = (c, k = 1) => (v(c) == null || !isFinite(Number(v(c))) ? 'unknown' : String(Math.round(Number(v(c)) * k * 100) / 100));
+      const ST = { plugged_out: 'disconnected', plugged_in: 'connected', plugged_in_charging: 'charging', plugged_in_paused: 'complete', plugged_in_discharging: 'discharging', plugged_out_discharging: 'disconnected' };
+      Z('switch', 'charging', 'evcharger_charging', v('evcharger_charging') ? 'on' : 'off', { n: kiT2('lading', 'charging'), a: { icon: 'mdi:ev-station' } }, { generic: true });
+      Z('sensor', 'charge_power', 'measure_power', n('measure_power', 0.001), { n: kiT2('ladeeffekt', 'charging power'), a: { unit_of_measurement: 'kW', device_class: 'power', state_class: 'measurement' } });
+      Z('sensor', 'charger_state', 'evcharger_charging_state', ST[v('evcharger_charging_state')] || 'unknown', { n: kiT2('ladestatus', 'charging status'), a: { icon: 'mdi:ev-plug-type2', device_class: 'enum', options: Object.values(ST) } });
+      Z('binary_sensor', 'car_connected', 'alarm_generic.car_connected', v('alarm_generic.car_connected') ? 'on' : 'off', { n: kiT2('bil tilkoblet', 'car connected'), a: { device_class: 'plug' } });
+      Z('sensor', 'session_energy', 'meter_power.current_session', n('meter_power.current_session'), { n: kiT2('energi denne økta', 'session energy'), a: { unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' } });
+      Z('sensor', 'last_session_energy', 'meter_power.last_session', n('meter_power.last_session'), { n: kiT2('energi forrige økt', 'previous session energy'), a: { unit_of_measurement: 'kWh', device_class: 'energy' } });
+      Z('sensor', 'energy_year', 'meter_power', n('meter_power'), { n: kiT2('energi i år', 'energy this year'), a: { unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' } });
+      Z('number', 'current_limit', 'available_installation_current', n('available_installation_current'), { n: kiT2('strømgrense', 'current limit'), a: { unit_of_measurement: 'A', min: 0, max: 40, step: 1, mode: 'slider', icon: 'mdi:current-ac' } }, { generic: true });
+      const MO = [['0', kiT2('Standard', 'Default')], ['16', kiT2('Planlagt', 'Scheduled')], ['4', kiT2('Automatisk', 'Automatic')]];
+      const mo = MO.find((m) => m[0] === String(v('charging_mode')));
+      Z('select', 'charging_mode', 'charging_mode', mo ? mo[1] : 'unknown', { n: kiT2('lademodus', 'charging mode'), a: { options: MO.map((m) => m[1]), homey_values: MO.map((m) => m[0]), icon: 'mdi:calendar-clock' } }, { generic: true });
+      Z('switch', 'cable_lock', 'cable_permanent_lock', v('cable_permanent_lock') ? 'on' : 'off', { n: kiT2('kabellås', 'cable lock'), a: { icon: v('cable_permanent_lock') ? 'mdi:lock' : 'mdi:lock-open-variant' } }, { generic: true });
+      for (const t of ['measure_temperature', 'measure_temperature.sensor1', 'measure_temperature.sensor2']) Z('sensor', t.replace('measure_', '').replace('.', '_'), t, n(t), { n: kiT2('temperatur', 'temperature') + (t.includes('.') ? ' ' + t.slice(-1) : ''), a: { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' } });
+      Z('sensor', 'signal', 'measure_signal_strength', n('measure_signal_strength'), { n: kiT2('signal', 'signal'), a: { unit_of_measurement: '%', icon: 'mdi:signal', entity_category: 'diagnostic' } });
+    }
+  }
+
   // Fiks 70.25 · Nattmodus-appen (no.kristo.nattmodus, homey-apps/nattmodus): Nattmodus-enheten → switch.nattmodus (Innstillinger-
   // toppkortet «God natt»), neste vekking → sensor.nattmodus_vekking_neste («HH:MM»), status → sensor.nattmodus_status.
   // Homey-system-enheten → sensor.homey_cpu/_minne/_lagring/_oppetid/_enheter/_enheter_offline/_versjon (Innstillinger → System).
@@ -1153,6 +1189,25 @@ export function buildModel(raw, ids, now) {
     if (SO && Array.isArray(SO.typer) && SO.typer.length && !states['sensor.neste_tomming']) {
       put('sensor.neste_tomming', { state: [SO.neste_dager, ...(SO.neste || [])].join(','), attributes: { friendly_name: 'Neste tømming', icon: 'mdi:trash-can-outline', days: SO.neste_dager, typer: SO.typer, neste: SO.typer[0] && SO.typer[0].dato },
         last_changed: t0, last_updated: t0 }, { device_id: null, area_id: null, platform: 'ki_nattmodus', unique_id: 'ki_nattmodus_soppel' }, { kind: 'info', id: 'soppel' });
+    }
+    // Fiks 70.38: lading fra Homey-tillegg (/status → lading: laderen/Teslaen × KI Energi-prisen) → Tesla-popupen:
+    // Pris for ladingen (estimat), Sist lading, og Sparing (KI Drivstoff-formen sensor.ki_drivstoff_*)
+    const LD = TS.lading;
+    if (LD && ((LD.ladere && LD.ladere.length) || LD.bil || LD.forrige || LD.maaned)) {
+      const lp = { device_id: null, area_id: null, platform: 'ki_nattmodus' };
+      const N = (eid, v, n, a, uid) => { if (states[eid]) return; put(eid, { state: v == null || !isFinite(v) ? 'unknown' : String(v), attributes: { friendly_name: n, state_class: 'measurement', ...a }, last_changed: t0, last_updated: t0 }, { ...lp, unique_id: 'ki_lading_' + uid }, { kind: 'ro' }); };
+      const E = LD.estimat, F = LD.forrige, Mn = LD.maaned, Ar = LD.aar;
+      N('sensor.ki_tesla_ladepris_estimat', E && E.kr, 'Pris for ladingen', { unit_of_measurement: 'kr', icon: 'mdi:cash', kwh: E ? E.kwh : undefined, snitt: E ? E.snitt : undefined, timer: E ? E.timer : undefined }, 'estimat');
+      N('sensor.ki_tesla_forrige_lading_kostnad', F && F.kr, 'Sist lading', { unit_of_measurement: 'kr', icon: 'mdi:cash-check', kwh: F ? F.kwh : undefined, start: F ? F.start : undefined, slutt: F ? F.slutt : undefined, snitt: F ? F.snitt : undefined }, 'forrige');
+      if (LD.okt) N('sensor.ki_tesla_lading_okt_kostnad', LD.okt.kr, 'Denne ladingen', { unit_of_measurement: 'kr', icon: 'mdi:cash-clock', kwh: LD.okt.kwh, start: LD.okt.start }, 'okt');
+      N('sensor.ki_drivstoff_spart_denne_maneden', Mn && Mn.spart, 'Spart denne måneden', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank', kwh: Mn ? Mn.kwh : undefined, kostnad: Mn ? Mn.kr : undefined, diesel: Mn ? Mn.diesel_kr : undefined }, 'spart_mnd');
+      N('sensor.ki_drivstoff_spart_i_ar', Ar && Ar.spart, 'Spart i år', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank-outline', kwh: Ar ? Ar.kwh : undefined, kostnad: Ar ? Ar.kr : undefined }, 'spart_aar');
+      N('sensor.ki_drivstoff_kostnad_per_mil_elbil', LD.kost_per_mil_el, 'Elbil', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-electric', forbruk: 'kWh/mil' }, 'mil_el');
+      N('sensor.ki_drivstoff_kostnad_per_mil_diesel', LD.kost_per_mil_diesel, 'Diesel', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-estate', forbruk: 'l/mil' }, 'mil_diesel');
+      N('sensor.ki_drivstoff_dieselpris', LD.dieselpris, 'Dieselpris', { unit_of_measurement: 'kr/l', icon: 'mdi:gas-station' }, 'dieselpris');
+      N('sensor.ki_drivstoff_ladepris', LD.ladepris, 'Ladepris', { unit_of_measurement: 'kr/kWh', icon: 'mdi:ev-station' }, 'ladepris');
+      N('sensor.ki_drivstoff_liter_diesel_spart', Ar && Ar.liter, 'Liter diesel spart', { unit_of_measurement: 'L', icon: 'mdi:fuel' }, 'liter');
+      N('sensor.ki_drivstoff_co2_spart', Ar && Ar.co2, 'CO₂ spart', { unit_of_measurement: 'kg', icon: 'mdi:molecule-co2' }, 'co2');
     }
     if (TS.privat && typeof TS.privat.on === 'boolean') {
       const p0 = iso(TS.privat.siden) || t0;
@@ -1601,7 +1656,7 @@ export async function connect(onChange, opts) {
     if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < 30 * 60000 && !raw.tilleggStatus) return;
     try {
       const d = await call('GET', 'app/' + TILLEGG + '/status');
-      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel } : null;
+      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, lading: d.lading } : null;
       if (JSON.stringify(n) !== JSON.stringify(raw.tilleggStatus || null)) { raw.tilleggStatus = n; changed(); }
     } catch (e) { if (e instanceof InvalidAuth) return; tMiss[auth.homeyId] = Date.now(); if (raw.tilleggStatus) { raw.tilleggStatus = null; changed(); } }
   };

@@ -18,6 +18,9 @@
   - Søppeltømming fra Homey-tillegg (`sensor.neste_tomming`).
   - «Bytt sted» kan bytte automatisk til Homeyen der du er hjemme (standard på, av/på i menyen; manuelt bytte respekteres i 2 t).
   - Tesla-låsen bruker Homeys `locked` når den finnes.
+- **Homey · Fiks 70.38:**
+  - Zaptec-laderen (com.zaptec: Go, Go 2, Home, Pro) og andre elbilladere: start/stopp, ladeeffekt, status, bil tilkoblet, energi per økt og i år, strømgrense, lademodus og kabellås (`zaptec_<navn>_*`). Tesla-popupen bruker laderen.
+  - Ladepris fra Homey-tillegg (Lading): «Pris» (estimat for neste lading på de billigste timene), «Sist lading» og Sparing-fanen (spart denne måneden/i år, kostnad per mil elbil/diesel, ladepris, diesel ikke fylt, CO₂) regnes ut av laderen eller Teslaen × totalprisen fra KI Energi.
 
 ## 1.13.11 · Alarm og Kamera på Homey
 

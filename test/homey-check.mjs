@@ -475,6 +475,19 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(kb.res === 0.8 && kb.ig === 2.345, 'Klima: reservert_kw og budsjett.igjen fra /motor', kb);
     ok(Array.isArray(kb.pr) && kb.pr.length === 24 && kb.pr[new Date().getHours()] != null, 'Strømpris: 24 timer på plass (time = indeks)', kb.pr);
     ok(kb.sop === '2,Mat-, plast- og restavfall', 'Søppeltømming fra Homey-tillegg → sensor.neste_tomming', kb.sop);
+    // Fiks 70.38: Zaptec-laderen og ladekostnad fra Homey-tillegg → Tesla-popupens felt
+    const zl = await page.evaluate(() => {
+      const S = window.__H.states, g = (id) => (S[id] || {}).state;
+      const a = window.MSH && window.MSH.teslaAuto ? window.MSH.teslaAuto(window.__H, {}) : {};
+      return { sw: g('switch.zaptec_go_charging'), kw: g('sensor.zaptec_go_charge_power'), st: g('sensor.zaptec_go_charger_state'), lim: g('number.zaptec_go_current_limit'), mo: g('select.zaptec_go_charging_mode'),
+        est: g('sensor.ki_tesla_ladepris_estimat'), sist: g('sensor.ki_tesla_forrige_lading_kostnad'), spart: g('sensor.ki_drivstoff_spart_denne_maneden'), ev: g('sensor.ki_drivstoff_kostnad_per_mil_elbil'),
+        a: { cost: a.charge_cost, last: a.last_charge, sm: a.saved_month, cev: a.cost_ev, cd: a.cost_diesel, cp: a.charge_price, pow: a.charge_power, chg: a.charger } };
+    });
+    ok(zl.sw === 'on' && zl.kw === '7.4' && zl.st === 'charging' && zl.lim === '16' && zl.mo && zl.mo !== 'unknown', 'Zaptec → switch/sensor/number/select zaptec_go_*', zl);
+    ok(zl.est === '30' && zl.sist === '36.5' && zl.spart === '1050' && zl.ev === '2.1', 'Lading fra Homey-tillegg → ladepris_estimat, forrige_lading_kostnad, sparing', zl);
+    ok(zl.a.cost === 'sensor.ki_tesla_ladepris_estimat' && zl.a.last === 'sensor.ki_tesla_forrige_lading_kostnad' && zl.a.sm === 'sensor.ki_drivstoff_spart_denne_maneden' && zl.a.cev === 'sensor.ki_drivstoff_kostnad_per_mil_elbil' && zl.a.cd === 'sensor.ki_drivstoff_kostnad_per_mil_diesel' && zl.a.cp === 'sensor.ki_drivstoff_ladepris', 'Tesla-popupen finner ladepris og sparing', zl.a);
+    const zsw = await page.evaluate(async () => { const r = []; const of = window.fetch; window.__puts = window.__puts || []; await window.__H.callService('switch', 'turn_off', { entity_id: 'switch.zaptec_go_charging' }).catch((e) => r.push(String(e))); return r; });
+    ok(!zsw.length, 'Zaptec: stopp lading via evcharger_charging', zsw);
     const det = await page.evaluate(async () => {
       const lock = Object.keys(window.__H.states).find((id) => id.startsWith('light.'));
       const mi = window.__kiMore; if (!mi) return '';
