@@ -453,7 +453,7 @@
     return top + `<div class="sc2">
         <button class="scb" data-a="edithome"><span class="sci gi">${ic('mdi:gesture-tap-hold', 22)}</span><span class="tx"><b>${esc(T('Rediger på Hjem', 'Edit on Home'))}</b><i>${esc(T('Hold inne et kort', 'Press and hold a card'))}</i></span></button>
         <button class="scb" data-a="wizard"><span class="sci" style="background:${ROW_}">${ic('mdi:auto-fix', 22)}</span><span class="tx"><b>${esc(T('Veiviser', 'Wizard'))}</b><i>${esc(T('Rom, personer og tema', 'Rooms, people and theme'))}</i></span></button></div>`
-      + GROUPS.map(([label, keys]) => `<div class="col"><span class="gl">${esc(label)}</span><div class="card">${keys.map(item).join('')}</div></div>`).join('')
+      + GROUPS.map(([label, keys]) => [label, keys.filter((k) => !(k === 'kiosk' && ((M.lastHass || {}).config || {}).platform === 'homey'))]).map(([label, keys]) => `<div class="col"><span class="gl">${esc(label)}</span><div class="card">${keys.map(item).join('')}</div></div>`).join('') // Fiks 70.23: kiosk gjelder HA-menyen – ikke i Homey-appen
       + sysGroup()
       + `<div class="col"><span class="gl">${esc(T('For installatør', 'For installers'))}</span><div class="card">
         ${isAdmin() ? `<button class="it" data-a="pro"><span class="tx"><b>${esc(T('Installatørmodus', 'Installer mode'))}</b><i>${esc(T('Viser tekniske navn, entiteter og eksport', 'Shows technical names, entities and export'))}</i></span>${sw(pro)}</button>` : ''}
@@ -468,7 +468,7 @@
     const nb = M.liveOf && M.liveOf('msh-navbar-card'), it = [];
     if (M.pc) it.push(['pc', 'mdi:monitor', T('Dashbord på PC', 'Dashboard on PC'), M.pc.mode() === 'pc' ? T('Oversikt for PC', 'Overview for PC') : T('Mobilvisning', 'Mobile view')]);
     if (M.store && M.store.devices && nb && nb._devicesSheet) { const n = M.store.devices().filter((d) => d.own > 0).length; it.push(['devices', 'mdi:devices', T('Enheter', 'Devices'), n ? `${n} ${n === 1 ? T('enhet med eget oppsett', 'device with its own setup') : T('enheter med eget oppsett', 'devices with their own setup')}` : T('Gi nytt navn, nullstill eller slett', 'Rename, reset or delete')]); }
-    if (M.ha && isAdmin()) it.push(['ha', 'mdi:home-assistant', 'Home Assistant', T('Automasjoner, scener, oppdateringer og backup', 'Automations, scenes, updates and backup')]);
+    if (M.ha && isAdmin() && ((M.lastHass || {}).config || {}).platform !== 'homey') it.push(['ha', 'mdi:home-assistant', 'Home Assistant', T('Automasjoner, scener, oppdateringer og backup', 'Automations, scenes, updates and backup')]);
     if (!it.length) return '';
     return `<div class="col"><span class="gl">${esc(T('Enheter og system', 'Devices and system'))}</span><div class="card">${it.map(([k, i, t, sub]) => `<button class="it" data-a="sys" data-v="${k}"><span class="ii">${ic(i, 22)}</span><span class="tx"><b>${esc(t)}</b><i>${esc(sub)}</i></span><span class="chev">${ic('mdi:chevron-right', 22)}</span></button>`).join('')}</div></div>`;
   }

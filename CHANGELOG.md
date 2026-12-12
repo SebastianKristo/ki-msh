@@ -3,6 +3,7 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste · KI Energi uten enhet på Homey, pille-header og hilsen
+- **Homey-appen uten Home Assistant – bortsett fra posisjon:** Home Assistant-menyene (Mer/Tilpass, Innstillinger, Tilpass-senteret, kiosk-modus og kiosk-steget i «Tilpass alt») er borte i Homey-appen. Nytt: Innstillinger → Homey → **Posisjon** kobler til Home Assistant (adresse + langtidstoken, lagres bare på enheten) og leser bare `person.*` og `zone.*`. Homey avgjør hjemme/borte; er du borte, viser avataren sonen fra Home Assistant (Jobb, Hytta …) med posisjon. Personene kobles automatisk på navn/fornavn, eller velges per Homey-bruker («Ingen» = bare Homey).
 - **Homey · kameraer fra UniFi Protect (`com.ubnt.unifiprotect`):** alle Homey-enheter med kamerabilde blir kameraer i Kamera-popupen (stillbildet hentes på nytt bare mens popupen er åpen), med Opptak/Frakoblet-merke. Frigate-fanen vises ikke på Homey.
 - **Homey · Privatmodus på kameraene:** Privatmodus (Innstillinger) setter alle innendørs UniFi-kameraer i personvern – opptak av (opptaksmodus «aldri» via appens flowkort) og svart bilde med «Privat»-merke; av gir forrige opptaksmodus og bildet tilbake. Hvert kamera har også egen personvern-bryter i Kamera-popupen. Utendørs kameraer (hage, inngang, carport …) berøres ikke.
 - **Navbar · flere knapper:** velg 3–8 knapper i navbaren i Tilpass → Navbar (standard 6); resten ligger under Mer.

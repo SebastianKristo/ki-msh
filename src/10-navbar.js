@@ -944,7 +944,7 @@
         kiosk: () => (kioskOn() ? 'På' : 'Av'),
         devices: () => { const n = M.store && M.store.devices ? M.store.devices().filter((d) => d.own > 0).length : 0; return n ? `${n} ${n === 1 ? 'enhet' : 'enheter'} med eget oppsett` : 'Gi nytt navn, nullstill eller slett'; },
       };
-      const SHOW = { alt: !!M.openTilpassAlt, home: true, navbar: true, header: true, pc: !!M.pc, kiosk: !!M.kioskSheet, devices: !!(M.store && customElements.get('msh-settings-card')), ha: !!M.ha && ((this._hass || M.lastHass || {}).user || {}).is_admin !== false };
+      const SHOW = { alt: !!M.openTilpassAlt, home: true, navbar: true, header: true, pc: !!M.pc, kiosk: !!M.kioskSheet, devices: !!(M.store && customElements.get('msh-settings-card')), ha: !!M.ha && ((this._hass || M.lastHass || {}).user || {}).is_admin !== false && ((this._hass || M.lastHass || {}).config || {}).platform !== 'homey' };
       const ROWS = M.tp.entries().filter((e) => SHOW[e[0]]).map(([k, icn, t, sub]) => [k, icn, t, SUBF[k] || sub, true]);
       const html = () => `<div class="tph kt-head">${M.tp.head({ title: 'Tilpass', sub: 'Velg hva du vil endre', done: 'done' })}</div>
         <div class="tpc">${ROWS.map(([k, icn, t, sub]) => `<button class="tpr" data-a="row" data-v="${k}" data-key="tp-${k}"><span class="tpi">${M.icon(icn, 22)}</span><span class="tpx"><b>${esc(t)}</b><i>${esc(typeof sub === 'function' ? sub() : sub)}</i></span>${M.icon('mdi:chevron-right', 22, 'color:var(--ki-text-3, #7f7f7f);flex:none')}</button>`).join('')}</div>`;

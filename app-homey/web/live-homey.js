@@ -463,6 +463,22 @@ export function metWeather(j, now) {
 }
 
 // Hele husmodellen fra rådataene. ids = lagret ID-kart (endres på stedet når nye ting dukker opp).
+/* Fiks 70.23: Home Assistant brukes bare til posisjon – hvilken sone personene er i når Homey sier «borte».
+   URL + langtidstoken ligger bare på denne enheten (localStorage). Homey avgjør hjemme/borte; HA gir sonen. */
+const HAPOS_KEY = 'ki-ha-pos';
+export function haPosCfg() { try { const c = JSON.parse(localStorage.getItem(HAPOS_KEY) || 'null'); return c && typeof c === 'object' ? c : {}; } catch (e) { return {}; } }
+export function haPosSet(c) { try { if (!c || !c.url) localStorage.removeItem(HAPOS_KEY); else localStorage.setItem(HAPOS_KEY, JSON.stringify(c)); } catch (e) { /* privat modus */ } }
+const fornavn = (s) => slug(String(s || '').trim().split(/\s+/)[0]);
+// Homey-bruker → HA-person: valgt i Innstillinger (map), ellers samme navn / fornavn
+export function haPersonFor(hp, u) {
+  if (!hp || !hp.persons || !u) return null;
+  const m = hp.map && hp.map[u.id];
+  if (m === '-') return null;
+  if (m) return hp.persons.find((p) => p.entity_id === m) || null;
+  const n = slug(u.name), f = fornavn(u.name);
+  return hp.persons.find((p) => slug((p.attributes || {}).friendly_name) === n) || hp.persons.find((p) => fornavn((p.attributes || {}).friendly_name) === f) || hp.persons.find((p) => p.entity_id === 'person.' + n) || null;
+}
+
 export function buildModel(raw, ids, now) {
   now = now || new Date();
   const A = allocator(ids || {});
@@ -990,7 +1006,16 @@ export function buildModel(raw, ids, now) {
     if (u.enabled === false) return;
     const eid = A.get('u:' + u.id, 'person.' + slug(u.name));
     const pic = u.avatar ? (/^(https?:|data:)/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
-    put(eid, { state: u.present === false ? 'not_home' : u.present === true ? 'home' : 'unknown', attributes: { friendly_name: u.name, user_id: u.id, entity_picture: pic, asleep: u.asleep, id: slug(u.name) }, last_changed: iso(), last_updated: iso() },
+    // Fiks 70.23: Homey sier hjemme/borte; er personen borte, viser HA hvilken sone (Jobb, Hytta …) med posisjon
+    const hpP = haPersonFor(raw.haPos, u), ha = (hpP && hpP.attributes) || {};
+    let pst = u.present === false ? 'not_home' : u.present === true ? 'home' : 'unknown';
+    if (hpP && hpP.state && !/^(unknown|unavailable)$/.test(hpP.state)) {
+      if (u.present === false) pst = hpP.state === 'home' ? 'not_home' : hpP.state;
+      else if (u.present == null) pst = hpP.state;
+    }
+    const haPic = ha.entity_picture ? (/^(https?:|data:)/.test(ha.entity_picture) ? ha.entity_picture : raw.haPos.url + ha.entity_picture) : undefined;
+    const pos = hpP && ha.latitude != null ? { latitude: ha.latitude, longitude: ha.longitude, gps_accuracy: ha.gps_accuracy, source: ha.source, ha_person: hpP.entity_id } : hpP ? { ha_person: hpP.entity_id } : {};
+    put(eid, { state: pst, attributes: { friendly_name: u.name, user_id: u.id, entity_picture: pic || haPic, asleep: u.asleep, id: slug(u.name), ...pos }, last_changed: (hpP && pst === hpP.state && hpP.last_changed) || iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'user', id: u.id });
     // Homeys egne Hjemme/Borte og Våken/Sover per bruker → skrivbare brytere (person-arket bruker dem automatisk)
     const sl = eid.split('.')[1];
@@ -998,6 +1023,13 @@ export function buildModel(raw, ids, now) {
       { device_id: null, area_id: null }, { kind: 'userflag', id: u.id, flag: 'present' });
     put('input_boolean.' + sl + '_sover', { state: u.asleep ? 'on' : 'off', attributes: { friendly_name: u.name + ' sover', icon: 'mdi:sleep', homey_user: u.id, homey_presence: 'asleep' }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'userflag', id: u.id, flag: 'asleep' });
+  });
+
+  // Fiks 70.23: sonene fra Home Assistant (navn, ikon, posisjon) – avatarene viser sonen personen er i
+  if (raw.haPos && raw.haPos.zones) raw.haPos.zones.forEach((z) => {
+    const a = z.attributes || {};
+    put(z.entity_id, { state: z.state, attributes: { friendly_name: a.friendly_name, icon: a.icon, latitude: a.latitude, longitude: a.longitude, radius: a.radius, passive: a.passive, persons: a.persons }, last_changed: z.last_changed || iso(), last_updated: iso() },
+      { device_id: null, area_id: null, platform: 'zone' }, { kind: 'hazone' });
   });
 
   // Logikk-variabler → hjelpere
@@ -1653,8 +1685,32 @@ export async function connect(onChange, opts) {
     try { await call('POST', 'app/' + id + '/mode', { mode }); } finally { setTimeout(loadAlarm, 600); setTimeout(loadAlarm, 3000); }
   };
 
+  // Fiks 70.23: posisjon/soner fra Home Assistant (bare /api/states – ingen annen HA-tilgang)
+  const loadHaPos = async () => {
+    const c = haPosCfg();
+    if (!c.url || !c.token) { if (raw.haPos) { raw.haPos = null; rebuild(); onChange && onChange(); } return { ok: false, off: true }; }
+    const url = String(c.url).trim().replace(/\/+$/, '');
+    try {
+      const r = await fetch(url + '/api/states', { headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' } });
+      if (!r.ok) throw new Error(r.status === 401 ? 'Tokenet ble avvist (401)' : 'HTTP ' + r.status);
+      const all = await r.json();
+      raw.haPos = { url, at: Date.now(), map: c.map || {}, persons: all.filter((x) => /^person\./.test(x.entity_id)), zones: all.filter((x) => /^zone\./.test(x.entity_id)), err: null };
+    } catch (e) { raw.haPos = { ...(raw.haPos || { url, persons: [], zones: [] }), map: c.map || {}, err: String((e && e.message) || e) }; }
+    rebuild(); onChange && onChange();
+    return { ok: !raw.haPos.err, error: raw.haPos.err, persons: raw.haPos.persons.length, zones: raw.haPos.zones.length };
+  };
+  if (typeof window !== 'undefined') window.kiHaPos = {
+    cfg: haPosCfg,
+    status: () => raw.haPos,
+    users: () => vals(raw.users).filter((u) => u.enabled !== false).map((u) => ({ id: u.id, name: u.name, person: (haPersonFor(raw.haPos, u) || {}).entity_id || null })),
+    set: (c) => { haPosSet(c); return loadHaPos(); },
+    refresh: loadHaPos,
+  };
+
   poll();
   realtime();
+  loadHaPos();
+  setInterval(() => { if (!document.hidden) loadHaPos(); }, 60000);
   loadAlarm();
   setInterval(() => { if (!document.hidden) loadAlarm(); }, 15000);
   loadKiHus();
@@ -1662,7 +1718,7 @@ export async function connect(onChange, opts) {
   loadWeather();
   setInterval(loadWeather, 30 * 60000);
   setInterval(() => { if (!document.hidden) { refreshRest(); changed(); } }, 5 * 60000); // soner/flows/brukere + solen
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDevices(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDevices(); loadHaPos(); } });
 
   const formatEntityState = (s) => { const u = s.attributes && s.attributes.unit_of_measurement; return s.state + (u ? ' ' + u : ''); };
   const lang = (navigator.language || 'nb').slice(0, 2) === 'en' ? 'en' : 'nb';

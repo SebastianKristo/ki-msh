@@ -66,7 +66,8 @@ if (!USERS.u3) USERS.u3 = { id: 'u3', name: 'Ola', present: false, asleep: false
 if (USERS.u1) USERS.u1.avatar = avatar('🧑🏽', '#f2b573', '#f28073');
 if (USERS.u2) { USERS.u2.avatar = avatar('👩🏼', '#f285c9', '#ad99e6'); USERS.u2.present = true; }
 USERS.u3.avatar = avatar('👨🏻', '#73b9f2', '#66d19e');
-const BASE = 'http://homey.demo';
+const BASE = 'http://homey.demo', HA_BASE = 'http://ha.demo';
+try { if (!globalThis.KI_NOHAPOS && !localStorage.getItem('ki-ha-pos')) localStorage.setItem('ki-ha-pos', JSON.stringify({ url: HA_BASE, token: 'demo' })); } catch (e) { /* */ }
 try { localStorage.setItem('ki-homey-auth', JSON.stringify({ url: BASE, token: 'demo', homeyId: 'demo', version: '12.4.0', name: 'Homey Pro' })); } catch (e) { /* */ }
 const json = (v, status) => new Response(JSON.stringify(v == null ? {} : v), { status: status || 200, headers: { 'Content-Type': 'application/json' } });
 const orig = window.fetch.bind(window);
@@ -74,6 +75,13 @@ window.fetch = async (input, init) => {
   init = init || {};
   const s = String((input && input.url) || input);
   if (/^https:\/\/api\.met\.no\//.test(s)) return json(MET());
+  // Fiks 70.23: Home Assistant bare for posisjon – personer + soner (Ola er på jobb)
+  if (s.startsWith(HA_BASE)) {
+    if (!/\/api\/states$/.test(s)) return json({ message: 'not found' }, 404);
+    const z = (id, name, icon, lat, lon, n) => ({ entity_id: 'zone.' + id, state: String(n || 0), attributes: { friendly_name: name, icon, latitude: lat, longitude: lon, radius: 150, passive: false }, last_changed: new Date().toISOString() });
+    const per = Object.values(USERS).map((u) => ({ entity_id: 'person.' + u.name.toLowerCase().replace(/[^a-z0-9]+/g, '_'), state: u.present ? 'home' : u.id === 'u3' ? 'Jobb' : 'not_home', attributes: { friendly_name: u.name, latitude: u.id === 'u3' ? 59.9133 : 59.92, longitude: u.id === 'u3' ? 10.7389 : 10.75, gps_accuracy: 12, source: 'device_tracker.' + u.name.toLowerCase() + '_iphone' }, last_changed: new Date(Date.now() - 2 * 3600e3).toISOString() }));
+    return json([...per, z('home', 'Hjem', 'mdi:home', 59.92, 10.75, Object.values(USERS).filter((u) => u.present).length), z('jobb', 'Jobb', 'mdi:briefcase', 59.9133, 10.7389, 1), z('hytta', 'Hytta', 'mdi:pine-tree', 61.1, 9.3), z('skole', 'Skole', 'mdi:school', 59.93, 10.76)]);
+  }
   if (!s.startsWith(BASE)) return orig(input, init);
   const u = new URL(s), p = decodeURIComponent(u.pathname.replace(/^\/api\//, '')), m = String(init.method || 'GET').toUpperCase();
   const body = init.body ? JSON.parse(init.body) : null;
