@@ -241,6 +241,11 @@ async function homeySession(a) {
   if (!token) throw new Error('Homey ga ingen økt');
   return { token: String(token), url, grant: g };
 }
+// Fiks 70.29: økt på en ANNEN lagret Homey uten å bytte aktiv Homey (lagrer ingenting) – for Tesla fra «Oslo»
+async function sideSession(h) {
+  if (h.kind === 'cloud' && !h.key) { const s = await homeySession(h); return { url: s.url, token: s.token }; }
+  return { url: await pickUrl(h), token: h.key || h.token };
+}
 export async function cloudUse(homeyId) {
   const h = useHomey(homeyId);
   if (!h) throw new Error('Ukjent Homey');
@@ -325,6 +330,11 @@ const camPrivSet = (o) => { try { localStorage.setItem('ki-cam-priv', JSON.strin
 const UTE = /ute|utend|hage|garden|outdoor|inngang|entr[eé]|front|bakgård|bakside|carport|garasje|innkjørsel|innkjorsel|driveway|gate|veranda|terrasse|balkong|platting|tak\b|fasade|port\b|dørklokke|ringeklokke|doorbell/i;
 const isInneOf = (raw, d) => !UTE.test(String(d.name || '') + ' ' + String((((raw && raw.zones) || {})[d.zone] || {}).name || ''));
 const TESLA_APP = /^com\.tesla\.car$|tesla/i; // Tesla Car & Energy (com.tesla.car)
+// Fiks 70.29: Teslaen via Homey Link (enhetene speilet fra en annen Homey) har ikke appens ID, men de samme capabilityene
+// (ev. med appens prefiks «homey:app:com.tesla.car:…») – kjennes igjen på dem
+const capKey = (c) => String(c).split(':').pop();
+const TESLA_CAPS = new Set(['car_doors_locked', 'car_sentry_mode', 'car_shift_state', 'meter_car_odo', 'measure_soc_range_estimated', 'charging_port_cable', 'car_trunk_front', 'car_trunk_rear', 'climate_window_vent', 'climate_defrost', 'measure_charge_limit_soc', 'car_state', 'measure_location_distance_from_home', 'measure_climate_temperature_in', 'measure_car_drive_speed']);
+export const isTesla = (d) => !!d && (TESLA_APP.test(appOf(d)) || Object.keys(d.capabilitiesObj || {}).some((c) => TESLA_CAPS.has(capKey(c))));
 // Fiks 70.11: app-ID fra «homey:app:<appId>[:driver]». Noen API-svar har bare drivernavnet i driverId (f.eks.
 // «motor») og app-ID-en i driverUri/ownerUri – da må de også leses (ellers ble KI Energi aldri funnet)
 const appOf = (d) => { for (const x of [d.driverId, d.driverUri, d.ownerUri]) { const m = /^homey:app:([^:]+)/.exec(String(x || '')); if (m) return m[1]; } return ''; };
@@ -921,22 +931,26 @@ export function buildModel(raw, ids, now) {
   // capabilityene samles til HA-Tesla-formen tesla_<felt> (lås, sentry, frunk/bagasje, lading, ladegrense, klima …).
   // Enhetenes egne generiske entiteter fjernes (ellers dukker bilen opp som rom-/sensorliste).
   {
-    const TS = devs.filter((d) => TESLA_APP.test(appOf(d)) && !/energy/i.test(String(d.driverId || '')));
+    // Ingen Tesla på denne Homeyen → bilen hentes fra en annen lagret Homey med Tesla-appen (raw.teslaRemote, helst «Oslo»)
+    const own = devs.filter((d) => isTesla(d) && !/energy/i.test(String(d.driverId || '')));
+    const RT = !own.length && raw.teslaRemote && raw.teslaRemote.devices ? raw.teslaRemote : null;
+    const TS = RT ? vals(RT.devices).filter((d) => isTesla(d) && !/energy/i.test(String(d.driverId || ''))) : own;
     if (TS.length) {
       const ids = new Set(TS.map((d) => d.id));
       Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && ids.has(e.device_id)) { delete states[eid]; delete entities[eid]; delete index[eid]; } });
       const capDev = {};
-      TS.forEach((d) => Object.keys(d.capabilitiesObj || {}).forEach((c) => { if (!capDev[c]) capDev[c] = d; }));
+      const capReal = {}; // normalisert capability → ekte nøkkel (Homey Link kan prefikse)
+      TS.forEach((d) => Object.keys(d.capabilitiesObj || {}).forEach((c) => { const k = capKey(c); if (!capDev[k]) { capDev[k] = d; capReal[k] = c; } }));
       const car = TS.find((d) => /:car$|^car$/.test(String(d.driverId || ''))) || TS[0];
-      const area = zArea[car.zone] || null, carN = String(car.name || 'Tesla').replace(/\s+(car|bil)$/i, '');
-      const V = (c) => { const d = capDev[c]; const x = d && d.capabilitiesObj[c]; return x ? x.value : null; };
-      const LU = (c) => { const d = capDev[c]; const x = d && d.capabilitiesObj[c]; return iso(x && x.lastUpdated); };
+      const area = RT ? null : zArea[car.zone] || null, carN = String(car.name || 'Tesla').replace(/\s+(car|bil)$/i, '');
+      const V = (c) => { const d = capDev[c]; const x = d && d.capabilitiesObj[capReal[c]]; return x ? x.value : null; };
+      const LU = (c) => { const d = capDev[c]; const x = d && d.capabilitiesObj[capReal[c]]; return iso(x && x.lastUpdated); };
       const un = (c) => { const d = capDev[c]; return !d || d.available === false; };
       const T = (eid, c, state, attrs, ix) => {
         if (!capDev[c]) return;
         const d = capDev[c];
         put(eid, { state: un(c) ? 'unavailable' : state, attributes: { friendly_name: carN + ' ' + attrs.n, ...attrs.a }, last_changed: LU(c), last_updated: LU(c) },
-          { device_id: d.id, area_id: zArea[d.zone] || area, platform: 'tesla_fleet', unique_id: d.id + '_' + c }, { kind: 'tesla', id: d.id, cap: c, ...(ix || {}) });
+          { device_id: RT ? null : d.id, area_id: RT ? null : zArea[d.zone] || area, platform: 'tesla_fleet', unique_id: d.id + '_' + c }, { kind: 'tesla', id: d.id, cap: capReal[c] || c, ...(RT ? { remote: RT.homeyId } : {}), ...(ix || {}) });
       };
       const num = (c) => (V(c) == null ? 'unknown' : String(V(c)));
       const onf = (c) => (V(c) == null ? 'unknown' : V(c) ? 'on' : 'off');
@@ -1329,6 +1343,32 @@ export async function connect(onChange, opts) {
     if (d && d.capabilitiesObj && d.capabilitiesObj[cap]) { d.capabilitiesObj[cap] = { ...d.capabilitiesObj[cap], value, lastUpdated: new Date().toISOString() }; changed(); } // optimistisk
     await call('PUT', 'manager/devices/device/' + devId + '/capability/' + cap, { value });
   };
+  // Fiks 70.29: Tesla på en annen Homey (raw.teslaRemote) – skriv dit, optimistisk her
+  const teslaCap = async (ix, devId, cap, value) => {
+    const R = ix.remote && raw.teslaRemote && raw.teslaRemote.homeyId === ix.remote ? raw.teslaRemote : null;
+    if (!R) return setCap(devId, cap, value);
+    const d = R.devices[devId];
+    if (d && d.capabilitiesObj && d.capabilitiesObj[cap]) { d.capabilitiesObj[cap] = { ...d.capabilitiesObj[cap], value, lastUpdated: new Date().toISOString() }; changed(); }
+    await R.call('PUT', 'manager/devices/device/' + devId + '/capability/' + cap, { value });
+    setTimeout(loadTeslaRemote, 2500);
+  };
+  // Ingen Tesla her → finn den på en annen lagret Homey (Homey-navn med «Oslo» først) og hent bilens enheter hvert minutt
+  const loadTeslaRemote = async () => {
+    if (vals(raw.devices).some((d) => isTesla(d))) { if (raw.teslaRemote) { raw.teslaRemote = null; changed(); } return; }
+    const andre = homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)
+      .sort((a, b) => (/oslo/i.test(homeyLabel(b)) ? 1 : 0) - (/oslo/i.test(homeyLabel(a)) ? 1 : 0));
+    const prøv = raw.teslaRemote ? [andre.find((h) => h.homeyId === raw.teslaRemote.homeyId)].filter(Boolean).concat(andre) : andre;
+    for (const h of prøv) {
+      try {
+        let R = raw.teslaRemote && raw.teslaRemote.homeyId === h.homeyId && raw.teslaRemote.call && !raw.teslaRemote.stale ? raw.teslaRemote : null;
+        if (!R) { const ss = await sideSession(h); R = { homeyId: h.homeyId, call: (m, p, b) => api(ss.url, ss.token, m, p, b) }; }
+        const all = await R.call('GET', 'manager/devices/device/') || {};
+        const T = {}; Object.values(all).forEach((d) => { if (isTesla(d)) T[d.id] = d; });
+        if (!Object.keys(T).length) continue;
+        raw.teslaRemote = { homeyId: R.homeyId, call: R.call, devices: T, navn: homeyLabel(h) }; changed(); return;
+      } catch (e) { if (raw.teslaRemote && raw.teslaRemote.homeyId === h.homeyId) raw.teslaRemote = { ...raw.teslaRemote, stale: true }; } // ny økt neste runde, bilen vises som sist kjent
+    }
+  };
   const targets = (domain, data, target) => {
     const pick = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
     let list = [...pick(data && data.entity_id), ...pick(target && target.entity_id)];
@@ -1368,18 +1408,20 @@ export async function connect(onChange, opts) {
     if (ix.kind === 'tesla') {
       if (dom === 'number') { const e = new Error(typeof window !== 'undefined' && window.kiT ? window.kiT('Ladegrensen endres i Tesla-appen', 'The charge limit is changed in the Tesla app') : 'Ladegrensen endres i Tesla-appen'); e.code = 'not_supported'; throw e; }
       if (dom === 'climate') {
-        const cd = Object.values(raw.devices).find((x) => x && TESLA_APP.test(appOf(x)) && x.capabilitiesObj && (x.capabilitiesObj.target_temperature || x.capabilitiesObj.climate_preconditioning));
+        const pool = ix.remote && raw.teslaRemote ? vals(raw.teslaRemote.devices) : Object.values(raw.devices);
+        const ck = (x, k) => Object.keys((x && x.capabilitiesObj) || {}).find((c) => capKey(c) === k);
+        const cd = pool.find((x) => x && isTesla(x) && (ck(x, 'target_temperature') || ck(x, 'climate_preconditioning')));
         if (!cd) return;
-        if (svc === 'set_temperature' && sd.temperature != null) await setCap(cd.id, 'target_temperature', Number(sd.temperature));
+        if (svc === 'set_temperature' && sd.temperature != null && ck(cd, 'target_temperature')) await teslaCap(ix, cd.id, ck(cd, 'target_temperature'), Number(sd.temperature));
         const mode = svc === 'set_hvac_mode' ? sd.hvac_mode : sd.hvac_mode || (svc === 'turn_on' ? 'heat_cool' : svc === 'turn_off' ? 'off' : null);
-        if (mode && cd.capabilitiesObj.climate_preconditioning) await setCap(cd.id, 'climate_preconditioning', mode !== 'off');
+        if (mode && ck(cd, 'climate_preconditioning')) await teslaCap(ix, cd.id, ck(cd, 'climate_preconditioning'), mode !== 'off');
         return;
       }
       const cur = !!(s && (s.state === 'on' || s.state === 'locked'));
       let val = svc === 'lock' ? true : svc === 'unlock' || svc === 'open' ? false : svc === 'toggle' ? !cur : svc === 'turn_on' || svc === 'open_cover' ? true : svc === 'turn_off' || svc === 'close_cover' ? false : null;
       if (val == null) return;
       if (ix.inv) val = !val; // switch.tesla_doors_lock: på = ulåst
-      await setCap(ix.id, ix.cap, val); return;
+      await teslaCap(ix, ix.id, ix.cap, val); return;
     }
     // Apple TV-fjernkontroll (com.basmilius.apple): HA-kommandoene (pyatv-navn) → appens remote_*-knapper
     if (ix.kind === 'appleremote') {
@@ -1811,7 +1853,7 @@ export async function connect(onChange, opts) {
 
   // Fiks 70.24: Teslaens kilometerstand ved midnatt (for daglig kjøring) – fra Insights, ved oppstart og hver time
   const loadTeslaDag = async () => {
-    const eid = 'sensor.tesla_odometer'; if (!model || !model.index[eid]) return;
+    const eid = 'sensor.tesla_odometer'; if (!model || !model.index[eid] || model.index[eid].remote) return; // Tesla fra en annen Homey: ingen Insights her
     const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.valueOf();
     if (raw.teslaDag && raw.teslaDag.dato === t0 && raw.teslaDag.start != null) return;
     const pts = (await insights(eid, t0 - 864e5)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v }));
@@ -1819,6 +1861,8 @@ export async function connect(onChange, opts) {
     const start = før.length ? før[før.length - 1].v : etter.length ? etter[0].v : null;
     raw.teslaDag = { dato: t0, start }; rebuild(); onChange && onChange();
   };
+  setTimeout(loadTeslaRemote, 2500);
+  setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
   setTimeout(loadTeslaDag, 4000);
   setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);
 

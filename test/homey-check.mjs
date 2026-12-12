@@ -17,6 +17,7 @@ const ok = (c, msg, extra) => { n++; if (c) console.log('  ✓', msg); else { fa
 
 console.log('Husmodellen (buildModel)');
 const ids = {};
+const isTeslaRaw = (d) => /tesla/i.test(String((d && d.driverId) || ''));
 const m = H.buildModel(RAW(), ids, new Date('2026-06-21T12:00:00Z'));
 const S = m.states;
 ok(Object.keys(m.floors).sort().join() === '1_etasje,2_etasje', 'etasjer fra sonene under Hjem som har undersoner', Object.keys(m.floors));
@@ -96,6 +97,25 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(SV['input_boolean.ki_varsel_helgesporsmal'] && SV['input_boolean.ki_varsel_helgesporsmal'].state === 'off' && SV['input_boolean.ki_varsel_hjemkomst'].state === 'on' && SV['input_boolean.ki_varsel_ferie'].state === 'on'
     && mv.entities['input_boolean.ki_varsel_ferie'].platform === 'ki_energi' && mv.index['input_boolean.ki_varsel_hjemkomst'].kind === 'kisett' && mv.index['input_boolean.ki_varsel_hjemkomst'].cap === 'varsler.hjemkomst',
     'KI Energi-varsler → input_boolean.ki_varsel_hjemkomst/_helgesporsmal/_ferie (mangler = på, som appen)', ['hjemkomst', 'helgesporsmal', 'ferie'].map((k) => SV['input_boolean.ki_varsel_' + k] && SV['input_boolean.ki_varsel_' + k].state));
+}
+
+// Fiks 70.29 · Tesla via Homey Link (prefiksede capabilities, annen app-ID) og fra en annen Homey (raw.teslaRemote)
+{
+  const cap = (value) => ({ value, lastUpdated: '2026-06-21T11:00:00Z', setable: true });
+  const R = RAW();
+  Object.keys(R.devices).forEach((k) => { if (isTeslaRaw(R.devices[k])) delete R.devices[k]; });
+  R.devices.tl = { id: 'tl', name: 'Model Y', zone: R.devices.d1.zone, class: 'other', driverId: 'homey:app:com.athom.homeylink:device', available: true, ready: true,
+    capabilitiesObj: { 'homey:app:com.tesla.car:car_doors_locked': cap(true), 'homey:app:com.tesla.car:measure_soc_level': cap(64), measure_soc_level: undefined } };
+  delete R.devices.tl.capabilitiesObj.measure_soc_level;
+  Object.values(R.devices).forEach((d) => { d.capabilities = Object.keys(d.capabilitiesObj || {}); });
+  const ml = H.buildModel(R, {}), SL = ml.states;
+  ok(SL['switch.tesla_doors_lock'] && SL['switch.tesla_doors_lock'].state === 'off' && SL['sensor.tesla_battery_level'].state === '64' && ml.index['switch.tesla_doors_lock'].cap === 'homey:app:com.tesla.car:car_doors_locked',
+    'Tesla via Homey Link (prefiksede capabilities) → tesla_*-entitetene, skriving til ekte nøkkel', [SL['switch.tesla_doors_lock'], ml.index['switch.tesla_doors_lock']]);
+  const R2 = RAW(); Object.keys(R2.devices).forEach((k) => { if (isTeslaRaw(R2.devices[k])) delete R2.devices[k]; });
+  R2.teslaRemote = { homeyId: 'oslo', devices: { tc: { id: 'tc', name: 'Model Y', zone: 'x', driverId: 'homey:app:com.tesla.car:car', available: true, capabilitiesObj: { car_doors_locked: cap(false), measure_soc_level: cap(80) } } } };
+  const mr = H.buildModel(R2, {}), SR = mr.states;
+  ok(SR['switch.tesla_doors_lock'] && SR['switch.tesla_doors_lock'].state === 'on' && SR['sensor.tesla_battery_level'].state === '80' && mr.index['sensor.tesla_battery_level'].remote === 'oslo',
+    'ingen Tesla på denne Homeyen → bilen fra Oslo-Homeyen (raw.teslaRemote), handlinger merket remote', mr.index['sensor.tesla_battery_level']);
 }
 
 console.log('Vær og sol');
