@@ -31,8 +31,8 @@
 (function () {
   const M = window.MSH, esc = M.esc, C = M.C;
   const PINK = C.accent;
-  const TOK = { 'vær': 'weather', temp: 'temp', pris: 'price', watt: 'watt', lys: 'lights', hendelser: 'events', hjemme: 'home', 'lås': 'lock', alarm: 'alarm', 'søppel': 'trash', 'gjøremål': 'todo' };
-  const SRC = [['none', 'Ingen boble'], ['text', 'Fast tekst'], ['weather', 'Vær'], ['temp', 'Ute-temp'], ['price', 'Strømpris'], ['watt', 'Effekt'], ['lights', 'Lys på'], ['events', 'Hendelser'], ['home', 'Hjemme'], ['lock', 'Dørlås'], ['alarm', 'Alarm'], ['trash', 'Søppel'], ['todo', 'Gjøremål'], ['custom', 'Egendefinert']];
+  const TOK = { 'vær': 'weather', temp: 'temp', pris: 'price', watt: 'watt', lys: 'lights', hendelser: 'events', hjemme: 'home', 'lås': 'lock', alarm: 'alarm', 'søppel': 'trash', 'gjøremål': 'todo', 'nedbør': 'rain', 'støvsuger': 'vacuum' };
+  const SRC = [['none', 'Ingen boble'], ['text', 'Fast tekst'], ['weather', 'Vær'], ['temp', 'Ute-temp'], ['price', 'Strømpris'], ['watt', 'Effekt'], ['lights', 'Lys på'], ['events', 'Hendelser'], ['home', 'Hjemme'], ['lock', 'Dørlås'], ['alarm', 'Alarm'], ['trash', 'Søppel'], ['todo', 'Gjøremål'], ['rain', 'Nedbør'], ['vacuum', 'Støvsuger'], ['custom', 'Egendefinert']];
   const ACTS = [['', 'Ingen'], ['more', 'Vis detaljer'], ['lock_toggle', 'Veksle dørlås'], ['lock', 'Lås dør'], ['unlock', 'Lås opp'], ['alarm_toggle', 'Veksle alarm'], ['alarm_on', 'Armer alarm'], ['alarm_off', 'Slå av alarm'], ['lights_on', 'Alle lys på'], ['lights_off', 'Alle lys av'], ['garage_toggle', 'Veksle garasjeport'], ['tv_toggle', 'Veksle TV'], ['vac_toggle', 'Pause/start støvsuger'], ['service', 'Egendefinert tjeneste']];
   const OPS = [['alltid', 'Alltid'], ['>', 'Over'], ['<', 'Under'], ['=', 'Er'], ['!=', 'Er ikke']];
   const ICONS = [['', 'Ingen'], ['dot', '● Prikk'], ['✨', '✨'], ['💡', '💡'], ['⏰', '⏰'], ['🌤️', '🌤️'], ['⚡', '⚡'], ['🔒', '🔒'], ['🚨', '🚨'], ['🗑️', '🗑️'], ['🏠', '🏠'], ['👋', '👋']];
@@ -67,7 +67,7 @@
   const nav = (h) => ({ tap: { action: 'navigate', navigation_path: h } });
   const srcL = (id) => (SRC.find((x) => x[0] === id) || ['', id || ''])[1];
   // Faste kilder som kan pekes til en annen entitet (prose[].ent_override)
-  const FIXED = ['weather', 'temp', 'price', 'watt', 'lights', 'events', 'home', 'lock', 'alarm', 'trash', 'todo'];
+  const FIXED = ['weather', 'temp', 'price', 'watt', 'lights', 'events', 'home', 'lock', 'alarm', 'trash', 'todo', 'rain', 'vacuum'];
   const nb = (n, d) => M.nf(n, d);
   // Tallformat som MySmartHome (Fiks 15.3): vær/ute-temp med én desimal og punktum som HA-tilstanden («15.2°»),
   // effekt uten mellomrom/tusenskille («2395W»), pris med komma («1,16 kr», MSH.powerPrice.fmt).
@@ -94,6 +94,24 @@
       .finally(() => { EV.busy = false; EV.t = Date.now(); EV.key = key; done && done(); });
   }
 
+  // Fiks 70.39: nedbør de neste 12 timene (timeprognosen hentes én gang per 30 min mens Hjem vises, så avsluttes abonnementet)
+  const FC = { t: 0, key: '', list: null, busy: false };
+  function loadRain(hass, ent, done) {
+    if (!hass || !ent || !M.wxForecast || FC.busy || (FC.key === ent && Date.now() - FC.t < 30 * 60000)) return;
+    FC.busy = true;
+    let un = null, fin = false;
+    const end = (list) => { if (fin) return; fin = true; FC.busy = false; FC.t = Date.now(); FC.key = ent; if (list) FC.list = list; try { un && un(); } catch (e) { /* */ } done && done(); };
+    try { un = M.wxForecast(hass, ent, 'hourly', (fc) => { if (Array.isArray(fc) && fc.length) end(fc); }); } catch (e) { end(null); }
+    setTimeout(() => end(null), 15000);
+  }
+  function rainNext(now) {
+    const L = (FC.list || []).filter((x) => { const t = Date.parse(x.datetime); return t >= now - 3600000 && t <= now + 12 * 3600000; });
+    const r = L.find((x) => Number(x.precipitation) >= 0.3);
+    if (!r) return null;
+    const t = new Date(Date.parse(r.datetime)), snow = /snow/.test(String(r.condition || ''));
+    return { t, snow, nowish: t.getTime() <= now + 3600000 };
+  }
+
   // Autokonfig per kilde. Returnerer entitets-ID (eller liste) for hver kilde.
   const AUTO = {
     weather: (h) => M.all(h, 'weather')[0] || null,
@@ -105,7 +123,8 @@
     lights: (h) => M.kiRomId(h, null, 'lys') || null,
     lock: (h) => M.all(h, 'lock')[0] || null,
     alarm: (h) => (M.autoAlarm ? M.autoAlarm(h) : M.all(h, 'alarm_control_panel')[0] || null), // Fiks 70.36
-    trash: (h) => (M.hjemTrashAuto ? M.hjemTrashAuto(h) : null),
+    trash: (h) => (h && h.states && h.states['sensor.neste_tomming'] ? 'sensor.neste_tomming' : M.hjemTrashAuto ? M.hjemTrashAuto(h) : null),
+    vacuum: (h) => M.all(h, 'vacuum')[0] || null,
   };
   const ents = (h, c) => {
     const o = {};
@@ -162,7 +181,16 @@
     }
     const tr = E.trash && rd(E.trash);
     if (tr) { const d = M.hjemTrashParse ? M.hjemTrashParse(tr).days : M.hjemTrashDays(tr); // «0,Restavfall,…» (Fiks 17.14)
-      S.trash = [d == null ? '–' : d === 0 ? 'i dag' : d === 1 ? 'i morgen' : `${d} dager`, d, d != null && d <= 1 ? C.orange : null, E.trash]; }
+      S.trash = [d == null ? '–' : d === 0 ? 'i dag' : d === 1 ? 'i morgen' : `${d} dager`, d, d != null && d <= 1 ? C.orange : null, E.trash];
+      S.trash_types = M.hjemTrashParse ? M.hjemTrashParse(tr).types : null; }
+    // Fiks 70.39: støvsugeren når den gjør noe (rengjør, på vei hjem, feil)
+    const vc = E.vacuum && rd(E.vacuum);
+    if (vc && /^(cleaning|returning|error)$/.test(vc.state)) {
+      const rom = (vc.attributes || {}).rom || (vc.attributes || {}).room;
+      S.vacuum = [vc.state === 'cleaning' ? (rom ? 'gjør rent i ' + String(rom).toLowerCase() : 'gjør rent') : vc.state === 'returning' ? 'på vei til laderen' : 'trenger hjelp', 1, vc.state === 'error' ? C.red : C.green, E.vacuum];
+    }
+    // Fiks 70.39: nedbør de neste 12 timene fra værets timeprognose
+    if (w && !M.unavailable(w)) { const r = rainNext(Date.now()); if (r) S.rain = [r.nowish ? (r.snow ? 'snø' : 'regn') + ' snart' : (r.snow ? 'snø' : 'regn') + ' fra kl. ' + r.t.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }), 1, C.blue, E.weather]; }
     if (E.todos.length) { const n = E.todos.reduce((t, id) => { const s = rd(id); return t + (s && M.isNum(s.state) ? Number(s.state) : 0); }, 0); S.todo = [`${n} gjøremål`, n, null, E.todos[0]]; }
     return S;
   }
@@ -219,6 +247,10 @@
     else if (W) row('p3', 'Vi bruker', 'watt', '.');
     else if (L) row('p4', 'Vi har', 'lights', 'på.', { icon: '✨', ...nav('#lys') });
     if (S.events) row('p5', 'Vi har', 'events', 'i dag.', { icon: '⏰', ...nav('#kalender') });
+    // Fiks 70.39: nedbør, søppeltømming (hele uka) og støvsugeren
+    if (S.rain) row('p6', 'Det blir', 'rain', '.', { icon: '☔', ...nav('#vaer') });
+    if (S.trash && S.trash[1] != null && S.trash[1] >= 0 && S.trash[1] <= 7) row('p7', S.trash[1] >= 2 ? 'Søppelet hentes om' : 'Søppelet hentes', 'trash', S.trash_types ? ': ' + S.trash_types + '.' : '.', { icon: '🗑️', ...nav('#soppel') });
+    if (S.vacuum) row('p8', 'Støvsugeren', 'vacuum', '.', { icon: '🧹', ...nav(M.hjemVac ? M.hjemVac.hash(S.vacuum[3]) : '#stovsuger') });
     return out;
   }
   // Fiks 18.1 · én vær/pris: lagrede setninger (prose[] fra før 17.9, eller lagret av editoren) med kilde vær/strømpris
@@ -475,7 +507,9 @@
     const S = sources(h, c, rd), getS = getter(h, c, S, rd);
     const SX = sections(h, c, rd);
     // Fiks 18.1: lagrede setninger renses for vær/pris når seksjonen er aktiv (én kilde per type)
-    const rows = Array.isArray(c.prose) ? cleanProse(c.prose, SX.active) : defaultProse(h, c, SX.active);
+    // Fiks 70.39: lagret prosa får de nye automatiske setningene (nedbør, søppel, støvsuger) med mindre de er slått av (prose_ekstra: false)
+    const ekstra = (L) => (c.prose_ekstra === false ? L : [...L, ...defaultProse(h, c, SX.active).filter((r) => /^p[678]$/.test(r.id) && !L.some((x) => x && (x.id === r.id || x.src === r.src)))]);
+    const rows = Array.isArray(c.prose) ? ekstra(cleanProse(c.prose, SX.active)) : defaultProse(h, c, SX.active);
     // Verdi for en kilde. Faste kilder kan pekes til en annen entitet (ent_override / cent); «Egendefinert» bruker ent.
     const valFor = (src, ov) => {
       if (src === 'custom') return getS(ov) || null;
@@ -853,7 +887,7 @@
     customize(focus) { return M.hjemCustomize(this, focus); }
     connectedCallback() { super.connectedCallback(); this._evT = setInterval(() => this._events(), 15 * 60000); }
     disconnectedCallback() { super.disconnectedCallback(); clearInterval(this._evT); }
-    _events() { if (!this.hass) return; const E = ents(this.hass, this.config); loadEvents(this.hass, E.calendars, () => this.update()); }
+    _events() { if (!this.hass) return; const E = ents(this.hass, this.config); loadEvents(this.hass, E.calendars, () => this.update()); loadRain(this.hass, E.weather, () => this.update()); }
     render() {
       if (!this._evOnce) { this._evOnce = true; setTimeout(() => this._events(), 0); }
       if (M.powerPriceWatch) M.powerPriceWatch(this); // power_price i ki-store endret → tegn på nytt

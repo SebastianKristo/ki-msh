@@ -2,6 +2,13 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.13 · Prosa med nedbør, søppel og støvsuger
+
+- **Homey · Fiks 70.39:**
+  - Prosa-kortet: nye setninger for nedbør de neste 12 timene («Det blir regn fra kl. 15»), søppeltømming med avfallstype («Søppelet hentes i morgen: …») og støvsugeren når den gjør rent. Gjelder også lagret prosa (slå av med `prose_ekstra: false`).
+  - Søppeltømming: avfallstyper med komma i navnet («Mat-, plast- og restavfall») vises riktig.
+  - Støvsugerrom: prøver igjen til enhetene er lastet, godtar kort på enheten, titler på flere språk, nedtrekkslister og rom-capabilities.
+
 ## 1.13.12 · Homey-tillegg, romscener, KI Energi, Zaptec og ladepris
 
 - **Homey · Fiks 70.37:**
