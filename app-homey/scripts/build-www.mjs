@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 // Bygger www/ for KI MSH Homey: appens egne sider (web/) + det samme innebygde dashbordet som HA-appen
 // (app/prototype/ki/runtime.html med hele src/ uendret). runtime.html?homey kobler til Homey via live-homey.js;
 // uten ?homey kjører demoen med testdataene, som i HA-appen.
@@ -46,9 +47,16 @@ cpSync(join(nm, 'leaflet', 'dist'), join(demo, 'vendor', 'leaflet'), { recursive
 const client = process.env.KI_HOMEY_CLIENT_ID ? { id: process.env.KI_HOMEY_CLIENT_ID, secret: process.env.KI_HOMEY_CLIENT_SECRET || '', redirect: process.env.KI_HOMEY_CLIENT_REDIRECT || '' } : null;
 writeFileSync(join(www, 'homey-client.js'), '// laget av scripts/build-www.mjs\nwindow.KI_HOMEY_CLIENT = ' + JSON.stringify(client) + ';\n');
 
+// Fiks 70.34: hvilket bygg som kjører (vises i Feilsøking) – versjon, commit og tidspunkt
+const BUILD = (() => {
+  let commit = process.env.KI_COMMIT || process.env.GITHUB_SHA || '';
+  if (!commit) { try { commit = execSync('git rev-parse HEAD', { cwd: repo, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { /* */ } }
+  return { versjon: JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version, commit: commit.slice(0, 7), bygget: new Date().toISOString() };
+})();
+
 // Homey-tilkoblingen (REST + socket.io) som ett skript: brukes av onboarding og dashbordet
 for (const out of [join(www, 'live-homey.js'), join(demo, 'ki', 'live-homey.js')]) {
-  buildSync({ entryPoints: [join(app, 'web', 'live-homey.js')], bundle: true, format: 'iife', globalName: 'kiLiveHomey', target: 'es2020', minify: true, outfile: out, logLevel: 'warning', nodePaths: [nm] });
+  buildSync({ entryPoints: [join(app, 'web', 'live-homey.js')], define: { __KI_BUILD__: JSON.stringify(BUILD) }, bundle: true, format: 'iife', globalName: 'kiLiveHomey', target: 'es2020', minify: true, outfile: out, logLevel: 'warning', nodePaths: [nm] });
 }
 
 for (const f of ['index.html', 'live-homey.js', 'demo/ki/runtime.html', 'demo/ki/live-homey.js', 'demo/src/04-strategy.js']) {

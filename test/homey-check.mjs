@@ -422,6 +422,16 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     await page.waitForTimeout(600);
     await page.screenshot({ path: join(root, 'docs', 'homey-app-innstillinger.png') });
   }
+  // Fiks 70.34 · Feilsøking: rapport (bygg, alarm, kamera, apper, feil) og siden i Innstillinger
+  const R = await page.evaluate(() => window.kiHomeyRapport && window.kiHomeyRapport());
+  ok(R && R.bygg && R.bygg.versjon && R.alarm && R.kamera && Array.isArray(R.feil) && R.apper, 'feilsøkingsrapport: bygg, alarm, kamera, apper og feil', R && Object.keys(R));
+  ok(R && !JSON.stringify(R).includes('Bearer') && !/"token"/.test(JSON.stringify(R)), 'rapporten har ingen nøkler');
+  await page.evaluate(() => window.MSH.ha.open()); await page.waitForTimeout(900);
+  ok(await deepClick('[data-a="go"][data-v="homey-debug"]'), '«Feilsøking» i Innstillinger → Homey');
+  await page.waitForTimeout(800);
+  const dt = await deepTxt();
+  ok(/Kopier rapport/.test(dt) && /Hjemmealarm/.test(dt) && /UniFi Protect installert/.test(dt) && /Versjon/.test(dt), 'Feilsøking-siden viser bygg, alarm og kamera', dt.slice(0, 200));
+  await page.screenshot({ path: join(root, 'docs', 'homey-feilsoking.png') });
   ok(!errors.length, 'ingen JS-feil i Homey-apper', errors.slice(0, 5));
   await browser.close(); srv.close();
 }

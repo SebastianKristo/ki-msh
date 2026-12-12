@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+
+- **Feilsøking i Homey-appen:** Innstillinger → Homey → Feilsøking viser hvilket bygg som kjører (versjon, commit, tidspunkt), Homey-tilkoblingen, Hjemmealarm (appen funnet, status hentet, feilmeldingen), kamera (UniFi Protect, kamera-enheter fra Homey, kameraer i appen), apptilgang og de siste feilene (API-kall som feilet, JS-feil). «Kopier rapport» gir JSON uten nøkler, klar til å lime inn i en feilmelding.
+
 ## 1.13.9 · Renere velkomst, Tesla på alle Homeyer, ekte Vær og KI Energi-varsler i Homey-appen
 
 - **Ringeklokke fra UniFi Protect på Homey:** ringet (appens last_ring_at) gir binary_sensor.<kamera>_doorbell i 30 s, så ringebanneret («Det ringer på · Inngang») og #ringeklokke virker i Homey-appen.
