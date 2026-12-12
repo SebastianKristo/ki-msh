@@ -3,6 +3,7 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste
+- **Homey · Strømregning fra KI Energi:** Måned-visningen i Strømregning fylles fra KI Energi-appens `/status` (strøm, nettleie, avgifter, strømstøtte, Norgespris, estimat, i dag, forbruk dag/natt) og nettleie-toppene (snitt, topp 1–3, margin, trinn). Dag/uke/år har ikke historikk i appen ennå.
 - **Homey-appen · onboarding ved første oppstart:** Velkommen (språk) → Homeyer (hent fra Homey-kontoen eller legg til flere) → Posisjon fra Home Assistant (valgfritt) → Klar (Tilpass alt eller rett til dashbordet). Vises én gang per enhet, kan hoppes over.
 - **Homey · Tesla daglig kjøring:** Kjøring-fanen viser km i dag og de siste 7 dagene, regnet ut fra kilometerstanden i Homey Insights (Tesla-appen har ingen egen sensor). Insights virker nå for alle Tesla-sensorene.
 - **Homey · Tilpass Tesla uten Home Assistant:** Entiteter-fanen, entitetsfeltene på hurtigknappene, «Lås: på betyr åpen» og prefikset er borte – Tesla-appens enheter brukes automatisk.

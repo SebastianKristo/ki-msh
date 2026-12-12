@@ -772,6 +772,38 @@ export function buildModel(raw, ids, now) {
       kr('sensor.ki_energi_kostnad_i_dag', dag.kostnad_kr, 'Strøm i dag', 'kostnad_i_dag');
       kr('sensor.ki_energi_kostnad_maned', mnd.kostnad_kr, 'Strøm denne måneden', 'kostnad_maned');
       kr('sensor.ki_energi_estimert_maned', mnd.estimert_kr, 'Strøm estimert denne måneden', 'estimert_maned');
+      // Fiks 70.24: Strømregning (Strøm-popupen) leser Strømkalkulator-navnene (sensor.manedlig_forbruk_* og nettleie-
+      // toppene). KI Energi /status har måneden hittil: kraft, nettleie, avgifter, støtte, Norgespris, estimat og topper.
+      // Overlapper avgiftene med nettleien (summen stemmer bare uten dem), trekkes de fra nettleien så de ikke telles to ganger.
+      {
+        const MF = 'sensor.manedlig_forbruk_', NE = 'sensor.nettleie_elvia_', NL = S0.nettleie || {};
+        const strom = num(mnd.strom_kr), nett0 = num(mnd.nettleie_kr), avg = num(mnd.avgifter_kr), stot = num(mnd.stromstotte_kr) || 0, komp = num(mnd.norgespris_kompensasjon_kr) || 0, tot = num(mnd.kostnad_kr);
+        let nett = nett0;
+        if (strom != null && nett0 != null && avg != null && tot != null) {
+          const sep = strom + nett0 + avg - stot, inn = strom + nett0 - stot;
+          const near = (x) => Math.min(Math.abs(x - tot), Math.abs(x - komp - tot));
+          if (near(inn) + 0.5 < near(sep)) nett = Math.max(0, nett0 - avg);
+        }
+        const kr2 = (k, v, nm) => { if (num(v) != null && !states[MF + k]) put(MF + k, { state: String(Math.round(v * 100) / 100), attributes: { friendly_name: nm, unit_of_measurement: 'NOK', device_class: 'monetary', state_class: 'total', kilde: 'KI Energi' }, last_changed: t0, last_updated: t0 }, reg('regning_' + k), ix); };
+        kr2('akkumulert_stromkostnad', strom, 'Strøm hittil i måneden');
+        kr2('manedlig_nettleie_total', nett, 'Nettleie hittil i måneden');
+        kr2('manedlig_avgifter', avg, 'Avgifter hittil i måneden');
+        if (stot) kr2('manedlig_stromstotte', stot, 'Strømstøtte hittil i måneden');
+        if (mnd.norgespris_kompensasjon_kr != null) kr2('norgespris_kompensasjon', komp, 'Norgespris-kompensasjon');
+        kr2('norgespris_besparelse', num(mnd.norgespris_besparelse_kr), 'Spart med Norgespris');
+        kr2('estimert_manedskostnad', num(mnd.estimert_kr), 'Estimert månedskostnad');
+        kr2('dagens_kostnad', num(dag.kostnad_kr), 'Kostnad i dag');
+        const kwh = (k, v, nm) => { if (num(v) != null && !states[MF + k]) put(MF + k, { state: String(Math.round(v * 10) / 10), attributes: { friendly_name: nm, unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' }, last_changed: t0, last_updated: t0 }, reg('regning_' + k), ix); };
+        kwh('manedlig_forbruk_totalt', mnd.kwh, 'Forbruk hittil i måneden');
+        kwh('manedlig_forbruk_dagtariff', mnd.kwh_dag, 'Forbruk dagtariff');
+        kwh('manedlig_forbruk_natt_helg', mnd.kwh_natt, 'Forbruk natt/helg');
+        const kw = (id, v, nm, a) => { if (num(v) != null && !states[id]) put(id, { state: String(Math.round(v * 100) / 100), attributes: { friendly_name: nm, unit_of_measurement: 'kW', device_class: 'power', ...(a || {}) }, last_changed: t0, last_updated: t0 }, reg(id.split('.')[1]), ix); };
+        const TP = Array.isArray(NL.topper) ? NL.topper : [];
+        kw(NE + 'snitt_toppforbruk', NL.snitt_topp_kw, 'Snitt toppforbruk');
+        ['toppforbruk', 'toppforbruk_2', 'toppforbruk_3'].forEach((k, i) => { if (TP[i]) kw(NE + k, TP[i].kw, 'Toppforbruk ' + (i + 1), { dato: TP[i].dato, time: TP[i].time }); });
+        kw(NE + 'margin_til_neste_trinn', NL.margin_kw, 'Margin til neste trinn');
+        if (NL.kapasitetstrinn && !states[NE + 'kapasitetstrinn_intervall']) put(NE + 'kapasitetstrinn_intervall', { state: String(NL.kapasitetstrinn), attributes: { friendly_name: 'Kapasitetstrinn', trinn: NL.kapasitetstrinn_nr, pris: NL.kapasitetsledd, neste_trinn_pris: NL.neste_trinn_pris }, last_changed: t0, last_updated: t0 }, reg('kapasitetstrinn'), ix);
+      }
       if (num(dag.kwh) != null) put('sensor.ki_energi_forbruk_i_dag', { state: String(dag.kwh), attributes: { friendly_name: 'Forbruk i dag', unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' }, last_changed: t0, last_updated: t0 }, reg('forbruk_i_dag'), ix);
     }
   }
