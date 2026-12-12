@@ -187,7 +187,8 @@ export const API = {
   'app/no.kristo.nattmodus/kalender': () => {
     const t = (n) => new Date(Date.now() + n * 864e5).toISOString();
     return { sonarr: [{ title: 'The Last of Us', number: 'S02E03', episode: 'The Path', airdate: t(2), studio: 'HBO', poster: '', fanart: '', summary: '' }],
-      radarr: [{ title: 'Dune: Part Three', release_date: t(6).slice(0, 10), release: 'Digital', studio: 'Legendary', poster: '', fanart: '' }], feil: {} };
+      radarr: [{ title: 'Dune: Part Three', release_date: t(6).slice(0, 10), release: 'Digital', studio: 'Legendary', poster: '', fanart: '' }], feil: {},
+      ical: [{ id: 'kfam', navn: 'Familie', farge: '#b5e28a', events: [{ uid: 'f1', summary: 'Fotballtrening', start: t(1), end: t(1.06), allDay: false, location: 'Banen', description: '' }, { uid: 'f2', summary: 'Julebord', start: t(3).slice(0, 10), end: t(4).slice(0, 10), allDay: true, location: '', description: '' }] }] };
   },
   'app/no.kristo.utelys/devices': () => [{ id: 'd6', name: 'Kaffetrakter', zoneId: 'z3', zone: 'Kjøkken', class: 'socket', icon: null, onoff: true, lux: false, on: false }],
   'app/no.kristo.utelys/zones': () => Object.values(ZONES).map((z) => ({ id: z.id, name: z.name, parent: z.parent || null })),

@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+
+- **Homey · Fiks 70.40:** prosa-kortet på engelsk – to setninger ble én tekstbit («på. Det blir»), så den ble stående på norsk. Teksten før/etter hver pille ligger nå i egne `<span>`.
+- **Homey · Fiks 70.41:** iCal-kalendere fra Homey-tillegg 1.4.0 (iCloud, Google, Outlook …) → `calendar.<navn>` med farge, og hendelsene via `callApi('GET', 'calendars/…')`, så Kalender → Kalender viser dem. Lenkene blir på Homey.
+
 ## 1.13.13 · Prosa med nedbør, søppel og støvsuger
 
 - **Homey · Fiks 70.39:**

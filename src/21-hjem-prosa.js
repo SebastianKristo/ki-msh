@@ -571,7 +571,9 @@
     const A = [];
     vis.forEach((v) => {
       const B = [];
-      const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).forEach((w) => B.push(esc(w)));
+      // Fiks 70.40: teksten før/etter pillen i egne <span>, så to setninger aldri blir én tekstnode
+      // («på. Det blir») som oversettelsen ikke kjenner igjen.
+      const words = (t) => { const w = String(t || '').trim().split(/\s+/).filter(Boolean).map(esc); if (w.length) B.push(`<span>${w.join(' ')}</span>`); };
       words(v.pre);
       let post = String(v.post || '').trim();
       if (v.hasChip) {

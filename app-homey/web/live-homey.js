@@ -1375,6 +1375,21 @@ export function buildModel(raw, ids, now) {
       put('sensor.' + k + '_upcoming_media', { state: String(K[k].length), attributes: { data: K[k], friendly_name: navn + ' kommende', icon: k === 'sonarr' ? 'mdi:television-classic' : 'mdi:filmstrip', kilde: 'homey-tillegg' }, last_changed: t, last_updated: t },
         { device_id: null, area_id: null, platform: k + '_upcoming_media', unique_id: 'ki_tillegg_' + k }, { kind: 'ro' });
     });
+    // Fiks 70.41 · iCal-kalenderne fra Homey-tillegg 1.4.0 → calendar.<navn> (state = pågår nå, som i HA). Hendelsene
+    // hentes av callApi('GET', 'calendars/<id>?start&end') fra raw.tillegg.kalender.ical.
+    const kBrukt = new Set();
+    (K.ical || []).forEach((k) => {
+      let eid = 'calendar.' + (slug(k.navn) || 'kalender');
+      if (kBrukt.has(eid) || states[eid]) eid = 'calendar.' + slug((k.navn || 'kalender') + '_' + k.id);
+      kBrukt.add(eid);
+      const nowMs = Date.now(), evs = k.events || [];
+      const ms = (e, end) => { const v = end ? e.end : e.start; return e.allDay ? new Date(v + 'T00:00:00').getTime() : Date.parse(v); };
+      const cur = evs.find((e) => ms(e) <= nowMs && ms(e, true) > nowMs), nxt = cur || evs.find((e) => ms(e) > nowMs);
+      const t = iso(K.at);
+      put(eid, { state: cur ? 'on' : 'off', attributes: { friendly_name: k.navn || 'Kalender', icon: 'mdi:calendar', color: k.farge || undefined, kilde: 'homey-tillegg', homey_cal_id: k.id,
+        ...(nxt ? { message: nxt.summary, start_time: nxt.start, end_time: nxt.end, all_day: !!nxt.allDay, location: nxt.location || '', description: nxt.description || '' } : {}), ...(k.feil ? { feil: k.feil } : {}) }, last_changed: t, last_updated: t },
+        { device_id: null, area_id: null, platform: 'ical', unique_id: 'ki_tillegg_ical_' + k.id }, { kind: 'ro' });
+    });
   }
   const sun = raw.geo ? sunState(now, raw.geo.latitude, raw.geo.longitude) : null;
   if (sun) put('sun.sun', sun, { device_id: null, area_id: null }, { kind: 'sun' });
@@ -1630,7 +1645,7 @@ export async function connect(onChange, opts) {
   }
   const loadTillegg = async () => {
     const alle = [{ ...auth, homeyId: auth.homeyId }, ...homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)];
-    const opphold = [], fra = new Date(Date.now() - 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
+    const opphold = [], fra = new Date(Date.now() - 40 * 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
     let kal = null;
     await Promise.all(alle.map(async (h) => {
       if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000) return;
@@ -1643,7 +1658,7 @@ export async function connect(onChange, opts) {
       if (kal || (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000)) continue;
       try {
         const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
-        if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
+        if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr) || (Array.isArray(k.ical) && k.ical.length))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
       } catch (e) { /* neste Homey */ }
     }
     opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
@@ -2059,6 +2074,19 @@ export async function connect(onChange, opts) {
   };
   const callApi = async (method, path) => {
     if (/^history\/period/.test(path)) return [];
+    // Fiks 70.41: iCal-kalenderne fra Homey-tillegg (HA-formen til calendar.get_events)
+    const cm = /^calendars\/(calendar\.[^?]+)(?:\?(.*))?$/.exec(path || '');
+    if (cm && method === 'GET') {
+      const st = model.states[cm[1]], id = st && st.attributes.homey_cal_id;
+      const cal = id && (((raw.tillegg || {}).kalender || {}).ical || []).find((k) => k.id === id);
+      if (!cal) return [];
+      const q = new URLSearchParams(cm[2] || ''), fra = Date.parse(q.get('start') || '') || -Infinity, til = Date.parse(q.get('end') || '') || Infinity;
+      const ms = (v, allDay) => (allDay ? new Date(v + 'T00:00:00').getTime() : Date.parse(v));
+      return (cal.events || []).filter((e) => ms(e.end, e.allDay) > fra && ms(e.start, e.allDay) < til).map((e) => ({
+        summary: e.summary, uid: e.uid, location: e.location || '', description: e.description || '',
+        start: e.allDay ? { date: e.start } : { dateTime: e.start }, end: e.allDay ? { date: e.end } : { dateTime: e.end },
+      }));
+    }
     const e = new Error('Ikke tilgjengelig med Homey: ' + method + ' ' + path); e.code = 'not_supported'; throw e;
   };
 

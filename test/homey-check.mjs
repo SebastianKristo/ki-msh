@@ -135,6 +135,13 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(S['sensor.sonarr_upcoming_media'] && S['sensor.sonarr_upcoming_media'].attributes.data[0].number === 'S01E02' && S['sensor.radarr_upcoming_media'].attributes.data[0].release_date === '2026-06-30',
     'Homey-tillegg: Sonarr/Radarr → sensor.*_upcoming_media med data (Kalender → Framover)', S['sensor.sonarr_upcoming_media']);
 }
+// Fiks 70.41 · iCal-kalendere fra Homey-tillegg → calendar.<navn>
+{
+  const R = RAW(), n = Date.now(), t = (h) => new Date(n + h * 36e5).toISOString();
+  R.tillegg = { opphold: [], kalender: { at: n, sonarr: null, radarr: null, ical: [{ id: 'k1', navn: 'Familie', farge: '#b5e28a', events: [{ uid: 'a', summary: 'Middag', start: t(-1), end: t(1), allDay: false }, { uid: 'b', summary: 'Ferie', start: '2026-07-01', end: '2026-07-08', allDay: true }] }] } };
+  const S = H.buildModel(R, {}).states, c = S['calendar.familie'];
+  ok(c && c.state === 'on' && c.attributes.message === 'Middag' && c.attributes.color === '#b5e28a' && c.attributes.homey_cal_id === 'k1', 'Homey-tillegg: iCal-kalender → calendar.familie (pågår nå = on)', c);
+}
 
 // Fiks 70.33 · UniFi Protect-ringeklokka: last_ring_at → binary_sensor.<kamera>_doorbell «on» i 30 s (ringebanneret)
 {
@@ -364,6 +371,12 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(await tab('framover'), 'Kalender → Framover-fanen finnes'); await page.waitForTimeout(900);
     const ft = await deep();
     ok(/The Last of Us/.test(ft) && /Dune/.test(ft), 'Kalender → Framover viser Sonarr/Radarr fra Homey-tillegg', ft.match(/.{0,80}Last of Us.{0,40}/));
+    const ev = await page.evaluate(() => window.__H.callApi('GET', 'calendars/calendar.familie?start=' + new Date(Date.now() - 864e5).toISOString() + '&end=' + new Date(Date.now() + 10 * 864e5).toISOString()).catch((e) => String(e)));
+    ok(Array.isArray(ev) && ev.length === 2 && ev[0].start.dateTime && ev[1].start.date, 'iCal: callApi calendars/calendar.familie gir hendelsene i HA-form', ev);
+    ok(await tab('kalender'), 'Kalender → Kalender-fanen finnes'); await page.waitForTimeout(1200);
+    const kt = await deep();
+    ok(/Familie/.test(kt) && /Fotballtrening|Julebord/.test(kt), 'Kalender → Kalender viser iCal-hendelser fra Homey-tillegg', kt.match(/.{0,60}(Fotball|Julebord).{0,40}/));
+    await page.screenshot({ path: join(root, 'docs', 'homey-kalender-ical.png') });
     await page.screenshot({ path: join(root, 'docs', 'homey-kalender-framover.png') });
     await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new Event('location-changed')); }); await page.waitForTimeout(600);
   }
@@ -478,6 +491,9 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     // Fiks 70.39: prosa – søppeltømming (og støvsuger/nedbør når de finnes) i standardsetningene
     const pr = await page.evaluate(() => (window.MSH.prosaDefault(window.__H, {}) || []).map((r) => r.id + ':' + r.src + ':' + r.pre + (r.post || '')));
     ok(pr.some((x) => /^p7:trash:Søppelet hentes om: Mat-, plast- og restavfall\.$/.test(x)), 'Prosa: søppeltømmingen med avfallstype', pr);
+    // Fiks 70.40: to setninger blir aldri én tekstnode («på. Det blir»), så engelsk oversettes
+    const ph = await page.evaluate(() => window.MSH.prosaHTML([{ pre: 'med', post: 'på.', hasChip: true }, { pre: 'Det blir', post: '.', hasChip: true }], () => '<b>x</b>'));
+    ok(!/på\.\s*Det blir/.test(ph) && /<span>Det blir<\/span>/.test(ph) && /<span>på\.?<\/span>|<span>på<\/span>/.test(ph), 'Prosa: hver setnings tekst i egen <span> (oversettes hver for seg)', ph);
     // Fiks 70.38: Zaptec-laderen og ladekostnad fra Homey-tillegg → Tesla-popupens felt
     const zl = await page.evaluate(() => {
       const S = window.__H.states, g = (id) => (S[id] || {}).state;
