@@ -153,6 +153,22 @@ export const API = {
   },
   // Hjemmealarm-appen (no.kristo.alarm) GET /status
   'app/no.kristo.alarm/status': () => ({ mode: 'disarmed', phase: 'idle', sensors: [{ name: 'Ytterdør', active: false }], keypads: [{ name: 'Gang', available: true }] }),
+  // Fiks 70.37 · Homey Moods → romscener, og støvsuger-rom fra appens «rengjør rom»-kort (autocomplete)
+  'manager/moods/mood/': () => ({ m1: { id: 'm1', name: 'Maks lys', zone: 'stue', devices: {} }, m2: { id: 'm2', name: 'TV-kveld', zone: 'stue', devices: {} } }),
+  'manager/flow/flowcardaction/': () => ({ c1: { id: 'clean_room', ownerUri: 'homey:app:no.test', args: [{ name: 'device', type: 'device' }, { name: 'room', type: 'autocomplete', title: 'Rom' }] } }),
+  'manager/flow/flowcardaction/homey%3Aapp%3Ano.test/clean_room/autocomplete': () => [{ id: '16', name: 'trappegang' }, { id: '17', name: 'cybele soverom' }, { id: '18', name: 'sebastian soverom' }],
+  // Fiks 70.37 · Homey-tillegg GET /status: nattmodus (uten Nattmodus-enheten) og privatmodus
+  'app/no.kristo.nattmodus/status': () => ({ on: false, since: null, text: 'Av · på kl. 23:30', wake: { time: '06:30', day: 'tomorrow' }, privat: { on: false, siden: null, kameraer: [] },
+    soppel: { neste_dager: 2, neste: ['Mat-, plast- og restavfall'], typer: [{ navn: 'Mat-, plast- og restavfall', dager: 2, dato: new Date(Date.now() + 2 * 864e5).toISOString(), hver: 7 }, { navn: 'Papp- og papiravfall', dager: 5, dato: new Date(Date.now() + 5 * 864e5).toISOString(), hver: 7 }] } }),
+  // Fiks 70.37 · KI Energi (no.kristo.kienergi): bereder og håndklevarmer (/hus, /husinnstillinger), timepriser fra NÅ (/priser)
+  'app/no.kristo.kienergi/hus': () => ({ modus: 'hjemme', personer: [], bereder: { status: 'Venter på vinduet', forklaring: 'Vinduet åpner kl. 22:00.', bryter: false, effekt_w: 0, varmer: false, mettet: false,
+    dager_siden_varm: 0.7, legionella_ok: true, forfalt: false, legionella: 'sikret', legionella_tekst: 'Sikret', sist_varm: new Date(Date.now() - 0.7 * 864e5).toISOString(), frist: '05:00', klar_til_frist: true,
+    frist_tekst: '', maa_rekke: false, behov_min: 95, boost_til: null, overstyrt_til: null, billige_timer: [1, 2, 3], logg: [] }, hanklevarmer: { paa: true, onsket: true, grunn: 'Morgenvindu til kl. 08:00' } }),
+  'app/no.kristo.kienergi/husinnstillinger': () => ({ vvb: { bryter: { enhet: 'd6', kap: 'onoff' }, prisstyring: true, alltidPa: false, vinduStart: '22:00', klarInnen: '05:00', folgSpotpris: true, billigsteTimer: 3, legionellaAktiv: true, intervallDager: 3, maksDager: 7 },
+    hanklevarmer: { bryter: { enhet: 'd6', kap: 'onoff' }, styr: true, morgenStart: '06:00', morgenSlutt: '08:00', kveldStart: '19:00', kveldSlutt: '22:00', nominellKw: 0.1, etterMin: 90 }, varsler: {} }),
+  'app/no.kristo.kienergi/priser': () => { const t0 = new Date(); t0.setMinutes(0, 0, 0); return { mva: 0.25, timer: Array.from({ length: 6 }, (_, i) => ({ start: new Date(t0.valueOf() + i * 36e5).toISOString(), spot_eks_mva: 1 + i / 10 })) }; },
+  'app/no.kristo.kienergi/status': () => ({ tid: new Date().toISOString(), effekt_w: 2645, pris: { total: 1.9, spot: 1.38, strompris: 1.38, norgespris_aktiv: false }, maaler: { kilde: 'register', register: 'meter_power.imported' }, time: { kwh: 1.8, kvalitet: 'fra effekten' }, idag: {}, maaned: {} }),
+  'app/no.kristo.kienergi/motor': () => ({ status: 'gronn', soner: [], uregulert_kw: 1.2, reservert_kw: 0.8, budsjett: { igjen: 2.345 }, aktiv: true }),
   // Fiks 70.35 · Homey-tillegg (no.kristo.nattmodus): opphold og Sonarr/Radarr-kalenderen
   'app/no.kristo.nattmodus/opphold': () => {
     const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);

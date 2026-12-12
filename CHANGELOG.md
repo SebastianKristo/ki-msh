@@ -2,6 +2,23 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+
+- **Homey · Fiks 70.37:**
+  - Innstillinger-toppkortet henter Nattmodus og Privatmodus fra Homey-tillegg (`switch.nattmodus`, `switch.privatmodus`); lagrede HA-entiteter som ikke finnes, faller tilbake til auto.
+  - Kamera-flisa åpner Kamera-popupen. Prosa-kortet bruker været fra yr.no når den lagrede værentiteten ikke finnes.
+  - Ark (f.eks. «Strøm i dag») låser scrollen på siden bak.
+  - More-info → Detaljer viser app og enhetstype i stedet for entitets-ID, integrasjon og «Kopier entitets-ID». Høyttalere viser bare sine egne sensorer.
+  - Termostathjulet og andre «tic»-haptikker virker på iPhone (lett impact i stedet for `selectionChanged`).
+  - Utelys: neste tenning/slukking fra KI Utelys-appens prognose.
+  - Støvsuger: rommene fra Roborock-appens «rengjør rom»-kort; rom-rengjøring kjører kortet.
+  - Romscener: Homey-stemninger (Moods) blir scenefliser i rommet. Homey-tillegg kan lage «Maks lys», «Komfort», «Middag» og «TV-kveld» per rom.
+  - Klima: kWh igjen, uregulert, varmtvann reservert og målekilde fra KI Energi. Bereder: oppvarmingsvindu, billige timer, neste frist og alle innstillinger. Håndklevarmeren fra KI Energi.
+  - Strømpris-grafen får 24 timer på riktig plass (tidligere timer i dag huskes).
+  - Søppeltømming fra Homey-tillegg (`sensor.neste_tomming`).
+  - «Bytt sted» kan bytte automatisk til Homeyen der du er hjemme (standard på, av/på i menyen; manuelt bytte respekteres i 2 t).
+  - Tesla-låsen bruker Homeys `locked` når den finnes.
+
 ## 1.13.11 · Alarm og Kamera på Homey
 
 - **Alarm og Kamera på Homey (Fiks 70.36):** Alarm-flisa og teksten på Hjem tok det første alarmpanelet – hos en med UniFi Protect var det et utilgjengelig «Alarm», så flisa var tom og pekte aldri til Hjemmealarm. Nå velges Hjemmealarm-appen først, så et panel som svarer (`M.autoAlarm`), også når en lagret alarm ikke finnes her. Sikkerhet og Kamera ligger i «Mer» når popupene finnes, og en lagret kameraliste der ingen av kameraene finnes (f.eks. fra Home Assistant) gir autokonfig i stedet for «Fant ingen kameraer».

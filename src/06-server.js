@@ -390,7 +390,8 @@
     const na = srv.navn === her, st = V.stil(srv, i);
     return `<button class="rad${na ? ' na' : ''}" role="menuitem" data-i="${i}" ${na ? 'aria-current="location"' : ''} style="--rad-farge:${esc(st.farge)};--rad-fg:${esc(AT(st.farge))}">
         <span class="flis">${M.icon(st.ikon, 20)}</span><span class="navn">${esc(srv.navn)}</span>${na ? '<span class="her">Du er her</span>' : `<span class="gaa">${M.icon('mdi:chevron-right', 20)}</span>`}</button>`;
-  }).join('') + (tilpass ? `<div class="skille"></div><button class="rad tilpass" role="menuitem" data-t="1"><span class="flis">${M.icon('mdi:tune-variant', 20)}</span><span class="navn">Innstillinger</span></button>` : '');
+  }).join('') + (window.kiHomeySteder && window.kiHomeySteder.auto && liste.length > 1 ? (() => { const on = window.kiHomeySteder.auto(); // Fiks 70.37
+    return `<div class="skille"></div><button class="rad tilpass" role="menuitemcheckbox" aria-checked="${on}" data-auto="1"><span class="flis">${M.icon('mdi:map-marker-radius', 20)}</span><span class="navn">Bytt automatisk</span><span class="her" style="--rad-farge:${on ? 'var(--green, #73d1a1)' : 'var(--ki-surface-2, #404040)'};${on ? '' : 'color:var(--ki-text-2, #afafaf)'}">${on ? 'På' : 'Av'}</span></button>`; })() : '') + (tilpass ? `<div class="skille"></div><button class="rad tilpass" role="menuitem" data-t="1"><span class="flis">${M.icon('mdi:tune-variant', 20)}</span><span class="navn">Innstillinger</span></button>` : '');
   // Bygg (eller hent) menyen for o uten å vise den. Kalles også ved pointerdown på navnet (V.forbered) så første åpning
   // ikke må parse stil og lage DOM i samme frame som trykket.
   const bygg = (o) => {
@@ -506,6 +507,7 @@
     api._klikk = (e) => {
       const r = e.composedPath().find((n) => n && n.classList && n.classList.contains('rad'));
       if (!r) { if (o.onArk) o.onArk(); return; }
+      if (r.dataset.auto) { const S = window.kiHomeySteder; S.settAuto(!S.auto()); M.haptic('selection'); if (window.kiNote) window.kiNote(S.auto() ? kiT('Bytter sted automatisk der du er', 'Switches place automatically to where you are') : kiT('Automatisk bytte er av', 'Automatic switching is off')); api.lukk(); return; } // Fiks 70.37
       if (r.dataset.t) { M.haptic('light'); api.lukk(); if (M.ha && M.ha.open) setTimeout(() => M.ha.open('hub'), 120); else if (o.onTilpass) o.onTilpass(); return; } // «Tilpass …» åpner Innstillinger-siden
       const srv = liste[Number(r.dataset.i)];
       if (!srv) return;

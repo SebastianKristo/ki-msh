@@ -1364,6 +1364,10 @@
     const on = sheetN > 0;
     if (on !== was) {
       document.documentElement.toggleAttribute('data-ki-sheet', on);
+      // Fiks 70.37: siden bak står stille mens et ark er åpent (iOS kjedet ellers scrollen til dashbordet når arket var kort)
+      const de = document.documentElement, bd = document.body;
+      if (on) { MSH._scrollLock = { y: window.scrollY, h: de.style.overflow, b: bd && bd.style.overflow }; de.style.overflow = 'hidden'; if (bd) bd.style.overflow = 'hidden'; }
+      else if (MSH._scrollLock) { de.style.overflow = MSH._scrollLock.h || ''; if (bd) bd.style.overflow = MSH._scrollLock.b || ''; if (Math.abs(window.scrollY - MSH._scrollLock.y) > 2) window.scrollTo(0, MSH._scrollLock.y); MSH._scrollLock = null; }
       window.dispatchEvent(new CustomEvent('ki-sheet', { detail: { open: on } }));
     }
     return sheetN;
@@ -1456,6 +1460,18 @@
     Object.assign(host.style, { position: 'fixed', left: R.left + 'px', top: '0', width: R.width + 'px', height: '100%', pointerEvents: 'auto', zIndex: '42' });
     host.style.setProperty('--ki-rail-x', rx + 'px');
     const sr = host.attachShadow({ mode: 'open' });
+    // Fiks 70.37: et sveip i arket som ikke treffer noe som kan scrolle (kort ark, bakteppet) skal ikke scrolle siden bak (iOS)
+    host.addEventListener('touchmove', (e) => {
+      const path = e.composedPath ? e.composedPath() : [];
+      for (const el of path) {
+        if (el === host) break;
+        if (!(el instanceof Element)) continue;
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return; // slidere og felt beholder sin egen dra-oppførsel
+        const cs = getComputedStyle(el), sc = /(auto|scroll)/.test(cs.overflowY + ' ' + cs.overflowX);
+        if (sc && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)) return;
+      }
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
     // Fiks 20.8 · jevn scrolling: arket er eget lag (translate3d), egen scroll-container (overscroll-behavior: contain,
     // -webkit-overflow-scrolling: touch, touch-action: pan-y, contain: layout paint) – scrollen kjedes aldri til dashbordet.
     const mh = center ? '90%' : tall ? 'calc(100% - 24px - env(safe-area-inset-top, 0px))' : 'min(88vh, calc(100% - 24px - env(safe-area-inset-top, 0px)))';

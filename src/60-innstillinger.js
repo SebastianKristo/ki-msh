@@ -226,6 +226,9 @@
   const pickFirst = (h, ids) => ids.find((id) => h && h.states[id]) || null;
   const byName = (h, doms, re) => Object.keys((h && h.states) || {}).filter((id) => doms.includes(id.split('.')[0]) && re.test(id)).sort()[0] || null;
   function ents(h, c) {
+    // Fiks 70.37: en lagret entitet som ikke finnes her (fra Home Assistant, annen Homey) teller som «ikke valgt»
+    const live = (id) => (id && (!h || !h.states || h.states[id]) ? id : null);
+    c = { ...c, natt: live(c.natt), privat: live(c.privat), vekking: live(c.vekking) };
     const natt = c.natt || pickFirst(h, ['switch.nattmodus', 'input_boolean.nattmodus']) || byName(h, ['input_boolean', 'switch'], /\.(ki_)?nattmodus/) || byName(h, ['input_boolean'], /^input_boolean\.[a-z0-9_]*natt/);
     const privat = c.privat || pickFirst(h, ['input_boolean.privatmodus', 'switch.privatmodus']) || byName(h, ['input_boolean', 'switch'], /\.(ki_)?privatmodus/) || byName(h, ['input_boolean'], /^input_boolean\.[a-z0-9_]*priva/);
     const vekking = c.vekking || pickFirst(h, ['input_datetime.vekking']) || byName(h, ['sensor'], /^sensor\.[a-z0-9_]*vekking[a-z0-9_]*neste/);
