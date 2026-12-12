@@ -141,6 +141,19 @@ export const API = {
       log: [{ t: now - 36e5, msg: 'Utelys tent (skumring)' }],
     };
   },
+  // Fiks 70.35 · Homey-tillegg (no.kristo.nattmodus): opphold og Sonarr/Radarr-kalenderen
+  'app/no.kristo.nattmodus/opphold': () => {
+    const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    return { integrasjon: 'ki_hyttebesok', ki_type: 'oversikt', sted: 'Hytta', rolle: 'hytte', oppdatert: new Date().toISOString(),
+      opphold: [{ person: 'Kari', start: d(-12), slutt: d(-9), netter: 3 }, { person: 'Sebastian', start: d(-40), slutt: d(-38), netter: 2 }],
+      kommende: [{ id: 'p1', person: 'Sebastian', start: d(8), slutt: d(11), netter: 3 }], her_naa: [{ navn: 'Kari', siden: new Date(Date.now() - 864e5).toISOString() }],
+      netter_i_aar: 5, besok_i_aar: 2, personer: [{ navn: 'Kari', her: true }, { navn: 'Sebastian', her: false }] };
+  },
+  'app/no.kristo.nattmodus/kalender': () => {
+    const t = (n) => new Date(Date.now() + n * 864e5).toISOString();
+    return { sonarr: [{ title: 'The Last of Us', number: 'S02E03', episode: 'The Path', airdate: t(2), studio: 'HBO', poster: '', fanart: '', summary: '' }],
+      radarr: [{ title: 'Dune: Part Three', release_date: t(6).slice(0, 10), release: 'Digital', studio: 'Legendary', poster: '', fanart: '' }], feil: {} };
+  },
   'app/no.kristo.utelys/devices': () => [{ id: 'd6', name: 'Kaffetrakter', zoneId: 'z3', zone: 'Kjøkken', class: 'socket', icon: null, onoff: true, lux: false, on: false }],
   'app/no.kristo.utelys/zones': () => Object.values(ZONES).map((z) => ({ id: z.id, name: z.name, parent: z.parent || null })),
 };
