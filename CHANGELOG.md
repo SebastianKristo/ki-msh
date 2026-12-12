@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+
+- **Homey-appen uten Ruter og Kart:** popupene lages ikke på Homey (heller ikke når navbaren peker dit).
+
 ## 1.13.9 · Renere velkomst, Tesla på alle Homeyer, ekte Vær og KI Energi-varsler i Homey-appen
 
 - **Oppstart uten fontbytte (Homey-appen):** Space Grotesk ligger nå i appen og lastes før oppstartsbildet (logoen og «Et prosjekt fra Skjold Lab») tegnes. Før kom fonten fra Google Fonts etter bundelen, så teksten byttet font midt i oppstarten.
