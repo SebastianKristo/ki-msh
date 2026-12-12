@@ -49,7 +49,7 @@
 
   /* ------------------------------------------------------------ lista */
   /* ------------------------------------------------------------ Innstillinger i Homey-appen: Tilpass + Homeyer + apper */
-  const C = { pink: 'var(--pink,#f285c9)', blue: 'var(--blue,#73b9f2)', orange: 'var(--orange,#f2b573)', green: 'var(--green,#66d19e)', purple: 'var(--purple,#ad99e6)', teal: 'var(--teal,#5fc4c4)' };
+  const C = { pink: 'var(--pink,#f285c9)', blue: 'var(--blue,#73b9f2)', orange: 'var(--orange,#f2b573)', green: 'var(--green,#66d19e)', purple: 'var(--purple,#ad99e6)', teal: 'var(--teal,#5fc4c4)', red: 'var(--red,#f28073)' };
   const steder = () => window.kiHomeySteder || null;
   M.ha.page('homey-hub', {
     root: true,
@@ -69,6 +69,7 @@
       return `${ui.sec(T('Tilpass dashbordet', 'Customize dashboard'))}${ui.group(tp.join(''))}
         ${ui.sec(T('Homeyer', 'Homeys'))}${ui.group([...hy, ...(S && S.fraKonto ? [ui.row({ a: 'homey-cloud', icon: 'mdi:account-sync-outline', title: S.konto && S.konto() ? T('Hent Homeyene fra Homey-kontoen', 'Get the Homeys from your Homey account') : T('Logg inn med Homey-kontoen', 'Log in with your Homey account'), sub: T('Alle Homeyene (hjemmene) på kontoen legges til', 'All Homeys (homes) on the account are added'), chev: true })] : []), ui.row({ a: 'homey-add', icon: 'mdi:account-circle-outline', title: T('Legg til Homey', 'Add Homey'), sub: T('Logg inn med Homey-konto eller bruk IP og API-nøkkel', 'Log in with a Homey account or use IP and API key'), chev: true })].join(''))}
         ${ui.sec('Homey')}${ui.group([ui.row({ a: 'go', v: 'homey-apps', icon: 'mdi:puzzle-outline', iconBg: C.blue, title: T('Homey-apper', 'Homey apps'), sub: T('Innstillinger og appenes egne sider', 'Settings and the apps’ own pages'), chev: true }),
+          ...(window.kiHomeyRapport ? [ui.row({ a: 'go', v: 'homey-debug', icon: 'mdi:stethoscope', iconBg: C.red, title: T('Feilsøking', 'Troubleshooting'), sub: T('Bygg, feil, alarm og kamera · kopier rapporten', 'Build, errors, alarm and camera · copy the report'), chev: true })] : []),
           ...(window.kiHomeyDiag ? [ui.row({ a: 'go', v: 'homey-diag', icon: 'mdi:bug-outline', iconBg: C.orange, title: T('Enhetsdata', 'Device data'), sub: T('Feilsøking · kopier eller del rådata fra Homey', 'Troubleshooting · copy or share raw data from Homey'), chev: true })] : []),
           ...(window.kiHaPos ? [ui.row({ a: 'go', v: 'homey-hapos', icon: 'mdi:map-marker-account-outline', iconBg: C.green, title: T('Posisjon fra Home Assistant', 'Location from Home Assistant'), sub: haPosSub(), chev: true })] : [])].join(''))}`;
     },
@@ -109,6 +110,33 @@
     if (navigator.clipboard) return navigator.clipboard.writeText(txt).then(done, () => M.toast(T('Kunne ikke kopiere', 'Could not copy'), { type: 'error' }));
     return null;
   };
+  // Fiks 70.34 · Feilsøking: én rapport (window.kiHomeyRapport fra live-homey.js) å kopiere og lime inn i en feilmelding
+  const ja = (v) => (v === true ? T('ja', 'yes') : v === false ? T('nei', 'no') : String(v == null ? '–' : v));
+  M.ha.page('homey-debug', {
+    title: () => T('Feilsøking', 'Troubleshooting'),
+    sub: () => T('Kopier rapporten og lim den inn der du melder feilen', 'Copy the report and paste it where you report the problem'),
+    render() {
+      const R = window.kiHomeyRapport ? window.kiHomeyRapport() : null; if (!R) return ui.empty('mdi:stethoscope', T('Bare i Homey-appen', 'Only in the Homey app'));
+      const b = R.bygg || {}, A = R.alarm || {}, K = R.kamera || {}, ap = R.apper || {};
+      const kv = (icon, title, sub, bg) => ui.row({ icon, iconBg: bg || null, title, subHtml: `<span data-noi18n>${esc(sub)}</span>` });
+      const feil = (R.feil || []).slice(0, 15).map((f, i) => ui.row({ key: 'f-' + i, icon: f.kind === 'api' ? 'mdi:cloud-alert-outline' : 'mdi:alert-circle-outline', iconBg: 'var(--red,#f28073)', titleHtml: `<span data-noi18n>${esc(f.msg)}</span>`, subHtml: `<span data-noi18n>${esc([f.kind, f.status, f.feil, f.fil, new Date(f.t).toLocaleTimeString()].filter(Boolean).join(' · '))}</span>` })).join('');
+      return `<div class="bts" style="margin:0 0 12px">${ui.btn(T('Kopier rapport', 'Copy report'), 'dbg-copy', null, 'sm', 'mdi:content-copy')}${ui.btn(T('Del', 'Share'), 'dbg-share', null, 'sm', 'mdi:share-variant-outline')}${ui.btn(T('Tøm feil', 'Clear errors'), 'dbg-clear', null, 'sm', 'mdi:delete-outline')}</div>
+        ${ui.sec(T('Appen', 'The app'))}${ui.group([kv('mdi:tag-outline', T('Versjon', 'Version'), `${b.versjon || '–'}${b.commit ? ' · ' + b.commit : ''}`, C.blue), kv('mdi:clock-outline', T('Bygget', 'Built'), b.bygget ? new Date(b.bygget).toLocaleString() : '–'), kv('mdi:hexagon-outline', 'Homey', `${(R.homey || {}).navn || '–'} · ${(R.homey || {}).versjon || '–'} · ${(R.homey || {}).via || ''}`, C.teal)].join(''))}
+        ${ui.sec(T('Hjemmealarm', 'Home Alarm'))}${ui.group([kv('mdi:shield-home-outline', T('Appen installert', 'App installed'), ja(A.app_installert), A.status_hentet ? C.green : C.orange), kv('mdi:download-network-outline', T('Status hentet', 'Status fetched'), A.status_hentet ? `${ja(true)} · ${A.modus || '–'}` : `${ja(false)}${A.feil ? ' · ' + A.feil : ''}`), kv('mdi:view-dashboard-outline', T('Panel', 'Panel'), (A.panel || []).map((p) => `${p.id} = ${p.tilstand}${p.mangler ? ' (' + p.mangler + ')' : ''}`).join(', ') || T('ingen', 'none'))].join(''))}
+        ${ui.sec(T('Kamera', 'Camera'))}${ui.group([kv('mdi:cctv', T('UniFi Protect installert', 'UniFi Protect installed'), ja(K.unifi_installert), (K.entiteter || []).length ? C.green : C.orange), kv('mdi:devices', T('Kamera-enheter fra Homey', 'Camera devices from Homey'), (K.enheter || []).map((d) => `${d.navn} (${d.app || '?'}, ${d.klasse}, ${d.bilder.length} bilde)`).join(', ') || T('ingen', 'none')), kv('mdi:camera-outline', T('Kameraer i appen', 'Cameras in the app'), (K.entiteter || []).join(', ') || T('ingen', 'none'))].join(''))}
+        ${ui.sec(T('Apper', 'Apps'))}${ui.group(kv('mdi:puzzle-outline', ap.tilgang ? T(`${ap.antall} apper`, `${ap.antall} apps`) : T('Ingen tilgang til applisten', 'No access to the app list'), ap.tilgang ? (ap.liste || []).join(', ') : (ap.fra_enheter || []).join(', '), ap.tilgang ? C.green : C.orange))}
+        ${ui.sec(T(`Siste feil · ${(R.feil || []).length}`, `Recent errors · ${(R.feil || []).length}`))}${feil ? ui.group(feil) : ui.empty('mdi:check-circle-outline', T('Ingen feil registrert', 'No errors recorded'))}`;
+    },
+    act(c, a) {
+      const R = window.kiHomeyRapport ? window.kiHomeyRapport() : null; if (!R) return undefined;
+      const txt = '```json\n' + JSON.stringify(R, null, 2) + '\n```';
+      const done = () => { M.haptic('success'); M.toast(T('Rapporten er kopiert', 'Report copied')); };
+      if (a === 'dbg-copy') return navigator.clipboard ? navigator.clipboard.writeText(txt).then(done, () => M.toast(T('Kunne ikke kopiere', 'Could not copy'), { type: 'error' })) : diagShare(R, 'KI MSH-feilsøking');
+      if (a === 'dbg-share') { M.haptic('light'); return navigator.share ? navigator.share({ title: 'KI MSH-feilsøking', text: txt }).catch(() => null) : diagShare(R, 'KI MSH-feilsøking'); }
+      if (a === 'dbg-clear') { if (window.kiDebugLog) window.kiDebugLog.length = 0; M.haptic('light'); c.render(); }
+      return undefined;
+    },
+  });
   M.ha.page('homey-diag', {
     title: () => T('Enhetsdata', 'Device data'),
     sub: () => T('Trykk på en enhet for å dele dataene', 'Tap a device to share its data'),

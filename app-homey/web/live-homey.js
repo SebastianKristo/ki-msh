@@ -34,12 +34,32 @@ export const normUrl = (u) => {
 const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg || 'timeout')), ms))]);
 
 // REST mot Homey (fetch går via CapacitorHttp i appen, så CORS og http-adresser er ikke et problem)
+// Fiks 70.34 · Feilsøking: siste feil (API-kall som feilet, JS-feil, avviste løfter) og hvilket bygg som kjører.
+// Vises og kopieres fra Innstillinger → Homey → Feilsøking (window.kiHomeyDiag().rapport).
+/* global __KI_BUILD__ */
+export const BUILD = typeof __KI_BUILD__ !== 'undefined' ? __KI_BUILD__ : { versjon: 'dev', commit: '', bygget: '' };
+const DLOG = [];
+export function dlog(kind, msg, extra) {
+  try {
+    DLOG.unshift({ t: new Date().toISOString(), kind, msg: String(msg == null ? '' : msg).slice(0, 400), ...(extra || {}) });
+    if (DLOG.length > 80) DLOG.length = 80;
+  } catch (e) { /* */ }
+}
+if (typeof window !== 'undefined') {
+  window.kiDebugLog = DLOG;
+  window.addEventListener('error', (e) => dlog('js', (e && e.message) || 'Feil', { fil: e && e.filename ? String(e.filename).split('/').slice(-2).join('/') + ':' + e.lineno : undefined }));
+  window.addEventListener('unhandledrejection', (e) => { const r = e && e.reason; dlog('promise', (r && (r.message || r)) || 'Avvist', r && r.stack ? { stack: String(r.stack).split('\n').slice(0, 4).join(' | ') } : undefined); });
+  const ce = console.error.bind(console);
+  console.error = (...a) => { dlog('console', a.map((x) => (x && x.message) || (typeof x === 'object' ? (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })() : String(x))).join(' ')); ce(...a); };
+}
+
 export async function api(url, token, method, path, body) {
   const r = await withTimeout(fetch(url + '/api/' + path, {
     method,
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(body != null ? { 'Content-Type': 'application/json' } : {}) },
     body: body != null ? JSON.stringify(body) : undefined,
-  }), 15000, 'Homey svarer ikke');
+  }), 15000, 'Homey svarer ikke').catch((e) => { dlog('api', method + ' ' + String(path).split('?')[0], { feil: String((e && e.message) || e) }); throw e; });
+  if (!r.ok) dlog('api', method + ' ' + path.split('?')[0], { status: r.status });
   if (r.status === 401) throw new InvalidAuth('API-nøkkelen ble ikke godtatt');
   if (r.status === 403) { const e = new Error('Mangler tilgang: ' + path); e.code = 403; throw e; }
   if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + path);
@@ -1826,7 +1846,8 @@ export async function connect(onChange, opts) {
     try {
       const s0 = await call('GET', 'app/' + id + '/status');
       raw.alarmStatus = s0 && typeof s0 === 'object' ? s0 : null; alarmMiss = 0;
-    } catch (e) { if (e instanceof InvalidAuth) return; alarmMiss = Date.now(); if (!raw.alarmStatus) return; raw.alarmStatus = null; }
+      raw.alarmErr = null;
+    } catch (e) { raw.alarmErr = String((e && e.message) || e); if (e instanceof InvalidAuth) return; alarmMiss = Date.now(); if (!raw.alarmStatus) return; raw.alarmStatus = null; }
     rebuild(); onChange && onChange();
   };
   raw.alarmMode = async (mode) => {
@@ -1850,7 +1871,37 @@ export async function connect(onChange, opts) {
     return { ok: !raw.haPos.err, error: raw.haPos.err, persons: raw.haPos.persons.length, zones: raw.haPos.zones.length };
   };
   // Fiks 70.24: feilsøking – rå enhetsdata (app, klasse, capabilities, bilder) som brukeren kan kopiere/dele fra Innstillinger
+  // Fiks 70.34: rapport = det som trengs for å feilsøke (bygg, tilkobling, alarm, kamera, apper, siste feil) – uten nøkler
+  const rapport = () => {
+    const devs = vals(raw.devices), st = model.states, dom = {};
+    Object.keys(st).forEach((e) => { const d = e.split('.')[0]; dom[d] = (dom[d] || 0) + 1; });
+    const appIds = raw.apps ? Object.keys(raw.apps) : null;
+    const camDevs = devs.filter((d) => d.class === 'camera' || UNIFI_APP.test(appOf(d)) || vals(d.images).length);
+    return {
+      bygg: BUILD,
+      enhet: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      språk: (typeof localStorage !== 'undefined' && localStorage.getItem('ki-lang')) || '',
+      homey: { navn: auth.name || '', versjon: auth.version || null, innlogging: auth.kind || '', via: auth.remote && url === auth.remote ? 'sky (fjerntilgang)' : 'lokalt', lagret: homeys().length },
+      apper: appIds ? { tilgang: true, antall: appIds.length, liste: appIds.sort() } : { tilgang: false, merk: 'Mangler tilgang til applisten (homey.app.readonly) – appene gjettes fra enhetene', fra_enheter: [...new Set(devs.map(appOf).filter(Boolean))].sort() },
+      entiteter: dom,
+      alarm: {
+        app_installert: appIds ? appIds.includes('no.kristo.alarm') : 'ukjent',
+        status_hentet: !!raw.alarmStatus,
+        modus: raw.alarmStatus ? raw.alarmStatus.mode : null,
+        feil: raw.alarmErr || null,
+        panel: Object.keys(st).filter((e) => e.startsWith('alarm_control_panel.')).map((e) => ({ id: e, tilstand: st[e].state, kilde: st[e].attributes && st[e].attributes.kilde, mangler: st[e].attributes && st[e].attributes.mangler })),
+      },
+      kamera: {
+        unifi_installert: appIds ? appIds.some((i) => UNIFI_APP.test(i)) : 'ukjent',
+        enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
+        entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
+      },
+      feil: DLOG.slice(0, 40),
+    };
+  };
+  if (typeof window !== 'undefined') window.kiHomeyRapport = rapport;
   if (typeof window !== 'undefined') window.kiHomeyDiag = () => ({
+    rapport: rapport(),
     homey: { versjon: (auth && auth.version) || null, tid: new Date().toISOString() },
     apper: raw.apps ? Object.keys(raw.apps) : [],
     soner: vals(raw.zones).map((z) => ({ id: z.id, navn: z.name, parent: z.parent })),
