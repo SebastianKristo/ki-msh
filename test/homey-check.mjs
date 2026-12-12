@@ -275,10 +275,10 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.addInitScript(() => window.addEventListener('message', (e) => { if (e.data && e.data.kiReady) window.__kiPops = e.data.pops.map((x) => x.hash); }));
   await page.goto(`http://localhost:${port}/index.html`);
   await page.waitForSelector('[data-a="next"]');
-  ok(await page.locator('text=Velkommen hjem').count() === 1 && await page.locator('text=Prøv demo uten Homey').count() === 1, 'onboarding: velkomst');
-  await page.click('[data-a="lang"][data-l="en"]');
-  ok(await page.locator('text=Welcome home').count() === 1, 'onboarding: språkvalg (engelsk)');
-  await page.click('[data-a="lang"][data-l="no"]');
+  ok(await page.locator('text=Velkommen hjem').count() === 1 && await page.locator('text=Prøv demo').count() === 1 && await page.locator('[data-a="lang"]').count() === 0, 'onboarding: velkomst (språket følger telefonen, ingen egen velger – Fiks 70.28)');
+  await page.evaluate(() => { localStorage.setItem('ki-lang', 'en'); }); await page.reload(); await page.waitForSelector('[data-a="next"]');
+  ok(await page.locator('text=Welcome home').count() === 1, 'onboarding: engelsk når språket er engelsk');
+  await page.evaluate(() => { localStorage.setItem('ki-lang', 'no'); }); await page.reload(); await page.waitForSelector('[data-a="next"]');
   await page.click('[data-a="next"]');
   await page.fill('#url', 'homey.test');
   await page.click('[data-a="address"]');
