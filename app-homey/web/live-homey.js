@@ -333,6 +333,23 @@ const KI_SETT = [
   ['input_number.ki_vvb_maks_dager', 'hus', 'vvb.maksDager', 'num', 'Hard legionellafrist', 1, 21, 1, 'd'],
   ['input_datetime.ki_vvb_vindu_start', 'hus', 'vvb.vinduStart', 'time', 'Vindu starter'],
   ['input_datetime.ki_vvb_klar_innen', 'hus', 'vvb.klarInnen', 'time', 'Ferdig innen'],
+  // Fiks 70.37: resten av berederens og håndklevarmerens innstillinger (KI Energi /husinnstillinger → vvb / hanklevarmer)
+  ['input_boolean.ki_vvb_prisstyring', 'hus', 'vvb.prisstyring', 'bool', 'Prisstyring'],
+  ['input_boolean.ki_vvb_alltid_pa', 'hus', 'vvb.alltidPa', 'bool', 'Alltid på'],
+  ['input_boolean.ki_vvb_folg_spotpris', 'hus', 'vvb.folgSpotpris', 'bool', 'Følg spotpris'],
+  ['input_boolean.ki_vvb_legionella_aktiv', 'hus', 'vvb.legionellaAktiv', 'bool', 'Legionellasikring'],
+  ['input_number.vvb_billigste_timer_dogn', 'hus', 'vvb.billigsteTimer', 'num', 'Antall billige timer', 0, 24, 1, 't'],
+  ['input_number.ki_vvb_metning_minutter', 'hus', 'vvb.metningMinutter', 'num', 'Metning etter', 1, 60, 1, 'min'],
+  ['input_number.ki_vvb_metning_terskel_w', 'hus', 'vvb.terskelW', 'num', 'Metningsterskel', 10, 1000, 10, 'W'],
+  ['input_number.ki_vvb_maks_min_uten_effekt', 'hus', 'vvb.maksMinUtenEffekt', 'num', 'Maks minutter uten effekt', 1, 60, 1, 'min'],
+  ['input_number.ki_vvb_maks_oppvarming_min', 'hus', 'vvb.maksOppvarmingMin', 'num', 'Maks oppvarmingstid', 30, 1440, 10, 'min'],
+  ['input_number.ki_vvb_effekt_kw', 'hus', 'vvb.nominellKw', 'num', 'Berederens effekt', 0.5, 6, 0.1, 'kW'],
+  ['input_boolean.ki_styr_hanklevarmer', 'hus', 'hanklevarmer.styr', 'bool', 'KI styrer håndklevarmeren'],
+  ['input_datetime.ki_hanklevarmer_morgen_start', 'hus', 'hanklevarmer.morgenStart', 'time', 'Morgen fra'],
+  ['input_datetime.ki_hanklevarmer_morgen_slutt', 'hus', 'hanklevarmer.morgenSlutt', 'time', 'Morgen til'],
+  ['input_datetime.ki_hanklevarmer_kveld_start', 'hus', 'hanklevarmer.kveldStart', 'time', 'Kveld fra'],
+  ['input_datetime.ki_hanklevarmer_kveld_slutt', 'hus', 'hanklevarmer.kveldSlutt', 'time', 'Kveld til'],
+  ['input_number.ki_hanklevarmer_fukt_minutter', 'hus', 'hanklevarmer.etterMin', 'num', 'På etter badet', 10, 240, 5, 'min'],
   // Fiks 70.26: KI Energi-appens egne varslingsvalg (husinnstillinger.varsler) → brytere i Innstillinger → Strøm (platform ki_energi,
   // ID med «varsel»). Appen varsler alltid om legionella, bereder ikke klar, feil, borte/hjemme – de har ingen bryter.
   ['input_boolean.ki_varsel_hjemkomst', 'hus', 'varsler.hjemkomst', 'bool', 'Hjemkomst'],
@@ -340,6 +357,8 @@ const KI_SETT = [
   ['input_boolean.ki_varsel_ferie', 'hus', 'varsler.ferie', 'bool', 'Ferie'],
   ['input_boolean.ki_helgemodus', 'husdata', 'borte', 'bool', 'Bortemodus'],
 ];
+const kiT2 = (no, en) => (typeof window !== 'undefined' && window.kiT ? window.kiT(no, en) : no);
+const ZAPTEC_APP = /^com\.zaptec$/; // Fiks 70.38: Zaptec-laderen (Go, Go 2, Home, Pro)
 const ROBOROCK_APP = /roborock/i; // be.functor.roborock (og andre Roborock-apper)
 const APPLE_APP = /basmilius\.apple/i; // Apple TV & HomePod (com.basmilius.apple)
 const UNIFI_APP = /unifiprotect|ubnt/i; // UniFi Protect (com.ubnt.unifiprotect)
@@ -554,7 +573,7 @@ export function buildModel(raw, ids, now) {
     const area = zArea[d.zone] || null, dn = d.name || 'Enhet', ds = slug(d.name);
     const unavail = d.available === false || d.ready === false;
     const lc = (list) => iso(Math.max(0, ...list.map((c) => (co[c] && co[c].lastUpdated ? new Date(co[c].lastUpdated).valueOf() : 0))) || null);
-    devices[d.id] = { id: d.id, name: dn, name_by_user: null, area_id: area, manufacturer: (String(d.driverId || d.driverUri || '').split(':')[2] || 'Homey'), model: String(d.driverId || '').split(':').pop() || d.class, via_device_id: null, entry_type: null, labels: [], homey_class: d.class };
+    devices[d.id] = { id: d.id, name: dn, name_by_user: null, area_id: area, manufacturer: (() => { const ap = appOf(d); return ap ? ((raw.apps && raw.apps[ap] && raw.apps[ap].name) || ap) : 'Homey'; })(), model: (() => { const m = String(d.driverId || '').split(':').pop() || d.class || ''; const t = m.replace(/[_-]+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; })(), via_device_id: null, entry_type: null, labels: [], homey_class: d.class };
     const reg = { device_id: d.id, area_id: area };
     const dom = primaryDomain(d);
     const S = (state) => (unavail ? 'unavailable' : state);
@@ -614,6 +633,9 @@ export function buildModel(raw, ids, now) {
         if (egen) a.status = v(egen);
         st = { cleaning: 'cleaning', spot_cleaning: 'cleaning', docked: 'docked', charging: 'docked', stopped: 'idle', returning: 'returning', error: 'error' }[vs] || (v('onoff') ? 'cleaning' : 'docked');
         Object.assign(a, { battery_level: v('measure_battery'), status: a.status || vs, supported_features: 1 | 4 | 8 | 16 | 8192 | 4096 }); pcaps = ['vacuumcleaner_state', 'onoff'];
+        // Fiks 70.37: rommene fra appens «rengjør rom»-flowkort (autocomplete) → attributtet rooms [{id, name}]
+        const VR = raw.vacRooms && raw.vacRooms[d.id];
+        if (VR && VR.rooms && VR.rooms.length) a.rooms = VR.rooms.map((r) => ({ id: r.id, name: r.name }));
       } else if (dom === 'media_player') {
         st = has('onoff') && v('onoff') === false ? 'off' : has('speaker_playing') ? (v('speaker_playing') ? 'playing' : 'paused') : 'on';
         Object.assign(a, {
@@ -691,6 +713,20 @@ export function buildModel(raw, ids, now) {
     });
   });
 
+  // Fiks 70.37: uregulert effekt, VVB-reservert og målekilde fra appens /motor når den gir dem (navn som HA-integrasjonen)
+  const kiMotorEkstra = (a, M0) => {
+    if (!M0 || typeof M0 !== 'object') return;
+    const b = M0.budsjett || {}, num = (x) => (typeof x === 'number' && isFinite(x) ? x : null), f = (k) => num(b[k]) != null ? b[k] : num(M0[k]);
+    if (f('uregulert_kw') != null) a.uregulert_kw = f('uregulert_kw');
+    // KI Energi 0.8.2: reservert_kw (toppnivå) og budsjett.igjen (kWh) – de eldre navnene leses fortsatt
+    const res = f('vvb_reservert_kw') != null ? f('vvb_reservert_kw') : f('reservert_kw'); if (res != null) a.vvb_reservert_kw = res;
+    const ig = f('igjen_kwh') != null ? f('igjen_kwh') : num(b.igjen); if (ig != null) a.igjen_kwh = Math.round(ig * 1000) / 1000;
+    // Målekilde: /status maaler.kilde (register | effekt | ingen) + time.kvalitet → tekst til Timesmåler-raden
+    const S0 = raw.kiStatus || {}, ma = S0.maaler || {}, kv = (S0.time || {}).kvalitet;
+    const T2 = (n, e) => (typeof window !== 'undefined' && window.kiT ? window.kiT(n, e) : n);
+    const mk = b.malekilde || M0.malekilde || (ma.kilde === 'register' ? T2('kWh-telleren', 'The kWh meter') + (ma.register ? ' (' + ma.register + ')' : '') : ma.kilde === 'effekt' ? T2('Effektmålingen', 'The power reading') : ma.kilde === 'ingen' ? T2('Måleren gir ingen verdier', 'The meter gives no values') : '');
+    if (mk) a.malekilde = String(mk) + (kv && !b.malekilde && !M0.malekilde ? T2(' · timen ', ' · hour ') + ({ malt: T2('målt', 'measured'), estimert: T2('estimert', 'estimated'), mangler: T2('mangler', 'missing'), 'fra effekten': T2('regnet fra effekten', 'from the power reading') }[kv] || kv) : '');
+  };
   // KI Energi-appen (no.kristo.kienergi, «Energimotor»): Klima-kortet leser sensor.ki_energi_status som i HA-integrasjonen.
   // Bygges av motorens egne verdier – statusteksten (lib/sensorer.js STATUSTEKST) tilbake til sonen, og tillatt/forventet
   // effekt regnet som motoren selv gjør (lib/motor.js: igjen / timer igjen, kuttet ved timegrensen).
@@ -708,11 +744,13 @@ export function buildModel(raw, ids, now) {
       const a = { friendly_name: 'KI Energi Status', icon: 'mdi:flash', minutter_igjen: Math.floor(min) };
       if (grense != null) a.grense_kwh = grense;
       if (brukt != null) a.forbrukt_kwh = brukt;
+      if (grense != null && brukt != null) a.igjen_kwh = r3(Math.max(0, grense - brukt)); // Fiks 70.37
       if (grense != null && brukt != null) a.tillatt_effekt_kw = r3(Math.min(Math.max(0, grense - brukt) / Math.max(t, 0.25), grense));
       if (fv != null && brukt != null && t > 0.01) a.forventet_effekt_kw = r3(Math.max(0, fv - brukt) / t);
       if (n('ki_ledig_effekt') != null) a.ledig_kw = n('ki_ledig_effekt');
       if (v('ki_motor_forklaring')) a.forklaring = v('ki_motor_forklaring');
       if (v('ki_modus')) a.modus = v('ki_modus');
+      kiMotorEkstra(a, raw.kiMotor); // Fiks 70.37
       const when = iso(Math.max(0, ...Object.values(co).map((c) => (c && c.lastUpdated ? new Date(c.lastUpdated).valueOf() : 0))) || null);
       put('sensor.ki_energi_status', { state: m.available === false ? 'unavailable' : sone, attributes: a, last_changed: when, last_updated: when },
         { device_id: m.id, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'device', id: m.id, cap: 'ki_motor_status' });
@@ -724,11 +762,13 @@ export function buildModel(raw, ids, now) {
       if (num(b.grense) != null) a.grense_kwh = b.grense;
       if (num(b.forbrukt) != null) a.forbrukt_kwh = b.forbrukt;
       if (num(b.tillatt_kw) != null) a.tillatt_effekt_kw = b.tillatt_kw;
+      if (num(b.igjen_kwh) != null) a.igjen_kwh = b.igjen_kwh; else if (num(b.grense) != null && num(b.forbrukt) != null) a.igjen_kwh = Math.round(Math.max(0, b.grense - b.forbrukt) * 1000) / 1000; // Fiks 70.37
       if (num(M0.forventet_kw) != null) a.forventet_effekt_kw = M0.forventet_kw;
       if (num(M0.forventet_time_kwh) != null) a.forventet_kwh = M0.forventet_time_kwh;
       if (num(M0.ledig_kw) != null) a.ledig_kw = M0.ledig_kw;
       if (M0.forklaring) a.forklaring = M0.forklaring;
       if (M0.skygge) a.skyggemodus = true;
+      kiMotorEkstra(a, M0); // Fiks 70.37
       if (raw.kiHus && raw.kiHus.modus) a.modus = raw.kiHus.modus;
       put('sensor.ki_energi_status', { state: M0.aktiv === false ? 'av' : String(M0.status || 'unknown'), attributes: a, last_changed: when, last_updated: when },
         { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'kienergi', id: 'motor', cap: '' });
@@ -800,10 +840,14 @@ export function buildModel(raw, ids, now) {
       if (pris != null) {
         // Timepriser: spot inkl. mva + det som kommer i tillegg nå (nettleie, fastledd, støtte) – med Norgespris er kraften fast
         const add = num(P0.spot) != null ? pris - P0.spot : 0, mva = num(raw.kiPriser && raw.kiPriser.mva) != null ? raw.kiPriser.mva : 0.25;
-        const tim = ((raw.kiPriser && raw.kiPriser.timer) || []).map((x) => ({ start: x.start, end: new Date(new Date(x.start).valueOf() + 3600e3).toISOString(), value: P0.norgespris_aktiv ? pris : Math.round(((x.spot_eks_mva || 0) * (1 + mva) + add) * 10000) / 10000 }));
+        // Fiks 70.37: /priser gir timene fra NÅ – ta vare på tidligere timer i dag (raw.kiPrisMem), og gi kortet 24 timer på plass
+        const mem = raw.kiPrisMem = raw.kiPrisMem || {}, dg = new Date(); dg.setHours(0, 0, 0, 0);
+        ((raw.kiPriser && raw.kiPriser.timer) || []).forEach((x) => { if (x && x.start && typeof x.spot_eks_mva === 'number') mem[new Date(x.start).toISOString()] = x.spot_eks_mva; });
+        Object.keys(mem).forEach((k) => { if (Date.parse(k) < dg.valueOf() - 864e5) delete mem[k]; });
+        const tim = Object.keys(mem).sort().map((k) => ({ start: k, spot_eks_mva: mem[k] })).map((x) => ({ start: x.start, end: new Date(new Date(x.start).valueOf() + 3600e3).toISOString(), value: P0.norgespris_aktiv ? pris : Math.round(((x.spot_eks_mva || 0) * (1 + mva) + add) * 10000) / 10000 }));
         const d0 = new Date(); d0.setHours(0, 0, 0, 0); const d1 = d0.valueOf() + 864e5, d2 = d1 + 864e5;
         const today = tim.filter((x) => { const v = new Date(x.start).valueOf(); return v >= d0.valueOf() && v < d1; }), tomorrow = tim.filter((x) => { const v = new Date(x.start).valueOf(); return v >= d1 && v < d2; });
-        put('sensor.ki_energi_strompris', { state: String(pris), attributes: { friendly_name: 'Strømpris', unit_of_measurement: 'NOK/kWh', currency: 'NOK', icon: 'mdi:cash', raw_today: today, raw_tomorrow: tomorrow, today: today.map((x) => x.value), tomorrow: tomorrow.map((x) => x.value), tomorrow_valid: tomorrow.length > 0, spot: num(P0.spot), norgespris_aktiv: !!P0.norgespris_aktiv, strompris: num(P0.strompris), total: num(P0.total) }, last_changed: t0, last_updated: t0 }, reg('strompris'), ix);
+        put('sensor.ki_energi_strompris', { state: String(pris), attributes: { friendly_name: 'Strømpris', unit_of_measurement: 'NOK/kWh', currency: 'NOK', icon: 'mdi:cash', raw_today: today, raw_tomorrow: tomorrow, today: Array.from({ length: 24 }, (_, h) => { const x = today.find((y) => new Date(y.start).getHours() === h); return x ? x.value : null; }), tomorrow: tomorrow.length ? Array.from({ length: 24 }, (_, h) => { const x = tomorrow.find((y) => new Date(y.start).getHours() === h); return x ? x.value : null; }) : [], tomorrow_valid: tomorrow.length > 0, spot: num(P0.spot), norgespris_aktiv: !!P0.norgespris_aktiv, strompris: num(P0.strompris), total: num(P0.total) }, last_changed: t0, last_updated: t0 }, reg('strompris'), ix);
       }
       const kr = (id, v, nm, k) => { if (num(v) != null) put(id, { state: String(v), attributes: { friendly_name: nm, unit_of_measurement: 'NOK', device_class: 'monetary', state_class: 'total' }, last_changed: t0, last_updated: t0 }, reg(k), ix); };
       kr('sensor.ki_energi_kostnad_i_dag', dag.kostnad_kr, 'Strøm i dag', 'kostnad_i_dag');
@@ -877,6 +921,23 @@ export function buildModel(raw, ids, now) {
     }
   }
 
+  // Fiks 70.37: håndklevarmeren fra KI Energi (/husinnstillinger → hanklevarmer, /hus → hanklevarmer) → sensor.ki_hanklevarmer
+  // som HA-integrasjonen: bryter (entiteten), på/av, forklaring, i_vindu og effekt. Tidene/KI styrer er hjelperne i KI_SETT.
+  {
+    const hi = raw.kiHusInnst && raw.kiHusInnst.hanklevarmer, hb = raw.kiHus && raw.kiHus.hanklevarmer;
+    if (hi && typeof hi === 'object' && !states['sensor.ki_hanklevarmer']) {
+      const en = hi.bryter && hi.bryter.enhet, kp = (hi.bryter && hi.bryter.kap) || 'onoff';
+      const eid0 = en ? (Object.keys(index).find((e) => index[e] && index[e].kind === 'device' && index[e].id === en && index[e].cap === kp) || Object.keys(index).find((e) => index[e] && index[e].kind === 'device' && index[e].id === en) || '') : '';
+      const dv = en && raw.devices[en], cv = dv && dv.capabilitiesObj && dv.capabilitiesObj[kp], pa = hb ? !!hb.paa : !!(cv && cv.value);
+      const pw = dv && dv.capabilitiesObj && dv.capabilitiesObj.measure_power ? Number(dv.capabilitiesObj.measure_power.value) : Number(hi.nominellKw) * 1000;
+      const hm = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+      const nd = new Date(), nm = nd.getHours() * 60 + nd.getMinutes(), inn = (x, y) => { const f = hm(x), t = hm(y); return f != null && t != null && (f <= t ? nm >= f && nm < t : nm >= f || nm < t); };
+      const t0 = new Date().toISOString();
+      put('sensor.ki_hanklevarmer', { state: pa ? 'pa' : 'av', attributes: { friendly_name: 'Håndklevarmer', icon: 'mdi:heating-coil', bryter: eid0, effekt_w: isFinite(pw) ? pw : null,
+        forklaring: hb && hb.grunn ? hb.grunn : !en ? '' : hi.styr === false ? 'KI styrer ikke håndklevarmeren' : 'Venter på neste vindu', i_vindu: inn(hi.morgenStart, hi.morgenSlutt) || inn(hi.kveldStart, hi.kveldSlutt), onsket: hb ? !!hb.onsket : null },
+        last_changed: t0, last_updated: t0 }, { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_hanklevarmer' }, { kind: 'kienergi', id: 'hanklevarmer', cap: '' });
+    }
+  }
   // Fiks 70.13: KI Energi-appens varmtvannsbereder (GET /api/app/no.kristo.kienergi/hus → bereder) → de samme entitetene
   // som HA-integrasjonen gir Klima-kortets VVB-del: sensor.ki_bereder (status + attributter), sensor.ki_vvb_forklaring,
   // sensor.ki_vvb_dager_siden_siste_syklus og binary_sensor.ki_vvb_boost_aktiv. Bryteren = enheten i husinnstillingene
@@ -904,6 +965,28 @@ export function buildModel(raw, ids, now) {
       put('sensor.ki_vvb_dager_siden_siste_syklus', { state: B.dager_siden_varm == null ? 'unknown' : String(B.dager_siden_varm), attributes: { friendly_name: 'Dager siden berederen var varm', unit_of_measurement: 'd', state_class: 'measurement' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_dager_siden_siste_syklus'), { kind: 'kienergi', id: 'bereder', cap: '' });
       const LEG = { sikret: 'Sikret', bor_varmes: 'Bør varmes', forfalt: 'Forfalt' };
       put('sensor.ki_vvb_legionella_status', { state: legAv ? 'Av' : LEG[B.legionella] || (B.legionella_ok ? 'Sikret' : 'unknown'), attributes: { friendly_name: 'Legionella', tekst: B.legionella_tekst || '' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_legionella_status'), { kind: 'kienergi', id: 'bereder', cap: '' });
+      // Fiks 70.37: vindu, metning, billige timer og neste frist (Oppvarmingsvindu-, Prisstyring- og Legionella-delene)
+      {
+        const hm = (t, d) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : d; };
+        const fra = hm(vi.vinduStart || (/(?:vindu åpner|vinduet åpner) kl\. (\d{1,2}:\d{2})/i.exec(String(B.forklaring || '')) || [])[1], 22 * 60), til = hm(vi.klarInnen || B.frist, 5 * 60);
+        const nd = new Date(), nm = nd.getHours() * 60 + nd.getMinutes(), mellom = (x) => (fra <= til ? x >= fra && x < til : x >= fra || x < til);
+        const bs = (eid, on, navn, ex) => put(eid, { state: on ? 'on' : 'off', attributes: { friendly_name: navn, ...(ex || {}) }, last_changed: now0, last_updated: now0 }, reg(eid.split('.')[1]), { kind: 'kienergi', id: 'bereder', cap: '' });
+        bs('binary_sensor.ki_vvb_i_vindu', mellom(nm), 'Oppvarmingsvindu');
+        bs('binary_sensor.ki_vvb_ferdig_i_vinduet', /ferdig for i natt/i.test(String(B.status || '')), 'Ferdig i vinduet');
+        bs('binary_sensor.ki_vvb_mettet', !!B.mettet, 'Mettet');
+        bs('binary_sensor.ki_vvb_ingen_respons', /svarer ikke/i.test(String(B.status || '')), 'Bereder svarer ikke');
+        const BT = (B.billige_timer || []).map(Number), h0 = nd.getHours();
+        bs('binary_sensor.ki_vvb_billig_time_na', BT.includes(h0), 'Billig time nå');
+        const P0 = (raw.kiStatus && raw.kiStatus.pris) || {}, mva = raw.kiPriser && typeof raw.kiPriser.mva === 'number' ? raw.kiPriser.mva : 0.25;
+        const pt = {}; ((raw.kiPriser && raw.kiPriser.timer) || []).forEach((x) => { const d = new Date(x.start); if (d.toDateString() === nd.toDateString() && typeof x.spot_eks_mva === 'number') (pt[d.getHours()] = pt[d.getHours()] || []).push(x.spot_eks_mva * (1 + mva)); });
+        const doegn = Array.from({ length: 24 }, (_, t) => ({ t, pris: pt[t] ? Math.round((pt[t].reduce((x, y) => x + y, 0) / pt[t].length) * 1000) / 1000 : null, valgt: BT.includes(t), vindu: mellom(t * 60), naa: t === h0 }));
+        put('sensor.ki_vvb_billige_timer', { state: String(BT.length), attributes: { friendly_name: 'Billige timer', doegn, timer: BT, har_priser: Object.keys(pt).length > 0, norgespris: !!P0.norgespris_aktiv,
+          metode: vi.alltidPa ? 'Alltid på.' : P0.norgespris_aktiv ? 'Norgespris: vinduet med billigst nettleie.' : vi.folgSpotpris ? 'De billigste timene fram til fristen.' : 'Hele vinduet.', antall_kandidater: Object.keys(pt).length }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_billige_timer'), { kind: 'kienergi', id: 'bereder', cap: '' });
+        if (B.sist_varm && vi.maksDager != null) a.neste_frist = new Date(Date.parse(B.sist_varm) + Number(vi.maksDager) * 864e5).toISOString();
+        if (B.behov_min != null) put('sensor.ki_vvb_oppvarming_minutter', { state: String(B.behov_min), attributes: { friendly_name: 'Oppvarmingstid', unit_of_measurement: 'min' }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_oppvarming_minutter'), { kind: 'kienergi', id: 'bereder', cap: '' });
+        a.reservert_kw = raw.kiMotor && typeof raw.kiMotor.reservert_kw === 'number' ? raw.kiMotor.reservert_kw : null;
+        states['sensor.ki_bereder'] && Object.assign(states['sensor.ki_bereder'].attributes, { neste_frist: a.neste_frist, reservert_kw: a.reservert_kw });
+      }
       put('binary_sensor.ki_vvb_boost_aktiv', { state: B.boost_til ? 'on' : 'off', attributes: { friendly_name: 'Boost aktiv', ...(B.boost_til ? { til: B.boost_til } : {}) }, last_changed: now0, last_updated: now0 }, reg('ki_vvb_boost_aktiv'), { kind: 'kienergi', id: 'bereder', cap: '' });
     } else {
       // Fiks 70.13: /hus svarer ikke (eldre app/ingen tilgang) → Energimotorens egne bereder-capabilities
@@ -930,17 +1013,21 @@ export function buildModel(raw, ids, now) {
       const co = u.capabilitiesObj, v = (c) => (co[c] ? co[c].value : null), un = u.available === false;
       const lu = (c) => iso(co[c] && co[c].lastUpdated);
       const tid = (t) => {
-        const m = /(i\s*dag|i\s*morgen|today|tomorrow)\D*(\d{1,2})[:.](\d{2})/i.exec(String(t || ''));
+        const m = /(i\s*dag|i\s*morgen|today|tomorrow)\D*(\d{1,2})[:.](\d{2})(\s*[ap]\.?\s*m)?/i.exec(String(t || ''));
         if (!m) return 'unknown';
-        const d = new Date(); d.setHours(Number(m[2]), Number(m[3]), 0, 0);
+        let hh = Number(m[2]) % (m[4] ? 12 : 24); if (m[4] && /p/i.test(m[4])) hh += 12;
+        const d = new Date(); d.setHours(hh, Number(m[3]), 0, 0);
         if (/morgen|tomorrow/i.test(m[1])) d.setDate(d.getDate() + 1);
         return d.toISOString();
       };
       const reg = (k) => ({ device_id: u.id, area_id: null, platform: 'ki_utelys', unique_id: 'ki_utelys_' + k });
       if (!states['switch.ki_utelys_auto']) put('switch.ki_utelys_auto', { state: un ? 'unavailable' : v('automation_enabled') ? 'on' : 'off', attributes: { friendly_name: 'KI Utelys Automatikk', icon: 'mdi:robot' }, last_changed: lu('automation_enabled'), last_updated: lu('automation_enabled') },
         reg('auto'), { kind: 'device', id: u.id, cap: 'automation_enabled', dom: 'switch', generic: true });
-      [['neste_paa', 'next_on', 'Neste tenning'], ['neste_av', 'next_off', 'Neste slukking']].forEach(([k, c, nm]) => {
-        if (!states['sensor.ki_utelys_' + k]) put('sensor.ki_utelys_' + k, { state: un ? 'unavailable' : tid(v(c)), attributes: { friendly_name: 'KI Utelys ' + nm, device_class: 'timestamp', tekst: v(c) }, last_changed: lu(c), last_updated: lu(c) }, reg(k), { kind: 'device', id: u.id, cap: c });
+      // Fiks 70.37: appens GET /status har prognosen med eksakte tidsstempler – den går foran teksten på enheten
+      const FC = raw.utelysStatus && Array.isArray(raw.utelysStatus.forecast) ? raw.utelysStatus.forecast : null;
+      const fc = (on) => { if (!FC) return null; const e = FC.find((x) => x && !!x.on === on && Number(x.t) > Date.now() - 60000); return e ? new Date(Number(e.t)).toISOString() : null; };
+      [['neste_paa', 'next_on', 'Neste tenning', true], ['neste_av', 'next_off', 'Neste slukking', false]].forEach(([k, c, nm, on]) => {
+        if (!states['sensor.ki_utelys_' + k]) put('sensor.ki_utelys_' + k, { state: un ? 'unavailable' : fc(on) || tid(v(c)), attributes: { friendly_name: 'KI Utelys ' + nm, device_class: 'timestamp', tekst: v(c) }, last_changed: lu(c), last_updated: lu(c) }, reg(k), { kind: 'device', id: u.id, cap: c });
       });
       if (!states['sensor.ki_utelys_status']) put('sensor.ki_utelys_status', { state: un ? 'unavailable' : v('onoff') ? 'på' : 'av', attributes: { friendly_name: 'KI Utelys Status', mork: v('is_dark'), lux: v('measure_luminance'), solhoyde: v('sun_altitude') }, last_changed: lu('onoff'), last_updated: lu('onoff') }, reg('status'), { kind: 'device', id: u.id, cap: 'onoff' });
     }
@@ -984,7 +1071,9 @@ export function buildModel(raw, ids, now) {
       T('number.tesla_charge_limit', 'measure_charge_limit_soc', num('measure_charge_limit_soc'), { n: 'ladegrense', a: { unit_of_measurement: '%', min: 50, max: 100, step: 1, mode: 'slider' } });
       T('sensor.tesla_time_to_full', 'measure_charge_minutes_to_full_charge', num('measure_charge_minutes_to_full_charge'), { n: 'tid til full', a: { unit_of_measurement: 'min', device_class: 'duration' } });
       // Lås som bryter (på = ULÅST, som HA-Tesla-brua og Tesla-popupens lock_inverted) – ikke lock.*, så husets lås-fliser/-lister ikke tar bilen
-      T('switch.tesla_doors_lock', 'car_doors_locked', V('car_doors_locked') == null ? 'unknown' : V('car_doors_locked') ? 'off' : 'on', { n: 'dører ulåst', a: { icon: V('car_doors_locked') ? 'mdi:car-key' : 'mdi:lock-open-variant' } }, { inv: true });
+      // Fiks 70.37: Homeys standard «locked» (true = låst) går foran car_doors_locked; verdien tolkes også som tekst/tall
+      const LK = capDev.locked ? 'locked' : 'car_doors_locked', lv = V(LK), lk = lv == null ? null : lv === true || lv === 1 || /^(true|1|locked|låst)$/i.test(String(lv));
+      T('switch.tesla_doors_lock', LK, lk == null ? 'unknown' : lk ? 'off' : 'on', { n: 'dører ulåst', a: { icon: lk ? 'mdi:car-key' : 'mdi:lock-open-variant', kilde: LK } }, { inv: true });
       T('switch.tesla_sentry_mode', 'car_sentry_mode', onf('car_sentry_mode'), { n: 'Sentry', a: { icon: 'mdi:cctv' } });
       T('switch.tesla_trunk_front', 'car_trunk_front', onf('car_trunk_front'), { n: 'frunk', a: { icon: 'mdi:car-select' } });
       T('switch.tesla_trunk_rear', 'car_trunk_rear', onf('car_trunk_rear'), { n: 'bagasjerom', a: { icon: 'mdi:bag-suitcase' } });
@@ -1010,6 +1099,40 @@ export function buildModel(raw, ids, now) {
       }
       const lat = V('measure_location_latitude'), lon = V('measure_location_longitude');
       if (lat != null && lon != null) T('device_tracker.tesla_location', 'measure_location_latitude', V('measure_location_distance_from_home') != null && Number(V('measure_location_distance_from_home')) < 0.1 ? 'home' : 'not_home', { n: 'posisjon', a: { latitude: lat, longitude: lon, source_type: 'gps', sted: V('location_name') || undefined } });
+    }
+  }
+
+  // Fiks 70.38 · Elbillader (Zaptec com.zaptec, og andre med klassen evcharger): HA-formen zaptec_<navn>_* så Tesla-popupen
+  // finner laderen (CHARGER_RX + charge_power / _charging) – start/stopp, ladeeffekt, status, kabel, strømgrense, ladeøkt.
+  {
+    const ZD = devs.filter((d) => ZAPTEC_APP.test(appOf(d)) || ((d.class === 'evcharger' || d.virtualClass === 'evcharger') && !isTesla(d)));
+    for (const d of ZD) {
+      const co = d.capabilitiesObj || {};
+      Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && e.device_id === d.id) { delete states[eid]; delete entities[eid]; delete index[eid]; } });
+      const nm = slug(d.name) || 'lader', base = /zaptec/.test(nm) || !ZAPTEC_APP.test(appOf(d)) ? nm : 'zaptec_' + nm;
+      const v = (c) => (co[c] ? co[c].value : null);
+      const Z = (dom, suf, c, state, attrs, ix) => {
+        if (!co[c]) return;
+        const lu = iso(co[c].lastUpdated);
+        put(dom + '.' + base + '_' + suf, { state: d.available === false ? 'unavailable' : state, attributes: { friendly_name: d.name + ' ' + attrs.n, ...attrs.a }, last_changed: lu, last_updated: lu },
+          { device_id: d.id, area_id: zArea[d.zone] || null, platform: ZAPTEC_APP.test(appOf(d)) ? 'zaptec' : 'homey', unique_id: d.id + '_' + c }, { kind: 'device', id: d.id, cap: c, ...(ix || {}) });
+      };
+      const n = (c, k = 1) => (v(c) == null || !isFinite(Number(v(c))) ? 'unknown' : String(Math.round(Number(v(c)) * k * 100) / 100));
+      const ST = { plugged_out: 'disconnected', plugged_in: 'connected', plugged_in_charging: 'charging', plugged_in_paused: 'complete', plugged_in_discharging: 'discharging', plugged_out_discharging: 'disconnected' };
+      Z('switch', 'charging', 'evcharger_charging', v('evcharger_charging') ? 'on' : 'off', { n: kiT2('lading', 'charging'), a: { icon: 'mdi:ev-station' } }, { generic: true });
+      Z('sensor', 'charge_power', 'measure_power', n('measure_power', 0.001), { n: kiT2('ladeeffekt', 'charging power'), a: { unit_of_measurement: 'kW', device_class: 'power', state_class: 'measurement' } });
+      Z('sensor', 'charger_state', 'evcharger_charging_state', ST[v('evcharger_charging_state')] || 'unknown', { n: kiT2('ladestatus', 'charging status'), a: { icon: 'mdi:ev-plug-type2', device_class: 'enum', options: Object.values(ST) } });
+      Z('binary_sensor', 'car_connected', 'alarm_generic.car_connected', v('alarm_generic.car_connected') ? 'on' : 'off', { n: kiT2('bil tilkoblet', 'car connected'), a: { device_class: 'plug' } });
+      Z('sensor', 'session_energy', 'meter_power.current_session', n('meter_power.current_session'), { n: kiT2('energi denne økta', 'session energy'), a: { unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' } });
+      Z('sensor', 'last_session_energy', 'meter_power.last_session', n('meter_power.last_session'), { n: kiT2('energi forrige økt', 'previous session energy'), a: { unit_of_measurement: 'kWh', device_class: 'energy' } });
+      Z('sensor', 'energy_year', 'meter_power', n('meter_power'), { n: kiT2('energi i år', 'energy this year'), a: { unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' } });
+      Z('number', 'current_limit', 'available_installation_current', n('available_installation_current'), { n: kiT2('strømgrense', 'current limit'), a: { unit_of_measurement: 'A', min: 0, max: 40, step: 1, mode: 'slider', icon: 'mdi:current-ac' } }, { generic: true });
+      const MO = [['0', kiT2('Standard', 'Default')], ['16', kiT2('Planlagt', 'Scheduled')], ['4', kiT2('Automatisk', 'Automatic')]];
+      const mo = MO.find((m) => m[0] === String(v('charging_mode')));
+      Z('select', 'charging_mode', 'charging_mode', mo ? mo[1] : 'unknown', { n: kiT2('lademodus', 'charging mode'), a: { options: MO.map((m) => m[1]), homey_values: MO.map((m) => m[0]), icon: 'mdi:calendar-clock' } }, { generic: true });
+      Z('switch', 'cable_lock', 'cable_permanent_lock', v('cable_permanent_lock') ? 'on' : 'off', { n: kiT2('kabellås', 'cable lock'), a: { icon: v('cable_permanent_lock') ? 'mdi:lock' : 'mdi:lock-open-variant' } }, { generic: true });
+      for (const t of ['measure_temperature', 'measure_temperature.sensor1', 'measure_temperature.sensor2']) Z('sensor', t.replace('measure_', '').replace('.', '_'), t, n(t), { n: kiT2('temperatur', 'temperature') + (t.includes('.') ? ' ' + t.slice(-1) : ''), a: { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' } });
+      Z('sensor', 'signal', 'measure_signal_strength', n('measure_signal_strength'), { n: kiT2('signal', 'signal'), a: { unit_of_measurement: '%', icon: 'mdi:signal', entity_category: 'diagnostic' } });
     }
   }
 
@@ -1049,6 +1172,50 @@ export function buildModel(raw, ids, now) {
     }
   }
 
+  // Fiks 70.37 · Homey-tillegg (GET /status): Nattmodus uten at Nattmodus-enheten er lagt til (switch.nattmodus, neste
+  // vekking, status) og Privatmodus (switch.privatmodus, felles for alle – før lokalt per telefon). Av/på → appens API.
+  const TS = raw.tilleggStatus, TPRIV = new Set(TS && TS.privat && TS.privat.on ? (TS.privat.kameraer || []) : []);
+  if (TS && typeof TS === 'object') {
+    const t0 = iso(TS.since) || new Date().toISOString(), tl = { device_id: null, area_id: null, platform: 'ki_nattmodus' };
+    if (!states['switch.nattmodus'] && typeof TS.on === 'boolean') {
+      put('switch.nattmodus', { state: TS.on ? 'on' : 'off', attributes: { friendly_name: 'Nattmodus', icon: TS.on ? 'mdi:weather-night' : 'mdi:white-balance-sunny', status: TS.text || undefined, kilde: TS.sourceText || undefined }, last_changed: t0, last_updated: t0 },
+        { ...tl, unique_id: 'ki_tillegg_natt' }, { kind: 'tillegg', what: 'night' });
+      const w = TS.wake && /^\d{1,2}:\d{2}$/.test(String(TS.wake.time || '')) ? String(TS.wake.time).padStart(5, '0') : 'unknown';
+      if (!states['sensor.nattmodus_vekking_neste']) put('sensor.nattmodus_vekking_neste', { state: w, attributes: { friendly_name: 'Neste vekking', icon: 'mdi:alarm', dag: TS.wake ? TS.wake.day : undefined }, last_changed: t0, last_updated: t0 }, { ...tl, unique_id: 'ki_tillegg_vekking' }, { kind: 'ro' });
+      if (!states['sensor.nattmodus_status']) put('sensor.nattmodus_status', { state: String(TS.text || 'unknown'), attributes: { friendly_name: 'Nattmodus status', icon: 'mdi:weather-night' }, last_changed: t0, last_updated: t0 }, { ...tl, unique_id: 'ki_tillegg_status' }, { kind: 'ro' });
+    }
+    // Fiks 70.37: søppeltømming fra Homey-tillegg (/status → soppel) → sensor.neste_tomming «dager,Type1,Type2» som brukerens HA-sensor
+    const SO = TS.soppel;
+    if (SO && Array.isArray(SO.typer) && SO.typer.length && !states['sensor.neste_tomming']) {
+      put('sensor.neste_tomming', { state: [SO.neste_dager, ...(SO.neste || [])].join(','), attributes: { friendly_name: 'Neste tømming', icon: 'mdi:trash-can-outline', days: SO.neste_dager, typer: SO.typer, neste: SO.typer[0] && SO.typer[0].dato },
+        last_changed: t0, last_updated: t0 }, { device_id: null, area_id: null, platform: 'ki_nattmodus', unique_id: 'ki_nattmodus_soppel' }, { kind: 'info', id: 'soppel' });
+    }
+    // Fiks 70.38: lading fra Homey-tillegg (/status → lading: laderen/Teslaen × KI Energi-prisen) → Tesla-popupen:
+    // Pris for ladingen (estimat), Sist lading, og Sparing (KI Drivstoff-formen sensor.ki_drivstoff_*)
+    const LD = TS.lading;
+    if (LD && ((LD.ladere && LD.ladere.length) || LD.bil || LD.forrige || LD.maaned)) {
+      const lp = { device_id: null, area_id: null, platform: 'ki_nattmodus' };
+      const N = (eid, v, n, a, uid) => { if (states[eid]) return; put(eid, { state: v == null || !isFinite(v) ? 'unknown' : String(v), attributes: { friendly_name: n, state_class: 'measurement', ...a }, last_changed: t0, last_updated: t0 }, { ...lp, unique_id: 'ki_lading_' + uid }, { kind: 'ro' }); };
+      const E = LD.estimat, F = LD.forrige, Mn = LD.maaned, Ar = LD.aar;
+      N('sensor.ki_tesla_ladepris_estimat', E && E.kr, 'Pris for ladingen', { unit_of_measurement: 'kr', icon: 'mdi:cash', kwh: E ? E.kwh : undefined, snitt: E ? E.snitt : undefined, timer: E ? E.timer : undefined }, 'estimat');
+      N('sensor.ki_tesla_forrige_lading_kostnad', F && F.kr, 'Sist lading', { unit_of_measurement: 'kr', icon: 'mdi:cash-check', kwh: F ? F.kwh : undefined, start: F ? F.start : undefined, slutt: F ? F.slutt : undefined, snitt: F ? F.snitt : undefined }, 'forrige');
+      if (LD.okt) N('sensor.ki_tesla_lading_okt_kostnad', LD.okt.kr, 'Denne ladingen', { unit_of_measurement: 'kr', icon: 'mdi:cash-clock', kwh: LD.okt.kwh, start: LD.okt.start }, 'okt');
+      N('sensor.ki_drivstoff_spart_denne_maneden', Mn && Mn.spart, 'Spart denne måneden', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank', kwh: Mn ? Mn.kwh : undefined, kostnad: Mn ? Mn.kr : undefined, diesel: Mn ? Mn.diesel_kr : undefined }, 'spart_mnd');
+      N('sensor.ki_drivstoff_spart_i_ar', Ar && Ar.spart, 'Spart i år', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank-outline', kwh: Ar ? Ar.kwh : undefined, kostnad: Ar ? Ar.kr : undefined }, 'spart_aar');
+      N('sensor.ki_drivstoff_kostnad_per_mil_elbil', LD.kost_per_mil_el, 'Elbil', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-electric', forbruk: 'kWh/mil' }, 'mil_el');
+      N('sensor.ki_drivstoff_kostnad_per_mil_diesel', LD.kost_per_mil_diesel, 'Diesel', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-estate', forbruk: 'l/mil' }, 'mil_diesel');
+      N('sensor.ki_drivstoff_dieselpris', LD.dieselpris, 'Dieselpris', { unit_of_measurement: 'kr/l', icon: 'mdi:gas-station' }, 'dieselpris');
+      N('sensor.ki_drivstoff_ladepris', LD.ladepris, 'Ladepris', { unit_of_measurement: 'kr/kWh', icon: 'mdi:ev-station' }, 'ladepris');
+      N('sensor.ki_drivstoff_liter_diesel_spart', Ar && Ar.liter, 'Liter diesel spart', { unit_of_measurement: 'L', icon: 'mdi:fuel' }, 'liter');
+      N('sensor.ki_drivstoff_co2_spart', Ar && Ar.co2, 'CO₂ spart', { unit_of_measurement: 'kg', icon: 'mdi:molecule-co2' }, 'co2');
+    }
+    if (TS.privat && typeof TS.privat.on === 'boolean') {
+      const p0 = iso(TS.privat.siden) || t0;
+      put('switch.privatmodus', { state: TS.privat.on ? 'on' : 'off', attributes: { friendly_name: 'Privatmodus', icon: TS.privat.on ? 'mdi:video-off' : 'mdi:video' }, last_changed: p0, last_updated: p0 },
+        { ...tl, unique_id: 'ki_tillegg_privat' }, { kind: 'tillegg', what: 'privat' });
+    }
+  }
+
   // 70.22 · Kameraer: alle Homey-enheter med et kamerabilde (Device.setCameraImage – f.eks. UniFi Protect-appen
   // com.ubnt.unifiprotect: bildet «snapshot») → camera.<navn>. Kamera-popupen henter bildet på nytt (…&_t=) bare mens
   // den er åpen; Homey lager et ferskt stillbilde for hvert GET /api/image/<id>. Status: opptak / tilkoblet fra appen.
@@ -1063,7 +1230,7 @@ export function buildModel(raw, ids, now) {
     const off = d.available === false || v('camera_connection_status') === false;
     const rec = v('camera_recording_status') === true;
     const lu = iso((im.imageObj && im.imageObj.lastUpdated) || (co.alarm_motion && co.alarm_motion.lastUpdated));
-    const priv = !!camPriv()[d.id];
+    const priv = !!camPriv()[d.id] || TPRIV.has(d.id); // Fiks 70.37: Privatmodus fra Homey-tillegg
     put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv || !im.imageObj.url ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
       { device_id: d.id, area_id: zArea[d.zone] || null, platform: /unifi|ubnt/i.test(appOf(d)) ? 'unifiprotect' : 'homey', unique_id: d.id + '_camera' }, { kind: 'camera', id: d.id });
     // Personvern (UniFi Protect): appen har ingen personvern-capability, bare flowkortet «Sett opptaksmodus». Privat =
@@ -1086,7 +1253,7 @@ export function buildModel(raw, ids, now) {
   // vinner (den blir selv input_boolean.privatmodus).
   {
     const inne = devs.filter((d) => UNIFI_APP.test(appOf(d)) && (vals(d.images).length || d.class === 'camera') && isInneOf(raw, d));
-    if (inne.length && !states['input_boolean.privatmodus']) {
+    if (inne.length && !states['input_boolean.privatmodus'] && !states['switch.privatmodus']) {
       const P = camPriv(), on = inne.every((d) => P[d.id]);
       put('input_boolean.privatmodus', { state: on ? 'on' : 'off', attributes: { friendly_name: 'Privatmodus', icon: on ? 'mdi:video-off' : 'mdi:video', kameraer: inne.map((d) => d.name) }, last_changed: iso(), last_updated: iso() },
         { device_id: null, area_id: null, platform: 'unifiprotect', unique_id: 'ki_privatmodus' }, { kind: 'campriv', all: true });
@@ -1130,6 +1297,18 @@ export function buildModel(raw, ids, now) {
     const eid = A.get('flow:' + f.id, dom + '.' + slug(f.name));
     put(eid, { state: scene ? 'unknown' : 'off', attributes: { friendly_name: f.name, icon: scene ? 'mdi:palette' : 'mdi:play-circle-outline', homey_flow: f.id, advanced: f.adv }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'flow', id: f.id, adv: f.adv, dom });
+  });
+
+  // Fiks 70.37 · Homey Moods (stemninger per sone) → scene.* i rommet, så Rom-popupen får scenefliser (Maks lys, Komfort …)
+  const MOOD_IC = [[/maks|max|full|lys opp/i, 'mdi:white-balance-sunny'], [/komfort|cozy|koselig|hygge/i, 'mdi:sofa'], [/middag|dinner|mat/i, 'mdi:silverware-fork-knife'],
+    [/tv|film|kino|movie/i, 'mdi:television'], [/natt|night|sov|sleep/i, 'mdi:weather-night'], [/les|read/i, 'mdi:book-open-variant'], [/av$|off|slukk/i, 'mdi:lightbulb-off-outline']];
+  vals(raw.moods).forEach((m) => {
+    if (!m || !m.id || !m.name) return;
+    const area = zArea[m.zone] || null, zn = raw.zones && raw.zones[m.zone] ? raw.zones[m.zone].name : '';
+    const eid = A.get('mood:' + m.id, 'scene.' + slug((zn ? zn + ' ' : '') + m.name));
+    const ic = (MOOD_IC.find(([re]) => re.test(m.name)) || [0, 'mdi:palette'])[1];
+    put(eid, { state: 'unknown', attributes: { friendly_name: (zn ? zn + ' ' : '') + m.name, icon: ic, homey_mood: m.id }, last_changed: iso(), last_updated: iso() },
+      { device_id: null, area_id: area }, { kind: 'mood', id: m.id, dom: 'scene' });
   });
 
   // Brukere → personer
@@ -1251,7 +1430,10 @@ export async function connect(onChange, opts) {
       stil: (id) => homeyStyle(id),
       settStil: (id, st) => { setHomeyStyle(id, st); try { window.dispatchEvent(new CustomEvent('ki-homey-stil', { detail: { id } })); } catch (e) { /* */ } },
       sky: () => !!(auth.remote && url === auth.remote),
-      bytt: (id) => { if (id === auth.homeyId) return; if (useHomey(id)) location.reload(); },
+      bytt: (id) => { if (id === auth.homeyId) return; lsSet('ki-homey-manuell', Date.now()); if (useHomey(id)) location.reload(); },
+      // Fiks 70.37: bytt automatisk til Homeyen der du er hjemme (Homey-brukerens «present»). Standard på.
+      auto: () => lsGet('ki-homey-auto', true) !== false,
+      settAuto: (on) => { lsSet('ki-homey-auto', !!on); if (on) lsSet('ki-homey-manuell', 0); try { window.dispatchEvent(new CustomEvent('ki-homey-stil', { detail: {} })); } catch (e) { /* */ } },
       leggTil: () => { location.href = new URL('../../index.html?setup', location.href).href; },
       // Alle Homeyene på Homey-kontoen: innlogging (Athom) eller ny henting når kontoen alt er logget inn
       fraKonto: () => { location.href = new URL('../../index.html?cloud', location.href).href; },
@@ -1293,11 +1475,12 @@ export async function connect(onChange, opts) {
   // Første lasting: enhetene må lykkes (ellers er nøkkelen/adressen feil), resten er valgfritt
   try { raw.devices = await call('GET', 'manager/devices/device/') || {}; }
   catch (e) { if (e instanceof InvalidAuth) throw e; throw new Error('Fikk ikke kontakt med Homey (' + (e.message || e) + ')'); }
-  const [zones, flows, adv, folders, users, vars, me, sys, geo, appList] = await Promise.all([
+  const [zones, flows, adv, folders, users, vars, me, sys, geo, appList, moods] = await Promise.all([
     opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/flow/flowfolder/'),
-    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'), opt('manager/apps/app/'),
+    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'), opt('manager/apps/app/'), opt('manager/moods/mood/'),
   ]);
   // Fiks 70.11: installerte apper (bare ID-ene trengs – f.eks. om KI Energi finnes på denne Homeyen)
+  raw.moods = moods && typeof moods === 'object' ? moods : {};
   if (appList && typeof appList === 'object') raw.apps = Object.fromEntries(vals(appList).filter((a) => a && a.id).map((a) => [a.id, { id: a.id, name: a.name || a.id }]));
   Object.assign(raw, { zones: zones || {}, flows: flows || {}, advflows: adv || {}, folders: folders || {}, users: users || {}, variables: vars || {} });
   if (geo && geo.latitude != null) raw.geo = { latitude: Number(geo.latitude), longitude: Number(geo.longitude) };
@@ -1418,6 +1601,33 @@ export async function connect(onChange, opts) {
     if (!S) S = tSess[h.homeyId] = await sideSession(h);
     try { return await api(S.url, S.token, 'GET', path); } catch (e) { delete tSess[h.homeyId]; throw e; }
   };
+  // Fiks 70.37 · Auto-bytt sted: er du ikke hjemme på denne Homeyen, men på en annen lagret Homey (Homey vet det via
+  // brukerens tilstedeværelse), byttes det dit. Et manuelt bytte respekteres i 2 t. Sjekkes ved oppstart, når appen
+  // kommer fram igjen og hvert 5. min.
+  let autoT = 0;
+  const autoSted = async () => {
+    if (typeof window === 'undefined' || !window.kiHomeySteder || !window.kiHomeySteder.auto()) return;
+    if (Date.now() - autoT < 60000) return; autoT = Date.now();
+    if (Date.now() - Number(lsGet('ki-homey-manuell', 0) || 0) < 2 * 3600e3) return;
+    const andre = homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId);
+    if (!andre.length) return;
+    try { const me = await call('GET', 'manager/users/user/me'); if (!me || me.present !== false) return; } catch (e) { return; }
+    for (const h of andre) {
+      try {
+        const me = await tCall(h, 'manager/users/user/me');
+        if (me && me.present === true) {
+          const nm = (homeyStyle(h.homeyId) || {}).navn || h.name || 'Homey';
+          try { if (window.kiNote) window.kiNote((window.kiT ? window.kiT('Du er på §', 'You are at §') : 'Du er på §').replace('§', nm)); } catch (e) { /* */ }
+          if (useHomey(h.homeyId)) setTimeout(() => location.reload(), 900);
+          return;
+        }
+      } catch (e) { /* utilgjengelig – neste */ }
+    }
+  };
+  if (typeof window !== 'undefined') {
+    setTimeout(autoSted, 5000); setInterval(autoSted, 5 * 60000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(autoSted, 1500); });
+  }
   const loadTillegg = async () => {
     const alle = [{ ...auth, homeyId: auth.homeyId }, ...homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)];
     const opphold = [], fra = new Date(Date.now() - 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
@@ -1439,6 +1649,53 @@ export async function connect(onChange, opts) {
     opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
     const neste = opphold.length || kal ? { opphold, kalender: kal } : null;
     if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
+  };
+
+  // Fiks 70.37: status (nattmodus + privatmodus) fra denne Homeyens Homey-tillegg, hvert minutt
+  const loadTilleggStatus = async () => {
+    if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < 30 * 60000 && !raw.tilleggStatus) return;
+    try {
+      const d = await call('GET', 'app/' + TILLEGG + '/status');
+      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, lading: d.lading } : null;
+      if (JSON.stringify(n) !== JSON.stringify(raw.tilleggStatus || null)) { raw.tilleggStatus = n; changed(); }
+    } catch (e) { if (e instanceof InvalidAuth) return; tMiss[auth.homeyId] = Date.now(); if (raw.tilleggStatus) { raw.tilleggStatus = null; changed(); } }
+  };
+
+  // Fiks 70.37 · Støvsuger-rom (Roborock m.fl.): finn appens handlingskort med et rom-argument (autocomplete) og hent rommene
+  let vrMiss = 0;
+  const loadVacRooms = async () => {
+    const V = vals(raw.devices).filter((d) => ROBOROCK_APP.test(appOf(d)) || d.class === 'vacuumcleaner');
+    if (!V.length || (vrMiss && Date.now() - vrMiss < 30 * 60000)) return;
+    try {
+      const cards = vals(await call('GET', 'manager/flow/flowcardaction/') || {});
+      const out = {};
+      for (const d of V) {
+        const uri = 'homey:app:' + appOf(d);
+        const cs = cards.filter((c) => c && (c.ownerUri || c.uri) === uri && Array.isArray(c.args) && c.args.some((x) => x && x.type === 'autocomplete' && /room|rom|segment|area|zone/i.test(String(x.name || '') + ' ' + String(x.title || ''))))
+          .sort((x, y) => (/room|rom/i.test(String(y.id)) ? 1 : 0) - (/room|rom/i.test(String(x.id)) ? 1 : 0));
+        for (const c of cs) {
+          const ag = c.args.find((x) => x.type === 'autocomplete' && /room|rom|segment|area|zone/i.test(String(x.name || '') + ' ' + String(x.title || '')));
+          const dvA = c.args.find((x) => x.type === 'device');
+          const q = '?name=' + encodeURIComponent(ag.name) + '&query=&args=' + encodeURIComponent(JSON.stringify(dvA ? { [dvA.name]: { id: d.id, name: d.name } } : {}));
+          let L = null; try { L = await call('GET', 'manager/flow/flowcardaction/' + encodeURIComponent(uri) + '/' + encodeURIComponent(c.id) + '/autocomplete' + q); } catch (e) { L = null; }
+          const rooms = (Array.isArray(L) ? L : []).filter((r) => r && r.name).map((r) => ({ id: r.id != null ? r.id : r.name, name: String(r.name), raw: r }));
+          if (rooms.length) { out[d.id] = { uri, id: c.id, arg: ag.name, devArg: dvA ? dvA.name : null, rooms }; break; }
+        }
+      }
+      if (JSON.stringify(out) !== JSON.stringify(raw.vacRooms || {})) { raw.vacRooms = out; changed(); }
+    } catch (e) { if (e instanceof InvalidAuth) return; vrMiss = Date.now(); }
+  };
+
+  // Fiks 70.37 · KI Utelys GET /status: prognose (tenn/slukk med tidsstempel) til Utelys-fanen
+  let uMiss = 0;
+  const loadUtelysStatus = async () => {
+    const har = vals(raw.devices).some((d) => /(^|\.)utelys$/i.test(appOf(d)));
+    if (!har || (uMiss && Date.now() - uMiss < 30 * 60000)) return;
+    try {
+      const d = await call('GET', 'app/no.kristo.utelys/status');
+      const n = d && Array.isArray(d.forecast) ? { forecast: d.forecast.map((e) => ({ t: Number(e.t), on: !!e.on })) } : null;
+      if (JSON.stringify(n) !== JSON.stringify(raw.utelysStatus || null)) { raw.utelysStatus = n; changed(); }
+    } catch (e) { if (e instanceof InvalidAuth) return; uMiss = Date.now(); }
   };
 
   // Ingen Tesla her → finn den på en annen lagret Homey (Homey-navn med «Oslo» først) og hent bilens enheter hvert minutt
@@ -1470,6 +1727,16 @@ export async function connect(onChange, opts) {
   };
   const act = async (eid, dom, svc, sd) => {
     const ix = model.index[eid], s = model.states[eid]; if (!ix || !s) return;
+    // Fiks 70.37: Nattmodus/Privatmodus fra Homey-tillegg → appens POST /night | /privat
+    if (ix.kind === 'tillegg') {
+      const on = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
+      const TS = raw.tilleggStatus || {};
+      raw.tilleggStatus = ix.what === 'privat' ? { ...TS, privat: { ...(TS.privat || {}), on } } : { ...TS, on }; // optimistisk
+      rebuild(); onChange && onChange();
+      await call('POST', 'app/' + TILLEGG + '/' + (ix.what === 'privat' ? 'privat' : 'night'), { on, source: 'app' });
+      setTimeout(loadTilleggStatus, 1500);
+      return;
+    }
     // Fiks 70.20: Hjemmealarm → appens POST /mode (utgangsforsinkelse, sjekk av åpne sensorer og tastatur som ved tastaturet)
     if (dom === 'alarm_control_panel' && (ix.kind === 'alarmapp' || ix.alarmApp)) {
       const m = { alarm_arm_away: 'armed', alarm_arm_vacation: 'armed', alarm_arm_home: 'partially_armed', alarm_arm_night: 'partially_armed', alarm_arm_custom_bypass: 'partially_armed', alarm_disarm: 'disarmed' }[svc];
@@ -1543,6 +1810,7 @@ export async function connect(onChange, opts) {
       const val = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
       await raw.kiMotorSett(ix.id, val); return;
     }
+    if (ix.kind === 'mood') { await call('POST', 'manager/moods/mood/' + ix.id + '/set', {}); return; }
     if (ix.kind === 'flow') { if (svc === 'turn_on' || svc === 'toggle' || svc === 'trigger') await call('POST', 'manager/flow/' + (ix.adv ? 'advancedflow/' : 'flow/') + ix.id + '/trigger', {}); return; }
     if (ix.kind === 'var') {
       const x = raw.variables[ix.id]; if (!x) return;
@@ -1619,6 +1887,18 @@ export async function connect(onChange, opts) {
       const m = { alarm_arm_away: 'armed', alarm_arm_home: 'partially_armed', alarm_arm_night: 'partially_armed', alarm_arm_vacation: 'armed', alarm_arm_custom_bypass: 'partially_armed', alarm_disarm: 'disarmed' }[svc];
       if (m) W.push(['homealarm_state', m]);
     } else if (dom === 'vacuum') {
+      const VR = raw.vacRooms && raw.vacRooms[ix.id];
+      if (svc === 'send_command' && VR && /segment|room/i.test(String(sd.command || ''))) {
+        // Fiks 70.37: rom-rengjøring = appens flowkort, ett kall per valgt rom (kortet tar ett rom om gangen)
+        const ids = [].concat(sd.params && sd.params.segments ? sd.params.segments : sd.params || []).map(String);
+        const dev = raw.devices[ix.id] || {};
+        for (const rid of ids) {
+          const r = VR.rooms.find((x) => String(x.id) === rid); if (!r) continue;
+          const args = { [VR.arg]: r.raw }; if (VR.devArg) args[VR.devArg] = { id: dev.id, name: dev.name };
+          await call('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(VR.uri) + '/' + encodeURIComponent(VR.id) + '/run', { args });
+        }
+        return;
+      }
       const m = { start: 'cleaning', pause: 'stopped', stop: 'stopped', return_to_base: 'docked', clean_spot: 'spot_cleaning', turn_on: 'cleaning', turn_off: 'docked' }[svc];
       if (m && has('vacuumcleaner_state')) W.push(['vacuumcleaner_state', m]); else if (m && has('onoff')) W.push(['onoff', m === 'cleaning' || m === 'spot_cleaning']);
     } else if (dom === 'media_player') {
@@ -1791,8 +2071,8 @@ export async function connect(onChange, opts) {
   let live = false, pollT = 0;
   const refreshDevices = async () => { try { const d = await call('GET', 'manager/devices/device/'); if (d) { raw.devices = d; changed(); } } catch (e) { /* prøver igjen */ } };
   const refreshRest = async () => {
-    const [z, f, a, u, v] = await Promise.all([opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/users/user/'), opt('manager/logic/variable/')]).catch(() => []);
-    if (z) raw.zones = z; if (f) raw.flows = f; if (a) raw.advflows = a; if (u) raw.users = u; if (v) raw.variables = v;
+    const [z, f, a, u, v, mo] = await Promise.all([opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/moods/mood/')]).catch(() => []);
+    if (mo) raw.moods = mo; if (z) raw.zones = z; if (f) raw.flows = f; if (a) raw.advflows = a; if (u) raw.users = u; if (v) raw.variables = v;
     changed();
   };
   const poll = () => { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden && !live) await refreshDevices(); poll(); }, live ? 60000 : 4000); };
@@ -1852,7 +2132,7 @@ export async function connect(onChange, opts) {
     const get = (r) => call('GET', 'app/' + id + '/' + r).then((x) => (x && typeof x === 'object' ? x : null)).catch((e) => { if (e instanceof InvalidAuth) throw e; return undefined; });
     try {
       const [h, mo, stt] = await Promise.all([get('hus'), get('motor'), get('status')]);
-      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); const [hi, pr, mi] = await Promise.all([get('husinnstillinger'), get('priser'), get('motorinnstillinger')]); if (hi !== undefined) raw.kiHusInnst = hi; if (mi !== undefined) raw.kiMotorInnst = mi; if (pr !== undefined) raw.kiPriser = pr; }
+      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); const [hi, pr, mi] = await Promise.all([get('husinnstillinger'), get('priser'), get('motorinnstillinger')]); if (hi !== undefined) raw.kiHusInnst = hi; else kiInnstT = 0; /* Fiks 70.37: ikke svar → prøv igjen neste runde, ikke om 10 min */ if (mi !== undefined) raw.kiMotorInnst = mi; if (pr !== undefined) raw.kiPriser = pr; }
       if (h !== undefined) raw.kiHus = h;
       if (mo !== undefined) raw.kiMotor = mo;
       if (stt !== undefined) raw.kiStatus = stt;
@@ -1985,6 +2265,7 @@ export async function connect(onChange, opts) {
   setTimeout(loadTeslaRemote, 2500);
   setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
   setTimeout(loadTillegg, 3500);
+  setTimeout(loadTilleggStatus, 2000); setInterval(loadTilleggStatus, 60000); setTimeout(loadUtelysStatus, 2500); setInterval(loadUtelysStatus, 5 * 60000); setTimeout(loadVacRooms, 4000); setInterval(loadVacRooms, 30 * 60000);
   setInterval(() => { if (!document.hidden) loadTillegg(); }, 10 * 60000);
   setTimeout(loadTeslaDag, 4000);
   setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);

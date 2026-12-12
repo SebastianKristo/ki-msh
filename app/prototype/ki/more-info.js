@@ -612,7 +612,7 @@
       if (a.group_members && a.group_members.length > 1) html += `<div class="lbl">Spiller i gruppe<span>${a.group_members.length}</span></div><div class="grpm">${a.group_members.map((m) => `<button class="chip${m === s.entity_id ? ' on' : ''}" data-a="goto" data-v="${esc(m)}"><ha-icon icon="mdi:speaker"></ha-icon><span data-noi18n>${esc((this.hass.states[m] && this.hass.states[m].attributes.friendly_name) || m)}</span></button>`).join('')}</div>`;
       if (src.length) html += `<div class="lbl">Kilde</div>${this.chips(src.map((x) => [x, x, 'mdi:import']), a.source, 'svcv', ' data-d="media_player" data-s="select_source" data-f="source"')}`;
       if (a.sound_mode_list && a.sound_mode_list.length) html += `<div class="lbl">Lydmodus</div>${this.chips(a.sound_mode_list.map((x) => [x, x, 'mdi:equalizer']), a.sound_mode, 'svcv', ' data-d="media_player" data-s="select_sound_mode" data-f="sound_mode"')}`;
-      html += this.relHtml(this.related(s, ['power', 'energy', 'sound_pressure', 'signal_strength']), 'Sensorer');
+      html += this.relHtml(this.related(s, ['power', 'energy', 'sound_pressure', 'signal_strength'], true), 'Sensorer'); // Fiks 70.37: bare høyttalerens egne
       html += `<div class="row"><button class="chip" data-a="svc" data-d="media_player" data-s="${off ? 'turn_on' : 'turn_off'}" data-p="{}"><ha-icon icon="mdi:power"></ha-icon>${off ? 'Slå på' : 'Slå av'}</button></div>`;
       return html;
     }
@@ -844,13 +844,13 @@
       } catch (er) { this.ui.saving = false; this.ui.setErr = (er && (er.message || er.code)) || 'Kunne ikke lagre'; this.update(); }
     }
     // Sensorer som hører til: samme enhet først, så samme område (temperatur/fukt for klima, effekt/lydnivå for media)
-    related(s, classes) {
+    related(s, classes, sameOnly) {
       const h = this.hass, id = s.entity_id, E = h.entities || {}, me = E[id] || {}, dev = me.device_id;
       const ar = me.area_id || (dev && h.devices && h.devices[dev] && h.devices[dev].area_id);
       const areaOf = (x) => { const e = E[x] || {}; return e.area_id || (e.device_id && h.devices && h.devices[e.device_id] && h.devices[e.device_id].area_id); };
       const ok = (x) => x !== id && /^(sensor|binary_sensor)\./.test(x) && h.states[x] && h.states[x].state !== 'unavailable';
       const same = Object.keys(h.states).filter((x) => ok(x) && dev && (E[x] || {}).device_id === dev);
-      const near = ar ? Object.keys(h.states).filter((x) => ok(x) && !same.includes(x) && areaOf(x) === ar && (!classes || classes.includes(h.states[x].attributes.device_class))) : [];
+      const near = ar && !sameOnly ? Object.keys(h.states).filter((x) => ok(x) && !same.includes(x) && areaOf(x) === ar && (!classes || classes.includes(h.states[x].attributes.device_class))) : [];
       return [...same, ...near].slice(0, 8);
     }
     relHtml(ids, title) {
@@ -863,10 +863,15 @@
       const a = s.attributes, h = this.hass, e = h.entities && h.entities[s.entity_id], dv = e && e.device_id && h.devices && h.devices[e.device_id];
       const skip = ['friendly_name', 'entity_picture', 'supported_features', 'icon', 'entity_picture_local'];
       const val = (v) => (Array.isArray(v) ? v.slice(0, 8).join(', ') + (v.length > 8 ? ' …' : '') : typeof v === 'object' && v ? JSON.stringify(v).slice(0, 100) : String(v));
-      return `<div class="card kv">${[['Entitet', `<code>${esc(s.entity_id)}</code>`], ['Område', esc(this.area(s.entity_id) || '–')], dv ? ['Enhet', esc(dv.name_by_user || dv.name || '–')] : null, dv && dv.manufacturer ? ['Produsent', esc([dv.manufacturer, dv.model].filter(Boolean).join(' '))] : null, e && e.platform ? ['Integrasjon', esc(e.platform)] : null, ['Endret', esc(dt(s.last_changed))], ['Oppdatert', esc(dt(s.last_updated || s.last_changed))]].filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-        <div class="lbl">Attributter<span>${Object.keys(a).filter((k) => !skip.includes(k)).length}</span></div>
-        <div class="card kv">${Object.keys(a).filter((k) => !skip.includes(k)).map((k) => `<div><span>${esc(k)}</span><code>${esc(val(a[k]))}</code></div>`).join('') || '<div><span>Ingen</span></div>'}</div>
-        <button class="btn ghost" data-a="copy"><ha-icon icon="mdi:content-copy"></ha-icon>Kopier entitets-ID</button>`;
+      // Fiks 70.37: på Homey finnes ingen entitets-ID-er/integrasjoner for brukeren – vis app og enhetstype i stedet
+      const homey = !!(h.config && h.config.platform === 'homey'), ak = Object.keys(a).filter((k) => !skip.includes(k));
+      const rows = homey
+        ? [['Område', esc(this.area(s.entity_id) || '–')], dv ? ['Enhet', esc(dv.name_by_user || dv.name || '–')] : null, dv && dv.manufacturer ? ['App', esc(dv.manufacturer)] : null, dv && dv.model ? ['Type', esc(dv.model)] : null, ['Endret', esc(dt(s.last_changed))], ['Oppdatert', esc(dt(s.last_updated || s.last_changed))]]
+        : [['Entitet', `<code>${esc(s.entity_id)}</code>`], ['Område', esc(this.area(s.entity_id) || '–')], dv ? ['Enhet', esc(dv.name_by_user || dv.name || '–')] : null, dv && dv.manufacturer ? ['Produsent', esc([dv.manufacturer, dv.model].filter(Boolean).join(' '))] : null, e && e.platform ? ['Integrasjon', esc(e.platform)] : null, ['Endret', esc(dt(s.last_changed))], ['Oppdatert', esc(dt(s.last_updated || s.last_changed))]];
+      return `<div class="card kv">${rows.filter(Boolean).map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+        ${homey && !ak.length ? '' : `<div class="lbl">Attributter<span>${ak.length}</span></div>
+        <div class="card kv">${ak.map((k) => `<div><span>${esc(k)}</span><code>${esc(val(a[k]))}</code></div>`).join('') || '<div><span>Ingen</span></div>'}</div>`}
+        ${homey ? '' : `<button class="btn ghost" data-a="copy"><ha-icon icon="mdi:content-copy"></ha-icon>Kopier entitets-ID</button>`}`;
     }
 
     /* ---------- render + morph ---------- */

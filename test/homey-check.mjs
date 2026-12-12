@@ -421,6 +421,80 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(/Alt er lukket og låst|Av/.test(await dt()), 'Sikkerhet-popupen viser alarmen');
     await page.evaluate(() => { location.hash = ''; }); await page.waitForTimeout(500);
   }
+  // Fiks 70.37 · Nattmodus/Privatmodus fra Homey-tillegg, Kamera-flisa → #kamera, prosa-været, ark låser siden bak
+  {
+    await page.waitForFunction(() => window.__H.states['switch.privatmodus'] && window.__H.states['switch.nattmodus'], null, { timeout: 8000 }).catch(() => {});
+    const r = await page.evaluate(() => {
+      const H = window.__H, M = window.MSH;
+      const E = M.innstEntities(H, { natt: 'input_boolean.nattmodus_fra_ha', privat: 'input_boolean.privat_fra_ha' });
+      const P = M.hjemProseEnts(H, { overrides: { weather: 'weather.forecast_hjem' } });
+      M.sheetCount(1); const lock = document.documentElement.style.overflow; M.sheetCount(-1);
+      return { natt: H.states['switch.nattmodus'] && H.states['switch.nattmodus'].state, vek: H.states['sensor.nattmodus_vekking_neste'] && H.states['sensor.nattmodus_vekking_neste'].state, priv: H.states['switch.privatmodus'] && H.states['switch.privatmodus'].state, ib: !!H.states['input_boolean.privatmodus'], E, w: P.weather, lock, after: document.documentElement.style.overflow };
+    });
+    ok(r.natt === 'off' && r.vek === '06:30' && r.priv === 'off' && !r.ib, 'Homey-tillegg /status → switch.nattmodus, neste vekking og switch.privatmodus (ikke lokal input_boolean)', r);
+    ok(r.E.natt === 'switch.nattmodus' && r.E.privat === 'switch.privatmodus', 'Innstillinger-toppkortet: lagrede HA-entiteter som ikke finnes → Homey-tillegg', r.E);
+    ok(r.w === 'weather.home', 'prosa: lagret HA-værentitet som ikke finnes → weather.home (yr.no)', r.w);
+    ok(r.lock === 'hidden' && r.after === '', 'åpent ark låser scrollen på siden bak, lukket gir den tilbake', r);
+    puts.length = 0;
+    await page.evaluate(() => window.__H.callService('switch', 'turn_on', { entity_id: 'switch.privatmodus' }));
+    await page.evaluate(() => window.__H.callService('switch', 'toggle', { entity_id: 'switch.nattmodus' }));
+    await page.waitForTimeout(300);
+    ok(puts.some((x) => x.p === 'app/no.kristo.nattmodus/privat' && /"on":true/.test(x.body)) && puts.some((x) => x.p === 'app/no.kristo.nattmodus/night' && /"on":true/.test(x.body)), 'Privatmodus/Nattmodus → Homey-tillegg POST /privat og /night', puts);
+    await page.evaluate(() => { location.hash = ''; window.MSH.navigate('/dashboard-kamera'); }); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => location.hash) === '#kamera', 'Kamera-flisa (/dashboard-kamera) åpner Kamera-popupen i Homey-appen');
+    await page.evaluate(() => { location.hash = ''; }); await page.waitForTimeout(500);
+  }
+  // Fiks 70.37 · romscener (Moods), støvsuger-rom, Utelys-prognose, Detaljer uten HA-felt, høyttaler uten naboens sensorer
+  {
+    await page.waitForFunction(() => { const v = Object.values(window.__H.states).find((s) => s.entity_id.startsWith('vacuum.')); return v && v.attributes.rooms; }, null, { timeout: 8000 }).catch(() => {});
+    const r = await page.evaluate(() => {
+      const H = window.__H, S = H.states, sc = Object.keys(S).filter((id) => id.startsWith('scene.') && S[id].attributes.homey_mood);
+      const v = Object.values(S).find((s) => s.entity_id.startsWith('vacuum.'));
+      const on = S['sensor.ki_utelys_neste_paa'], off = S['sensor.ki_utelys_neste_av'];
+      return { sc: sc.map((id) => [id, (H.entities[id] || {}).area_id, S[id].attributes.icon]), vac: v && v.entity_id, rooms: v && v.attributes.rooms, on: on && on.state, off: off && off.state };
+    });
+    ok(r.sc.length === 2 && r.sc.every(([, a]) => a === 'stue') && r.sc.some(([, , i]) => i === 'mdi:television'), 'Homey Moods → scene.* i rommet (romscener med ikon etter navn)', r.sc);
+    ok(Array.isArray(r.rooms) && r.rooms.length === 3 && r.rooms[0].name === 'trappegang', 'støvsugeren får rommene fra appens rengjør rom-kort', r.rooms);
+    ok(r.on && !isNaN(Date.parse(r.on)) && r.off && !isNaN(Date.parse(r.off)), 'Utelys: neste tenning/slukking fra appens prognose (GET /status)', r);
+    puts.length = 0;
+    await page.evaluate((vac) => window.__H.callService('vacuum', 'send_command', { entity_id: vac, command: 'app_segment_clean', params: ['17', '18'] }), r.vac);
+    await page.evaluate((id) => window.__H.callService('scene', 'turn_on', { entity_id: id }), r.sc[0][0]);
+    await page.waitForTimeout(300);
+    const runs = puts.filter((x) => /clean_room\/run/.test(x.p));
+    ok(runs.length === 2 && /cybele soverom/.test(runs[0].body) && /"device":\{"id"/.test(runs[0].body), 'rom-rengjøring kjører appens kort én gang per rom', runs);
+    ok(puts.some((x) => /^manager\/moods\/mood\/m[12]\/set$/.test(x.p)), 'romscene → POST manager/moods/mood/<id>/set', puts.map((x) => x.p));
+    await page.waitForFunction(() => window.__H.states['sensor.ki_hanklevarmer'] && window.__H.states['sensor.ki_vvb_billige_timer'], null, { timeout: 8000 }).catch(() => {});
+    const kb = await page.evaluate(() => {
+      const S = window.__H.states, g = (id) => S[id] || {};
+      return { hk: g('sensor.ki_hanklevarmer').state, hkb: (g('sensor.ki_hanklevarmer').attributes || {}).bryter, vs: g('input_datetime.ki_vvb_vindu_start').state, mt: g('input_datetime.ki_hanklevarmer_morgen_start').state,
+        styr: g('input_boolean.ki_styr_hanklevarmer').state, bt: (g('sensor.ki_vvb_billige_timer').attributes || {}).doegn, frist: (g('sensor.ki_bereder').attributes || {}).neste_frist,
+        res: (g('sensor.ki_energi_status').attributes || {}).vvb_reservert_kw, ig: (g('sensor.ki_energi_status').attributes || {}).igjen_kwh, pr: (g('sensor.ki_energi_strompris').attributes || {}).today, sop: g('sensor.neste_tomming').state };
+    });
+    ok(kb.hk === 'pa' && /^switch\./.test(kb.hkb || '') && kb.mt === '06:00:00' && kb.styr === 'on', 'Håndklevarmer fra KI Energi: sensor.ki_hanklevarmer + tider + KI styrer', kb);
+    ok(kb.vs === '22:00:00' && Array.isArray(kb.bt) && kb.bt.length === 24 && kb.bt[2].valgt && kb.frist, 'Bereder: vindu, billige timer (døgn) og neste frist', { vs: kb.vs, frist: kb.frist });
+    ok(kb.res === 0.8 && kb.ig === 2.345, 'Klima: reservert_kw og budsjett.igjen fra /motor', kb);
+    ok(Array.isArray(kb.pr) && kb.pr.length === 24 && kb.pr[new Date().getHours()] != null, 'Strømpris: 24 timer på plass (time = indeks)', kb.pr);
+    ok(kb.sop === '2,Mat-, plast- og restavfall', 'Søppeltømming fra Homey-tillegg → sensor.neste_tomming', kb.sop);
+    // Fiks 70.38: Zaptec-laderen og ladekostnad fra Homey-tillegg → Tesla-popupens felt
+    const zl = await page.evaluate(() => {
+      const S = window.__H.states, g = (id) => (S[id] || {}).state;
+      const a = window.MSH && window.MSH.teslaAuto ? window.MSH.teslaAuto(window.__H, {}) : {};
+      return { sw: g('switch.zaptec_go_charging'), kw: g('sensor.zaptec_go_charge_power'), st: g('sensor.zaptec_go_charger_state'), lim: g('number.zaptec_go_current_limit'), mo: g('select.zaptec_go_charging_mode'),
+        est: g('sensor.ki_tesla_ladepris_estimat'), sist: g('sensor.ki_tesla_forrige_lading_kostnad'), spart: g('sensor.ki_drivstoff_spart_denne_maneden'), ev: g('sensor.ki_drivstoff_kostnad_per_mil_elbil'),
+        a: { cost: a.charge_cost, last: a.last_charge, sm: a.saved_month, cev: a.cost_ev, cd: a.cost_diesel, cp: a.charge_price, pow: a.charge_power, chg: a.charger } };
+    });
+    ok(zl.sw === 'on' && zl.kw === '7.4' && zl.st === 'charging' && zl.lim === '16' && zl.mo && zl.mo !== 'unknown', 'Zaptec → switch/sensor/number/select zaptec_go_*', zl);
+    ok(zl.est === '30' && zl.sist === '36.5' && zl.spart === '1050' && zl.ev === '2.1', 'Lading fra Homey-tillegg → ladepris_estimat, forrige_lading_kostnad, sparing', zl);
+    ok(zl.a.cost === 'sensor.ki_tesla_ladepris_estimat' && zl.a.last === 'sensor.ki_tesla_forrige_lading_kostnad' && zl.a.sm === 'sensor.ki_drivstoff_spart_denne_maneden' && zl.a.cev === 'sensor.ki_drivstoff_kostnad_per_mil_elbil' && zl.a.cd === 'sensor.ki_drivstoff_kostnad_per_mil_diesel' && zl.a.cp === 'sensor.ki_drivstoff_ladepris', 'Tesla-popupen finner ladepris og sparing', zl.a);
+    const zsw = await page.evaluate(async () => { const r = []; const of = window.fetch; window.__puts = window.__puts || []; await window.__H.callService('switch', 'turn_off', { entity_id: 'switch.zaptec_go_charging' }).catch((e) => r.push(String(e))); return r; });
+    ok(!zsw.length, 'Zaptec: stopp lading via evcharger_charging', zsw);
+    const det = await page.evaluate(async () => {
+      const lock = Object.keys(window.__H.states).find((id) => id.startsWith('light.'));
+      const mi = window.__kiMore; if (!mi) return '';
+      const d = document.createElement('div'); d.innerHTML = mi.detTab(window.__H.states[lock]); return d.textContent;
+    });
+    ok(!/Kopier entitets-ID|Integrasjon|light\./.test(det) && /App/.test(det), 'Detaljer på Homey: app og type, ingen entitets-ID/integrasjon', det.slice(0, 200));
+  }
   // Homey-apper: Innstillinger → lista → Smart utelys → appens egen innstillingsside (sandkasse + Homey-bro)
   await page.evaluate(() => { location.hash = ''; });
   await page.waitForTimeout(500);

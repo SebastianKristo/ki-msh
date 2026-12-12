@@ -109,7 +109,8 @@
   };
   const ents = (h, c) => {
     const o = {};
-    Object.keys(AUTO).forEach((k) => { o[k] = M.pick(c, k, AUTO[k](h)); });
+    // Fiks 70.37: en lagret kilde som ikke finnes her (f.eks. HA-værentiteten i Homey-appen) → autokonfig
+    Object.keys(AUTO).forEach((k) => { const a = AUTO[k](h), v = M.pick(c, k, a); o[k] = typeof v === 'string' && v.includes('.') && h && h.states && !h.states[v] ? a : v; });
     o.calendars = M.applyLists(c, 'kalendere', M.all(h, 'calendar'));
     o.todos = M.applyLists(c, 'lister', M.all(h, 'todo'));
     o.persons = M.all(h, 'person');
@@ -393,7 +394,9 @@
         chip: o.chip, dot: o.dot || null, emoji: I.ic, appl: I.appl, iconEnd: o.ikon_plassering === 'slutt', anim: o.animasjon || '', bg: o.bg || 'var(--ki-surface, #fafafa)', id: o.id || null, tap: true, act: o.act || null, hold: o.hold || null });
     };
     // vær
-    const V = secOf(c, 'vaer');
+    let V = secOf(c, 'vaer');
+    // Fiks 70.37: standardkilden (sensor.dashboard_index) eller en HA-værentitet finnes ikke her → første weather.* (Homey: yr.no)
+    if (V && !has(V.entity)) { const w = AUTO.weather(h); if (w) V = { ...V, entity: w, attributt: '', enhet: '', ikon: /^attributt:/.test(String(V.ikon || '')) ? undefined : V.ikon }; }
     if (V && has(V.entity)) {
       active.vaer = true;
       const st = rd(V.entity);

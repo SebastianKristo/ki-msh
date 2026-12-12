@@ -72,4 +72,10 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Helgespørsmål': 'Weekend question',
   'Spør før helgen om dere skal bort': 'Asks before the weekend whether you are going away',
   'Varsel når huset regnes som på ferie': 'Notifies when the house is treated as on holiday',
+  'Bytt automatisk': 'Switch automatically',
+  'Du er på §': 'You are at §',
+  'App': 'App',
+  'Type': 'Type',
+  'Håndklevarmer': 'Towel warmer',
+  'Neste tømming': 'Next collection',
 });

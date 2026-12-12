@@ -11,7 +11,8 @@
     const t = MAP[type] || 'LIGHT';
     try {
       if (t === 'SUCCESS' || t === 'WARNING' || t === 'ERROR') H.notification({ type: t });
-      else if (type === 'selection') H.selectionChanged ? H.selectionChanged() : H.impact({ style: t });
+      // Fiks 70.37: selectionChanged() er stum på iOS uten selectionStart() først → lett impact gir «tic» per steg (hjul, slidere, faner)
+      else if (type === 'selection') H.impact({ style: 'LIGHT' });
       else H.impact({ style: t });
     } catch (e) { /* */ }
   };
