@@ -160,7 +160,9 @@
     });
     if (Array.isArray(cfg.cameras) && cfg.cameras.length) {
       const seen = new Set();
-      return cfg.cameras.map((e) => [entryId(e), e]).filter(([id]) => id && hass.states[id] && !ex.has(id) && !seen.has(id) && seen.add(id)).map(([id, e]) => fill(id, e));
+      const L = cfg.cameras.map((e) => [entryId(e), e]).filter(([id]) => id && hass.states[id] && !ex.has(id) && !seen.has(id) && seen.add(id)).map(([id, e]) => fill(id, e));
+      // Fiks 70.36: en lagret liste der ingen av kameraene finnes her (annen HA, Homey) → autokonfig i stedet for «Fant ingen kameraer»
+      if (L.length || !cfg.cameras.some((e) => /^camera\./.test(String(entryId(e) || '')))) return L;
     }
     let ids = M.applyLists(cfg, 'kameraer', M.all(hass, 'camera'));
     if (cfg.area) ids = ids.filter((id) => M.areaOf(hass, id) === cfg.area);

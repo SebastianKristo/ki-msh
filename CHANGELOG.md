@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.11 · Alarm og Kamera på Homey
+
+- **Alarm og Kamera på Homey (Fiks 70.36):** Alarm-flisa og teksten på Hjem tok det første alarmpanelet – hos en med UniFi Protect var det et utilgjengelig «Alarm», så flisa var tom og pekte aldri til Hjemmealarm. Nå velges Hjemmealarm-appen først, så et panel som svarer (`M.autoAlarm`), også når en lagret alarm ikke finnes her. Sikkerhet og Kamera ligger i «Mer» når popupene finnes, og en lagret kameraliste der ingen av kameraene finnes (f.eks. fra Home Assistant) gir autokonfig i stedet for «Fant ingen kameraer».
+
 ## 1.13.10 · Feilsøking og Homey-tillegg (Hytta og Framover) i Homey-appen
 
 - **Kalender på Homey: Hytta og Framover fra Homey-tillegg:** den nye Homey-appen «Homey-tillegg» (tidligere Nattmodus, `no.kristo.nattmodus` 1.1.0) logger hvem som sover hvor, natt for natt, og henter Sonarr/Radarr-kalenderen på hjemmenettet. KI MSH-appen henter oppholdene fra alle lagrede Homeyer (hjemme, hytta …) → Kalender → Hytta, og kalenderen → Framover. Hvert 10. minutt; Homeyer uten appen spørres igjen etter 30 min. Status står i Feilsøking.

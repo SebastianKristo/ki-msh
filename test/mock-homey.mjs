@@ -78,6 +78,12 @@ export const DEVICES = {
     onoff: cap(false), os_status: cap('Klar', { setable: false, type: 'string', title: 'Status' }), os_remaining: cap(0, { setable: false, type: 'number', units: 'min', title: 'Gjenstår' }),
     'button.run_5': cap(null), 'button.run_10': cap(null), 'button.run_15': cap(null), 'button.run_30': cap(null),
   }, { driverId: 'homey:app:no.kristo.opensprinkler:station' }),
+  // UniFi Protect (com.ubnt.unifiprotect) som hos brukeren: to kameraer, ringeklokke og NVR-alarmen (homealarm)
+  d23: dev('d23', 'Veranda G6 Bullet', 'hage', 'camera', { alarm_motion: cap(false), camera_connection_status: cap(true, { setable: false }), camera_recording_status: cap(true, { setable: false }) },
+    { driverId: 'homey:app:com.ubnt.unifiprotect:protectcamera', images: { snapshot: { id: 'snapshot', type: 'camera', imageObj: { url: '/api/image/img-veranda' } } } }),
+  d24: dev('d24', 'Ringeklokke G6 Entry', 'gang', 'doorbell', { alarm_motion: cap(false), camera_connection_status: cap(true, { setable: false }) },
+    { driverId: 'homey:app:com.ubnt.unifiprotect:protectdoorbell', images: { snapshot: { id: 'snapshot', type: 'camera', imageObj: { url: '/api/image/img-dorklokke' } } } }),
+  d25: dev('d25', 'NVR Alarm Manager 10.69.1.169', 'z0', 'homealarm', { homealarm_state: cap('disarmed') }, { driverId: 'homey:app:com.ubnt.unifiprotect:protect-nvr-alarm' }),
 };
 
 export const FOLDERS = { fo1: { id: 'fo1', name: 'Scener' } };
@@ -107,12 +113,16 @@ export const RAW = () => ({ url: 'http://homey.test', devices: JSON.parse(JSON.s
 export const APPS = {
   'no.kristo.utelys': { id: 'no.kristo.utelys', name: { en: 'Smart Outdoor Lights', no: 'Smart utelys' }, version: '1.3.0', state: 'running', enabled: true, settings: true, origin: 'devkit_install', author: { name: 'Sebastian Kristoffersen' } },
   'no.kristo.esphomefan': { id: 'no.kristo.esphomefan', name: { en: 'ESPHome Relay Fan', no: 'ESPHome Relévifte' }, version: '1.0.2', state: 'crashed', enabled: true, settings: false, origin: 'devkit_install', author: { name: 'Sebastian Kristoffersen' } },
+  'com.ubnt.unifiprotect': { id: 'com.ubnt.unifiprotect', name: { en: 'UniFi Protect' }, version: '2.0.0', state: 'running', enabled: true, settings: true, origin: 'appstore', author: { name: 'Ubiquiti' } },
+  'no.kristo.alarm': { id: 'no.kristo.alarm', name: { en: 'Home Alarm', no: 'Hjemmealarm' }, version: '1.4.0', state: 'running', enabled: true, settings: true, origin: 'devkit_install', author: { name: 'Sebastian Kristo' } },
   'com.philips.hue.zigbee': { id: 'com.philips.hue.zigbee', name: { en: 'Philips Hue' }, version: '7.1.0', state: 'running', enabled: true, settings: false, origin: 'appstore', author: { name: 'Athom' }, updateAvailable: true },
 };
 export const APP_SETTINGS = {
   'no.kristo.utelys': { config: { enabled: true, devices: ['d6'], nightBreak: { enabled: true, off: '23:30', on: '06:00' }, lux: { deviceId: null, threshold: 30 } }, lastWanted: true },
   'no.kristo.esphomefan': { host: '192.168.1.40', port: 6053, debug: false },
   'com.philips.hue.zigbee': {},
+  'com.ubnt.unifiprotect': {},
+  'no.kristo.alarm': {},
 };
 
 // API-svar per sti (GET) for page.route
@@ -141,6 +151,8 @@ export const API = {
       log: [{ t: now - 36e5, msg: 'Utelys tent (skumring)' }],
     };
   },
+  // Hjemmealarm-appen (no.kristo.alarm) GET /status
+  'app/no.kristo.alarm/status': () => ({ mode: 'disarmed', phase: 'idle', sensors: [{ name: 'Ytterdør', active: false }], keypads: [{ name: 'Gang', available: true }] }),
   // Fiks 70.35 · Homey-tillegg (no.kristo.nattmodus): opphold og Sonarr/Radarr-kalenderen
   'app/no.kristo.nattmodus/opphold': () => {
     const d = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);

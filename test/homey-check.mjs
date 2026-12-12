@@ -234,7 +234,7 @@ reset(); await hass.callService('light', 'turn_off', {}, { area_id: 'stue' });
 ok(capPut('d1', 'onoff') && capPut('d2', 'onoff') && !capPut('d6', 'onoff'), 'mål på område (area_id) → alle lys i rommet, ikke andre rom');
 // Homey-apper (Fiks 67 B)
 const apps = await hass.callWS({ type: 'homey/apps' });
-ok(apps.length === 3 && apps[0].mine && apps[1].mine && !apps[2].mine && /^(Smart utelys|Smart Outdoor Lights)$/.test(apps.find((x) => x.id === 'no.kristo.utelys').name), 'homey/apps: liste, mine apper (no.kristo.*) først, navn på brukerens språk', apps.map((x) => [x.id, x.name, x.mine]));
+ok(apps.length === 5 && apps[0].mine && apps[1].mine && apps[2].mine && !apps[3].mine && !apps[4].mine && /^(Smart utelys|Smart Outdoor Lights)$/.test(apps.find((x) => x.id === 'no.kristo.utelys').name), 'homey/apps: liste, mine apper (no.kristo.*) først, navn på brukerens språk', apps.map((x) => [x.id, x.name, x.mine]));
 const av = await hass.callWS({ type: 'homey/app/settings', id: 'no.kristo.esphomefan' });
 ok(av.host === '192.168.1.40' && av.port === 6053, 'homey/app/settings → appens lagrede verdier');
 reset(); await hass.callWS({ type: 'homey/app/setting/set', id: 'no.kristo.esphomefan', name: 'port', value: 6054 });
@@ -398,6 +398,28 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(hit && /Klar til utskrift/.test(t2), '3D-printer: bytt til Creality K2 (klar)');
     await page.evaluate(() => { location.hash = ''; });
     await page.waitForTimeout(500);
+  }
+  // Fiks 70.36 · Alarm og Kamera som hos brukeren (UniFi Protect-kameraer + NVR-alarm + Hjemmealarm-appen)
+  {
+    const dt = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.innerText || r.textContent || ''); }; walk(document.body); return t; });
+    ok(info.pops.includes('#kamera') && info.pops.includes('#sikkerhet'), 'Kamera- og Sikkerhet-popupene genereres fra UniFi Protect og alarmene', info.pops);
+    const r = await page.evaluate(() => {
+      const H = window.__H, M = window.MSH;
+      const prev = H.states['alarm_control_panel.hjemmealarm']; delete H.states['alarm_control_panel.hjemmealarm'];
+      const H2 = { ...H, states: { ...H.states, 'alarm_control_panel.alarm': { ...H.states['alarm_control_panel.alarm'], state: 'unavailable' } } };
+      const upp = M.autoAlarm(H2); H.states['alarm_control_panel.hjemmealarm'] = prev;
+      return { auto: M.autoAlarm(H), upp, more: M.navNorm({}).more, moreSaved: M.navNorm({ bar: ['media'], more: ['gjoremal'] }).more, stale: M.cameras(H, { cameras: [{ plain: 'camera.gammel_ha_high_resolution_channel' }] }), cams: M.cameras(H, {}) };
+    });
+    ok(r.auto === 'alarm_control_panel.hjemmealarm', 'alarm: Hjemmealarm-appen velges før NVR-alarmen og «Alarm»', r.auto);
+    ok(r.upp === 'alarm_control_panel.nvr_alarm_manager_10_69_1_169', 'alarm: uten Hjemmealarm velges et panel som svarer, ikke et utilgjengelig', r.upp);
+    ok(r.more.includes('sikkerhet') && r.more.includes('kamera') && r.moreSaved.includes('sikkerhet') && r.moreSaved.includes('kamera'), '«Mer» har Sikkerhet og Kamera når popupene finnes (også med lagret navbar)', r);
+    ok(r.cams.length === 2 && r.stale.length === 2, 'kamera: lagret liste med kameraer som ikke finnes her → autokonfig (ikke «Fant ingen kameraer»)', r);
+    await page.evaluate(() => { location.hash = '#kamera'; }); await page.waitForTimeout(1500);
+    const kt = await dt();
+    ok(/Veranda G6 Bullet/.test(kt) && /Ringeklokke G6 Entry/.test(kt) && !/Fant ingen kameraer/.test(kt), 'Kamera-popupen viser UniFi-kameraene', kt.slice(0, 200));
+    await page.evaluate(() => { location.hash = '#sikkerhet'; }); await page.waitForTimeout(1500);
+    ok(/Alt er lukket og låst|Av/.test(await dt()), 'Sikkerhet-popupen viser alarmen');
+    await page.evaluate(() => { location.hash = ''; }); await page.waitForTimeout(500);
   }
   // Homey-apper: Innstillinger → lista → Smart utelys → appens egen innstillingsside (sandkasse + Homey-bro)
   await page.evaluate(() => { location.hash = ''; });

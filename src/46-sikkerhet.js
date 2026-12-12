@@ -100,7 +100,12 @@
   };
   // Fiks 70.20: Hjemmealarm-appen (Homey, Ring Keypad) først; en valgt entitet som ikke finnes (f.eks. gammel HA-ID)
   // faller tilbake til autovalget i stedet for å vise «Utilgjengelig · sist endret for 20 000 dager siden»
-  M.autoAlarm = (hass) => { if (!hass) return null; const L = M.all(hass, 'alarm_control_panel'); return L.find((e) => (hass.states[e].attributes || {}).kilde === 'hjemmealarm') || L[0] || null; };
+  // Fiks 70.36: Hjemmealarm-appen først, så et panel som svarer (ikke unavailable/unknown), så det første
+  M.autoAlarm = (hass) => {
+    if (!hass) return null;
+    const L = M.all(hass, 'alarm_control_panel'), up = (e) => !['unavailable', 'unknown'].includes((hass.states[e] || {}).state);
+    return L.find((e) => (hass.states[e].attributes || {}).kilde === 'hjemmealarm') || L.find(up) || L[0] || null;
+  };
   const liveId = (hass, id) => (id && (!hass || hass.states[id]) ? id : null);
   M.sikStateEntity = (hass, cfg) => liveId(hass, cfg && cfg.state_entity) || liveId(hass, M.pick(cfg, 'alarm', null)) || M.autoAlarm(hass);
   M.alarmState = function (hass, cfg, alarmId) {
