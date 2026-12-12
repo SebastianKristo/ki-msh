@@ -5,6 +5,10 @@
 ## Neste
 
 - **Oppstart uten fontbytte (Homey-appen):** Space Grotesk ligger nå i appen og lastes før oppstartsbildet (logoen og «Et prosjekt fra Skjold Lab») tegnes. Før kom fonten fra Google Fonts etter bundelen, så teksten byttet font midt i oppstarten.
+- **Velkomstsiden (Homey-appen):** renere – lite hode, alle Homeyene i én liste som ruller, «Legg til en Homey» og de andre valgene samlet nederst. Ingen språkvelger: appen følger telefonens språk for appen (iOS: Innstillinger → KI MSH Homey → Språk).
+- **Tesla på alle Homeyer:** bilen kjennes igjen også via Homey Link, og har Homeyen ingen Tesla, hentes den fra en annen lagret Homey (Oslo først). Knappene styrer bilen på den Homeyen.
+- **Støvsuger på Homey:** lagrede Home Assistant-ID-er som ikke finnes ignoreres, så roboten fra Homey brukes. Rom-oppsettet bruker ikke HA-ord.
+- **Vær i Homey-appen:** #vaer er nå den ekte vær-popupen med data fra met.no (Yr), ikke Nordlys-designet med eksempeldata.
 - **KI Energi-varsler på Homey:** appens egne varslingsvalg (Hjemkomst, Helgespørsmål, Ferie) vises som brytere i Innstillinger → Strøm og lagres i KI Energi-appen (husinnstillinger.varsler).
 
 ## 1.13.8 · Nattmodus-appen, onboarding og Strømregning på Homey, uten varslingsskuff

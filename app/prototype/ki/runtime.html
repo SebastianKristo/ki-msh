@@ -170,7 +170,9 @@ customElements.define('hui-card', class extends HTMLElement {
   window.kiSettingsFor = (p) => haOpen(p);
   window.addEventListener('message', (e) => { if (e.data && e.data.kiSettings != null) haOpen(e.data.kiSettings || 'root'); });
   await load('glimt.js');
-  await load('vaer.js');
+  // Fiks 70.31: i Homey-appen er Vær den ekte vær-popupen (msh-vaer-card, weather.home fra met.no/Yr) – ikke Nordlys-designet
+  // i en ramme (det trenger React fra nettet og viser eksempeldata)
+  if (!HOMEY) await load('vaer.js');
   // Navigering ut av dashbordet (f.eks. /config/…): i appen åpnes HAs egne sider – her vises bare en melding
   if (window.MSH) {
     const nav0 = window.MSH.navigate;
