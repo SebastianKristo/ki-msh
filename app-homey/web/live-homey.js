@@ -287,6 +287,7 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 // Standard-capabilities som allerede har en egen oversettelse (resten går til den generiske i buildModel)
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
+const ALARM_APP = /^no\.kristo\.alarm$/;
 // Fiks 70.11: app-ID fra «homey:app:<appId>[:driver]». Noen API-svar har bare drivernavnet i driverId (f.eks.
 // «motor») og app-ID-en i driverUri/ownerUri – da må de også leses (ellers ble KI Energi aldri funnet)
 const appOf = (d) => { for (const x of [d.driverId, d.driverUri, d.ownerUri]) { const m = /^homey:app:([^:]+)/.exec(String(x || '')); if (m) return m[1]; } return ''; };
@@ -630,6 +631,7 @@ export function buildModel(raw, ids, now) {
       if (num(M0.ledig_kw) != null) a.ledig_kw = M0.ledig_kw;
       if (M0.forklaring) a.forklaring = M0.forklaring;
       if (M0.skygge) a.skyggemodus = true;
+      if (raw.kiHus && raw.kiHus.modus) a.modus = raw.kiHus.modus;
       put('sensor.ki_energi_status', { state: M0.aktiv === false ? 'av' : String(M0.status || 'unknown'), attributes: a, last_changed: when, last_updated: when },
         { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'kienergi', id: 'motor', cap: '' });
     }
@@ -645,6 +647,29 @@ export function buildModel(raw, ids, now) {
       // Fiks 70.18: appen er installert, men /motor svarer ikke (ennå) → si det, ikke «Fant ikke KI Energi»
       else if (!k && apps && apps.some((id) => KI_ENERGI_APP.test(id))) put('sensor.ki_energi_status', { state: 'unavailable', attributes: { friendly_name: 'KI Energi Status', icon: 'mdi:flash', mangler: raw.kiSvar ? 'motor' : 'svar' }, last_changed: new Date().toISOString(), last_updated: new Date().toISOString() },
         { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_energi_status' }, { kind: 'none', id: '', cap: '' });
+    }
+  }
+
+  // Fiks 70.20: motorens hovedbryter og skyggemodus (HA: input_boolean.ki_energi_hovedbryter / ki_skyggemodus) fra appens
+  // /motor (aktiv, skygge) – Klima viste ellers «Av» og «Energimotoren er slått av» selv om motoren går. Skriving: /motorinnstillinger.
+  if (raw.kiMotor && typeof raw.kiMotor === 'object') {
+    const M1 = raw.kiMotor, t1 = M1.tid || new Date().toISOString();
+    const sw = (eid, navn, on, key, icon) => { if (!states[eid]) put(eid, { state: on ? 'on' : 'off', attributes: { friendly_name: navn, icon }, last_changed: t1, last_updated: t1 }, { device_id: null, area_id: null, platform: 'ki_energi', unique_id: eid.split('.')[1] }, { kind: 'kimotor', id: key, cap: '' }); };
+    sw('input_boolean.ki_energi_hovedbryter', 'Energimotor', M1.aktiv !== false, 'aktiv', 'mdi:engine');
+    sw('input_boolean.ki_skyggemodus', 'Skyggemodus', !!M1.skygge, 'skygge', 'mdi:eye-outline');
+    // Sonene (motorens plan) → sensor.ki_laster.laster, som HA-integrasjonen. Feltene som har samme navn går rett gjennom;
+    // engelske/alternative navn (id, name, temp, target …) oversettes, så Soner-fanen ikke sier «ikke rapportert soner ennå»
+    const Z = Array.isArray(M1.soner) ? M1.soner : M1.soner && typeof M1.soner === 'object' ? Object.entries(M1.soner).map(([k, z]) => ({ key: k, ...(z || {}) })) : [];
+    if (Z.length && !states['sensor.ki_laster']) {
+      const f = (z, ...k) => { for (const x of k) if (z[x] !== undefined && z[x] !== null) return z[x]; return undefined; };
+      const slug = (x) => String(x || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+      const laster = Z.filter((z) => z && typeof z === 'object').map((z, i) => ({ ...z,
+        key: String(f(z, 'key', 'id', 'sone') || slug(f(z, 'navn', 'name')) || 'sone_' + i), navn: f(z, 'navn', 'name', 'sone') || 'Sone ' + (i + 1), type: f(z, 'type', 'kind'),
+        handling: f(z, 'handling', 'tilstand', 'status', 'action'), naa: f(z, 'naa', 'temp', 'temperatur', 'current'), settpunkt: f(z, 'settpunkt', 'setpunkt', 'setpoint'),
+        mal: f(z, 'mal', 'maal', 'target', 'onsket'), overstyrt: !!f(z, 'overstyrt', 'manuell', 'override'), venter: f(z, 'venter', 'waiting'), forklaring: f(z, 'forklaring', 'grunn', 'reason'),
+        effekt: f(z, 'effekt', 'effekt_w', 'power') }));
+      put('sensor.ki_laster', { state: String(laster.length), attributes: { friendly_name: 'KI Laster', icon: 'mdi:radiator', laster, kilde: 'app' }, last_changed: t1, last_updated: t1 },
+        { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_laster' }, { kind: 'kienergi', id: 'motor', cap: '' });
     }
   }
 
@@ -673,6 +698,38 @@ export function buildModel(raw, ids, now) {
       kr('sensor.ki_energi_kostnad_maned', mnd.kostnad_kr, 'Strøm denne måneden', 'kostnad_maned');
       kr('sensor.ki_energi_estimert_maned', mnd.estimert_kr, 'Strøm estimert denne måneden', 'estimert_maned');
       if (num(dag.kwh) != null) put('sensor.ki_energi_forbruk_i_dag', { state: String(dag.kwh), attributes: { friendly_name: 'Forbruk i dag', unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total_increasing' }, last_changed: t0, last_updated: t0 }, reg('forbruk_i_dag'), ix);
+    }
+  }
+
+  // Fiks 70.20: Hjemmealarm-appen (no.kristo.alarm, Ring Keypad) – appens eget Web API (GET /status) gir modus, fase
+  // (utgangs-/inngangsforsinkelse, alarm), sensorer og tastatur. Har brukeren lagt til Alarmpanel-enheten, berikes den;
+  // ellers lages alarm_control_panel.hjemmealarm fra API-et. Arm/av går til appens POST /mode (samme motor som tastaturet).
+  {
+    const AS = raw.alarmStatus, apps = raw.apps ? Object.keys(raw.apps) : [];
+    const panel = devs.find((d) => ALARM_APP.test(appOf(d)) && d.capabilitiesObj && d.capabilitiesObj.homealarm_state);
+    const pe = panel ? Object.keys(index).find((e) => e.startsWith('alarm_control_panel.') && index[e] && index[e].kind === 'device' && index[e].id === panel.id) : '';
+    if (AS && typeof AS === 'object' && AS.mode) {
+      const ph = AS.phase || 'idle', iso0 = (t) => (t ? new Date(t).toISOString() : null);
+      const st = ph === 'alarm' ? 'triggered' : ph === 'entry_delay' ? 'pending' : ph === 'exit_delay' ? 'arming'
+        : ({ armed: 'armed_away', partially_armed: 'armed_home', disarmed: 'disarmed' }[AS.mode] || 'disarmed');
+      const sens = Array.isArray(AS.sensors) ? AS.sensors : [];
+      const a = {
+        friendly_name: panel ? panel.name : 'Hjemmealarm', icon: 'mdi:shield-home', code_arm_required: false, code_format: null, supported_features: 1 | 2 | 4,
+        modus: AS.mode, modus_navn: AS.modeName || undefined, fase: ph, fase_slutt: iso0(AS.phaseEndsAt) || undefined,
+        sensor: AS.phaseSensor ? AS.phaseSensor.name : undefined, forbikoblet: AS.bypassedNames || undefined,
+        venter: (AS.pending || []).map((p) => p.name), endret_av: AS.changedBy || undefined, sperret_til: iso0(AS.lockedUntil) || undefined,
+        apne: sens.filter((s) => s.active).map((s) => s.name), frakoblet: sens.filter((s) => s.available === false).map((s) => s.name),
+        sensorer: sens.length, tastatur: (AS.keypads || []).map((k) => ({ navn: k.name, tilgjengelig: k.available !== false })), kilde: 'hjemmealarm',
+      };
+      const when = iso0(AS.changedAt) || new Date().toISOString();
+      if (pe) { states[pe] = { ...states[pe], state: st, attributes: { ...states[pe].attributes, ...a, friendly_name: states[pe].attributes.friendly_name || a.friendly_name }, last_changed: when }; index[pe] = { ...index[pe], alarmApp: true }; }
+      else put('alarm_control_panel.hjemmealarm', { state: st, attributes: a, last_changed: when, last_updated: when },
+        { device_id: null, area_id: null, platform: 'hjemmealarm', unique_id: 'hjemmealarm' }, { kind: 'alarmapp', id: '', cap: '' });
+    } else if (!pe && apps.some((id) => ALARM_APP.test(id))) {
+      // Appen er installert, men svarer ikke (ennå): vis alarmen som utilgjengelig med grunnen, ikke en tom popup
+      const t0 = new Date().toISOString();
+      put('alarm_control_panel.hjemmealarm', { state: 'unavailable', attributes: { friendly_name: 'Hjemmealarm', icon: 'mdi:shield-home', kilde: 'hjemmealarm', mangler: 'svar' }, last_changed: t0, last_updated: t0 },
+        { device_id: null, area_id: null, platform: 'hjemmealarm', unique_id: 'hjemmealarm' }, { kind: 'alarmapp', id: '', cap: '' });
     }
   }
 
@@ -1013,6 +1070,17 @@ export async function connect(onChange, opts) {
   };
   const act = async (eid, dom, svc, sd) => {
     const ix = model.index[eid], s = model.states[eid]; if (!ix || !s) return;
+    // Fiks 70.20: Hjemmealarm → appens POST /mode (utgangsforsinkelse, sjekk av åpne sensorer og tastatur som ved tastaturet)
+    if (dom === 'alarm_control_panel' && (ix.kind === 'alarmapp' || ix.alarmApp)) {
+      const m = { alarm_arm_away: 'armed', alarm_arm_vacation: 'armed', alarm_arm_home: 'partially_armed', alarm_arm_night: 'partially_armed', alarm_arm_custom_bypass: 'partially_armed', alarm_disarm: 'disarmed' }[svc];
+      if (m) await raw.alarmMode(m);
+      else if (svc === 'alarm_trigger') throw new Error('Panikk-alarm utløses fra tastaturet eller en flow');
+      return;
+    }
+    if (ix.kind === 'kimotor') {
+      const val = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
+      await raw.kiMotorSett(ix.id, val); return;
+    }
     if (ix.kind === 'flow') { if (svc === 'turn_on' || svc === 'toggle' || svc === 'trigger') await call('POST', 'manager/flow/' + (ix.adv ? 'advancedflow/' : 'flow/') + ix.id + '/trigger', {}); return; }
     if (ix.kind === 'var') {
       const x = raw.variables[ix.id]; if (!x) return;
@@ -1322,10 +1390,37 @@ export async function connect(onChange, opts) {
       rebuild(); onChange && onChange();
     } catch (e) { /* utlogget: prøver igjen ved neste runde */ }
   };
+  // Fiks 70.20: motorbryterne → appens /motorinnstillinger (Energimotor-enhetens onoff når den finnes, for hovedbryteren)
+  raw.kiMotorSett = async (key, val) => {
+    const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen');
+    if (raw.kiMotor) { raw.kiMotor = { ...raw.kiMotor, [key]: val }; rebuild(); onChange && onChange(); } // optimistisk
+    try {
+      if (key === 'aktiv' && raw.kiMotorId && raw.devices[raw.kiMotorId] && (raw.devices[raw.kiMotorId].capabilitiesObj || {}).onoff) await setCap(raw.kiMotorId, 'onoff', val);
+      else await call('PUT', 'app/' + id + '/motorinnstillinger', { [key]: val });
+    } finally { setTimeout(loadKiHus, 800); }
+  };
   raw.kiBereder = async (handling, o) => { const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen'); await call('POST', 'app/' + id + '/bereder', { handling, ...(o || {}) }); setTimeout(loadKiHus, 800); };
+
+  // Fiks 70.20: Hjemmealarm-appens status (modus/fase/sensorer) – hvert 15. s når appen er synlig, og rett etter handlinger
+  const alarmAppId = () => { const ids0 = raw.apps ? Object.keys(raw.apps) : []; if (ids0.some((i) => ALARM_APP.test(i))) return 'no.kristo.alarm'; return vals(raw.devices).some((d) => ALARM_APP.test(appOf(d))) ? 'no.kristo.alarm' : ''; };
+  const loadAlarm = async () => {
+    const id = alarmAppId(); if (!id) { if (raw.alarmStatus) { raw.alarmStatus = null; rebuild(); onChange && onChange(); } return; }
+    try {
+      const s0 = await call('GET', 'app/' + id + '/status');
+      raw.alarmStatus = s0 && typeof s0 === 'object' ? s0 : null;
+    } catch (e) { if (e instanceof InvalidAuth) return; raw.alarmStatus = null; }
+    rebuild(); onChange && onChange();
+  };
+  raw.alarmMode = async (mode) => {
+    const id = alarmAppId(); if (!id) throw new Error('Hjemmealarm er ikke installert på denne Homeyen');
+    if (raw.alarmStatus) { raw.alarmStatus = { ...raw.alarmStatus, mode, phase: mode === 'disarmed' ? 'idle' : raw.alarmStatus.phase }; rebuild(); onChange && onChange(); } // optimistisk
+    try { await call('POST', 'app/' + id + '/mode', { mode }); } finally { setTimeout(loadAlarm, 600); setTimeout(loadAlarm, 3000); }
+  };
 
   poll();
   realtime();
+  loadAlarm();
+  setInterval(() => { if (!document.hidden) loadAlarm(); }, 15000);
   loadKiHus();
   setInterval(() => { if (!document.hidden) loadKiHus(); }, 60000);
   loadWeather();

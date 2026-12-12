@@ -22,7 +22,20 @@ if (globalThis.KI_NODEV) { delete DEVICES.dki; delete DEVICES.d18; } // test: KI
 if (!DEVICES.dvvb) DEVICES.dvvb = { id: 'dvvb', name: 'Varmtvannsbereder', zone: 'z0', class: 'socket', driverId: 'homey:app:no.test:plug', available: true, ready: true,
   capabilitiesObj: { onoff: scap(false, 'På', { setable: true }), measure_power: scap(0, 'Effekt', { units: 'W' }) } };
 DEVICES.dvvb.capabilities = Object.keys(DEVICES.dvvb.capabilitiesObj);
+// Modellen: Hjemmealarm-appen (no.kristo.alarm, Ring Keypad) – alarmpanelet (d13) + appens API (/status, /mode)
+const ALARM = { mode: 'disarmed', phase: 'idle', phaseEndsAt: null, changedAt: Date.now() - 3 * 3600e3, changedBy: 'Sebastian' };
+if (DEVICES.d13 && !globalThis.KI_NOALARMDEV) { DEVICES.d13.driverId = 'homey:app:no.kristo.alarm:panel'; DEVICES.d13.name = 'Alarmpanel'; }
+if (globalThis.KI_NOALARMDEV) delete DEVICES.d13; // test: Hjemmealarm uten Alarmpanel-enheten (bare app-API-et)
+{ const a0 = API['manager/apps/app/']; API['manager/apps/app/'] = () => ({ ...a0(), 'no.kristo.alarm': { id: 'no.kristo.alarm', name: { no: 'Hjemmealarm', en: 'Home Alarm' }, version: '1.0.5', state: 'running', enabled: true, settings: true, origin: 'devkit_install', author: { name: 'Sebastian Kristoffersen' } } }); }
+const alarmStatus = () => {
+  if (ALARM.phase === 'exit_delay' && ALARM.phaseEndsAt < Date.now()) Object.assign(ALARM, { phase: 'idle', phaseEndsAt: null });
+  if (DEVICES.d13 && DEVICES.d13.capabilitiesObj.homealarm_state) DEVICES.d13.capabilitiesObj.homealarm_state.value = ALARM.mode;
+  return { ...ALARM, modeName: { disarmed: 'Av', partially_armed: 'Hjemme', armed: 'Borte' }[ALARM.mode], bypassed: [], bypassedNames: '', pending: [], lockedUntil: null,
+    sensors: [{ id: 'd5', name: 'Ytterdør', zone: 'Gang', available: true, active: false }, { id: 'd6', name: 'Bevegelse gang', zone: 'Gang', available: true, active: false }, { id: 'd7', name: 'Terrassedør', zone: 'Stue', available: true, active: true }],
+    keypads: [{ name: 'Ring Keypad gang', available: true }], log: [], privacy: {}, now: Date.now() };
+};
 const KIB = { boost: null };
+const KIM = { aktiv: true, skygge: false };
 const kiHus = () => ({ modus: 'hjemme', bereder: { status: KIB.boost ? 'Boost' : 'Varm', forklaring: KIB.boost ? 'Boost — varmer nå.' : 'Termostaten har koblet ut — vannet er på settpunkt.', bryter: DEVICES.dvvb.capabilitiesObj.onoff.value, effekt_w: KIB.boost ? 2000 : 0,
   varmer: !!KIB.boost, mettet: !KIB.boost, dager_siden_varm: 1.4, legionella_ok: true, forfalt: false, tvungen: false, legionella: 'sikret', legionella_tekst: 'Sikret: varm for 1.4 dager siden (målet er hver 7. dag).',
   sist_varm: new Date(Date.now() - 1.4 * 864e5).toISOString(), frist: '06:30', klar_til_frist: true, frist_tekst: 'Varmt til kl. 06:30.', maa_rekke: false, behov_min: 90, boost_til: KIB.boost, billige_timer: [1, 2, 3, 4], logg: [] } });
@@ -47,9 +60,12 @@ window.fetch = async (input, init) => {
   await new Promise((r) => setTimeout(r, 40)); // litt nettverk
   if (p === 'manager/system/ping') return new Response('', { headers: { 'X-Homey-ID': 'demo', 'X-Homey-Version': '12.4.0' } });
   if (/^app\/no\.kristo\.kienergi\//.test(p) && globalThis.KI_NOHUS) return json({ error: 'forbidden' }, 403);
-  if (p === 'app/no.kristo.kienergi/motor') { const d = new Date(), mi = 59 - d.getMinutes(); return json({ tid: d.toISOString(), aktiv: true, skygge: false, status: 'gul', forklaring: 'Følger med: timen ligger an til 4,1 kWh av 5.', budsjett: { grense: 5, forbrukt: 1.9, igjen: 3.1, minutter_igjen: mi, tillatt_kw: 3.4 }, forventet_time_kwh: 4.1, forventet_kw: 3.2, ledig_kw: 0.4, soner: [] }); }
+  if (p === 'app/no.kristo.kienergi/motor') { const d = new Date(), mi = 59 - d.getMinutes(); return json({ tid: d.toISOString(), aktiv: KIM.aktiv, skygge: KIM.skygge, status: KIM.aktiv ? 'gul' : 'av', forklaring: 'Følger med: timen ligger an til 4,1 kWh av 5.', budsjett: { grense: 5, forbrukt: 1.9, igjen: 3.1, minutter_igjen: mi, tillatt_kw: 3.4 }, forventet_time_kwh: 4.1, forventet_kw: 3.2, ledig_kw: 0.4, soner: [{ key: 'stue', navn: 'Stue', type: 'panelovn', handling: 'normal', naa: 21.2, settpunkt: 22, mal: 22, effekt: 1200 }, { key: 'bad', navn: 'Bad', type: 'gulvvarme', handling: 'normal', naa: 24.1, settpunkt: 24, mal: 24, effekt: 0 }, { key: 'soverom', navn: 'Soverom', type: 'panelovn', handling: 'senket', naa: 18.4, settpunkt: 17, mal: 18, effekt: 0, forklaring: 'Senket i dyre timer' }] }); }
   if (p === 'app/no.kristo.kienergi/status') return json({ tid: new Date().toISOString(), effekt_w: 3180, pris: { spot: 0.92, total: 1.58, strompris: 1.41, norgespris_aktiv: false }, maaned: { kwh: 612.4, kostnad_kr: 954.2, estimert_kr: 1720 }, idag: { kwh: 38.2, kostnad_kr: 61.4 }, time: { kwh: 1.9 } });
   if (p === 'app/no.kristo.kienergi/priser') { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(0); return json({ prisomraade: 'NO1', mva: 0.25, timer: Array.from({ length: 48 }, (_, i) => ({ start: new Date(d.valueOf() + i * 3600e3).toISOString(), spot_eks_mva: Math.round((0.55 + 0.35 * Math.sin((i % 24 - 6) / 24 * 2 * Math.PI)) * 1000) / 1000 })) }); }
+  if (p === 'app/no.kristo.alarm/status') return json(alarmStatus());
+  if (p === 'app/no.kristo.alarm/mode' && m === 'POST') { const md = body && body.mode; if (!['armed', 'partially_armed', 'disarmed'].includes(md)) return json({ error: 'Ukjent modus' }, 400); Object.assign(ALARM, { mode: md, phase: md === 'disarmed' ? 'idle' : 'exit_delay', phaseEndsAt: md === 'disarmed' ? null : Date.now() + 30000, changedAt: Date.now(), changedBy: 'KI MSH' }); return json({ ok: true }); }
+  if (p === 'app/no.kristo.kienergi/motorinnstillinger') { if (m === 'PUT' && body) for (const k of ['aktiv', 'skygge']) if (typeof body[k] === 'boolean') KIM[k] = body[k]; return json({ ...KIM }); }
   if (p === 'app/no.kristo.kienergi/hus') return json(kiHus());
   if (p === 'app/no.kristo.kienergi/husinnstillinger') return json(KI_INNST);
   if (p === 'app/no.kristo.kienergi/bereder' && m === 'POST') { KIB.boost = body && body.handling === 'boost' ? new Date(Date.now() + (Number(body.minutter) || 60) * 60000).toISOString() : null; return json({ ok: true }); }

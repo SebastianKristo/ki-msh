@@ -98,11 +98,15 @@
     const text = u.text ? String(u.text) : um && (!D || um !== D[0]) ? modeLabel(um) : D ? D[1] : String(raw);
     return { mode, text, known: !!(D || um) };
   };
-  M.sikStateEntity = (hass, cfg) => (cfg && cfg.state_entity) || M.pick(cfg, 'alarm', hass ? M.all(hass, 'alarm_control_panel')[0] || null : null);
+  // Fiks 70.20: Hjemmealarm-appen (Homey, Ring Keypad) først; en valgt entitet som ikke finnes (f.eks. gammel HA-ID)
+  // faller tilbake til autovalget i stedet for å vise «Utilgjengelig · sist endret for 20 000 dager siden»
+  M.autoAlarm = (hass) => { if (!hass) return null; const L = M.all(hass, 'alarm_control_panel'); return L.find((e) => (hass.states[e].attributes || {}).kilde === 'hjemmealarm') || L[0] || null; };
+  const liveId = (hass, id) => (id && (!hass || hass.states[id]) ? id : null);
+  M.sikStateEntity = (hass, cfg) => liveId(hass, cfg && cfg.state_entity) || liveId(hass, M.pick(cfg, 'alarm', null)) || M.autoAlarm(hass);
   M.alarmState = function (hass, cfg, alarmId) {
     cfg = cfg || {};
-    const alarm = alarmId || M.pick(cfg, 'alarm', hass ? M.all(hass, 'alarm_control_panel')[0] || null : null);
-    const entity = cfg.state_entity || alarm, st = entity && hass ? hass.states[entity] || null : null;
+    const alarm = liveId(hass, alarmId) || liveId(hass, M.pick(cfg, 'alarm', null)) || M.autoAlarm(hass);
+    const entity = liveId(hass, cfg.state_entity) || alarm, st = entity && hass ? hass.states[entity] || null : null;
     if (!st || M.unavailable(st)) return { mode: null, text: st ? 'Utilgjengelig' : '–', raw: st ? st.state : null, entity, alarm, st, known: false, armed: false, triggered: false, busy: false, color: GRAY9, icon: 'mdi:shield-off-outline' };
     const raw = String(st.state), m = stMap(cfg, raw), M0 = MODES.find((x) => x[0] === m.mode);
     const triggered = raw === 'triggered', busy = /^(arming|pending|disarming)$/.test(raw);
@@ -124,7 +128,7 @@
   // Sett modus: alarm_control_panel (med kode) på alarm-entiteten; ellers select/input_select.select_option med første
   // rå tilstand som er mappet til modusen.
   M.sikSetMode = function (hass, cfg, k, code, alarmId) {
-    const m = MODES.find((x) => x[0] === k), alarm = alarmId || M.pick(cfg, 'alarm', M.all(hass, 'alarm_control_panel')[0] || null);
+    const m = MODES.find((x) => x[0] === k), alarm = liveId(hass, alarmId) || liveId(hass, M.pick(cfg, 'alarm', null)) || M.autoAlarm(hass);
     if (!m) return Promise.reject(new Error('Ukjent modus'));
     if (alarm && hass.states[alarm]) return hass.callService('alarm_control_panel', m[4], { entity_id: alarm, ...(code ? { code } : {}) });
     const se = cfg && cfg.state_entity, d = se ? se.split('.')[0] : '';
@@ -188,7 +192,7 @@
   M.sikAuto = function (hass, cfg) {
     cfg = cfg || {};
     if (!hass) return { alarm: null, sensors: [], auto: [] };
-    const alarm = M.pick(cfg, 'alarm', M.all(hass, 'alarm_control_panel')[0] || null);
+    const alarm = liveId(hass, M.pick(cfg, 'alarm', null)) || M.autoAlarm(hass);
     const auto = [...M.all(hass, 'lock'), ...M.all(hass, 'binary_sensor', (s) => AUTO_DC.includes(s.attributes.device_class))];
     const ids = M.applyLists(cfg, 'sensorer', auto).filter((id) => hass.states[id]);
     const order = M.areas(hass).map((a) => a.id);
@@ -226,10 +230,10 @@
   };
 
   // Felles skjemadeler (kortets egen tilpasning = HA GUI-editor).
-  const alarmOverride = { type: 'overrides', label: 'Alarm', fields: [{ name: 'alarm', label: 'Alarmpanel', domain: 'alarm_control_panel', auto: (h) => M.all(h, 'alarm_control_panel')[0] || null }] };
+  const alarmOverride = { type: 'overrides', label: 'Alarm', fields: [{ name: 'alarm', label: 'Alarmpanel', domain: 'alarm_control_panel', auto: (h) => M.autoAlarm(h) }] };
   // 24.6 · «Status og tekst»: status-entitet + én rad per tilstand (rå tilstand · «nå» · segment Av/Hjemme/Borte/Natt · tekst)
   const statusSection = () => ({ type: 'section', label: 'Status og tekst', icon: 'mdi:list-status', id: 'status', meta: (h, c) => { const id = M.sikStateEntity(h, c); return id ? id.split('.')[0] : 'ingen'; }, fields: [
-    { type: 'entity', name: 'state_entity', label: 'Status-entitet', domain: ST_DOMAINS, domains: ST_DOMAINS, auto: (h, c) => M.pick(c, 'alarm', M.all(h, 'alarm_control_panel')[0] || null), help: 'Tom = alarmpanelet. Velg f.eks. select.* hvis alarmen melder status der.' },
+    { type: 'entity', name: 'state_entity', label: 'Status-entitet', domain: ST_DOMAINS, domains: ST_DOMAINS, auto: (h, c) => liveId(h, M.pick(c, 'alarm', null)) || M.autoAlarm(h), help: 'Tom = alarmpanelet. Velg f.eks. select.* hvis alarmen melder status der.' },
     { type: 'html', html: (h, c) => {
       const S = stStates(h, c), id = M.sikStateEntity(h, c), st = id && h ? h.states[id] : null, now = st ? String(st.state) : null;
       if (!S.length) return `<div class="small" style="padding:0 6px">${esc(id ? `Fant ingen tilstander for ${id}` : 'Velg status-entitet')}</div>`;

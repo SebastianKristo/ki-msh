@@ -242,10 +242,10 @@
   const listTxt = (l) => { l = (l || []).map(String); return l.length <= 1 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' og ' + l[l.length - 1]; };
   function sentence(S) {
     switch (S.zone) {
-      case 'ok': return `Du kan slå på <b>${kwTxt(S.freeKw)} kW</b> til uten å passere ${kwTxt(S.limitKwh)} kWh.`;
-      case 'yellow': return `Du har <b>${kwTxt(S.freeKw)} kW</b> å gå på. Vent med store apparater.`;
-      case 'orange': return `Unngå å slå på mer. Motoren senker ${esc(S.nextZone ? String(S.nextZone).toLowerCase() : 'neste sone')} snart.`;
-      case 'red': return `Motoren senker ${esc(S.lowered && S.lowered.length ? listTxt(S.lowered).toLowerCase() : 'soner')} nå for å holde timen.`;
+      case 'ok': return kiT(`Du kan slå på <b>${kwTxt(S.freeKw)} kW</b> til uten å passere ${kwTxt(S.limitKwh)} kWh.`, `You can switch on <b>${kwTxt(S.freeKw)} kW</b> more without passing ${kwTxt(S.limitKwh)} kWh.`);
+      case 'yellow': return kiT(`Du har <b>${kwTxt(S.freeKw)} kW</b> å gå på. Vent med store apparater.`, `You have <b>${kwTxt(S.freeKw)} kW</b> to spare. Wait with large appliances.`);
+      case 'orange': return kiT(`Unngå å slå på mer. Motoren senker ${esc(S.nextZone ? String(S.nextZone).toLowerCase() : 'neste sone')} snart.`, `Avoid switching on more. The engine will lower ${esc(S.nextZone ? String(S.nextZone).toLowerCase() : 'the next zone')} soon.`);
+      case 'red': return kiT(`Motoren senker ${esc(S.lowered && S.lowered.length ? listTxt(S.lowered).toLowerCase() : 'soner')} nå for å holde timen.`, `The engine is lowering ${esc(S.lowered && S.lowered.length ? listTxt(S.lowered).toLowerCase().replace(/ og /g, ' and ') : 'zones')} now to stay within the hour.`);
       case 'critical': return 'Timen går over grensen. Slå av det du kan.';
       case 'fallback': return 'Styrer etter fast reserve til måleren svarer igjen.';
       case 'off': return 'Ingenting styres. Slå på under Oppsett → Motor.';
