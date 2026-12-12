@@ -227,7 +227,7 @@
       return grp('I navbaren', mk(N.bar, 'bar')) + grp('I Mer-menyen', mk(N.more, 'more')) + grp('Skjult', mk(N.off, 'off'))
         + grp('Utseende', seg('Bredde', 'nwidth', [['kompakt', 'Kompakt'], ['std', 'Standard'], ['full', 'Full']], c.width || 'std')
           + tog('nflag', 'show_names', 'mdi:label', 'Vis navn under ikonene', '', !!c.show_names) + tog('nflag', 'menu_names', 'mdi:format-list-bulleted', 'Navn i Mer-menyen', '', c.menu_names !== false))
-        + grp('Mini-spiller', tog('nmini', 'on', 'mdi:play-circle', 'Vis mini-spiller', 'Over navbaren når noe spiller', mini.on !== false) + tog('nmini', 'hide_in_media', 'mdi:music-off', 'Skjul i Media-popupen', '', mini.hide_in_media !== false) + tog('nmini', 'hide_in_popups', 'mdi:application-outline', 'Skjul når en popup er åpen', '', !!mini.hide_in_popups));
+        + grp('Mini-spiller', tog('nmini', 'on', 'mdi:play-circle', 'Vis mini-spiller', 'Over navbaren når noe spiller', mini.on !== false) + tog('nmini', 'hide_in_media', 'mdi:music-off', 'Skjul i Media-popupen', '', mini.hide_in_media !== false) + tog('nmini', 'hide_in_popups', 'mdi:application-outline', 'Skjul når en popup er åpen', '', mini.hide_in_popups !== false));
     }
     if (k === 'tabs') {
       const c = fan(), TT = h && M.hjemAllTabs ? M.hjemAllTabs(h, c) : [], vis = TT.filter((t) => !t.hidden).length;
@@ -355,7 +355,7 @@
       case 'nmv': { const [w, id] = k.split(':'), N = navLists(), arr = N[w], i = arr.indexOf(id); return navSet({ [w]: mv(arr, i, Number(d.d)) }); }
       case 'nwidth': return navSet({ width: v === 'std' ? undefined : v });
       case 'nflag': { const c = nav(), on = k === 'show_names' ? !!c.show_names : c[k] !== false; return navSet({ [k]: k === 'show_names' ? (on ? undefined : true) : (on ? false : undefined) }); }
-      case 'nmini': { const c = nav(), m = { on: true, hide_in_media: true, ...(c.mini || {}) }; const cur = k === 'hide_in_popups' ? !!m[k] : m[k] !== false; return navSet({ mini: { ...(c.mini || {}), [k]: !cur } }); }
+      case 'nmini': { const c = nav(), m = { on: true, hide_in_media: true, ...(c.mini || {}) }; const cur = m[k] !== false; return navSet({ mini: { ...(c.mini || {}), [k]: !cur } }); }
       case 'tmv': { const c = fan(), TT = M.hjemAllTabs(h, c).map((t) => t.id), i = TT.indexOf(k); return fanSet({ tab_order: mv(TT, i, Number(d.d)) }); }
       case 'teye': { const c = fan(), hid = new Set(c.tab_hidden || []), TT = M.hjemAllTabs(h, c); if (hid.has(k)) hid.delete(k); else if (TT.filter((t) => !t.hidden).length > 1) hid.add(k); return fanSet({ tab_hidden: [...hid] }); }
       case 'tview': { const c = fan(); return fanSet({ tab_views: { ...(c.tab_views || {}), [k]: v } }); }

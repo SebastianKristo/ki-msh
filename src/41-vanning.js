@@ -62,8 +62,12 @@
     const bases = [];
     os.forEach((id) => { const m = /^(sensor|switch)\.(.+)_station_(status|enabled)$/.exec(id); if (m && !bases.includes(m[2])) bases.push(m[2]); });
     const osZones = bases.map((b) => (hass.states[`sensor.${b}_station_status`] ? `sensor.${b}_station_status` : `switch.${b}_station_enabled`));
-    const valves = M.all(hass, 'valve', (s, id) => !osSet.has(id) && (inA(id) || (!explicit && KW.test(T(id)))) && !/hoved|main|stoppekran|shutoff|shut_off/.test(T(id)));
-    const sws = M.all(hass, 'switch', (s, id) => !osSet.has(id) && KW.test(T(id)) && (inA(id) || !explicit) && !/regn|rain|anlegg|controller|enabled|hopp|skip|pause|basseng|pool/.test(T(id)));
+    // 70.22: «vann» treffer også vannkoker/varmtvann/vaskemaskin osv. – de er aldri vanningssoner. Finnes OpenSprinkler,
+    // brukes bare den (+ ventiler/brytere i valgt område), ingen nøkkelord-gjetting.
+    const NOT = /vannkoker|kettle|kjele|varmtvann|bereder|vvb|vaskemaskin|oppvask|dishwash|washer|kaffe|coffee|akvarium|lekkasje|leak|fontene|fountain/;
+    const kw = (id) => !osZones.length && KW.test(T(id)) && !NOT.test(T(id));
+    const valves = M.all(hass, 'valve', (s, id) => !osSet.has(id) && (inA(id) || (!explicit && kw(id))) && !/hoved|main|stoppekran|shutoff|shut_off/.test(T(id)));
+    const sws = M.all(hass, 'switch', (s, id) => !osSet.has(id) && (explicit ? inA(id) && KW.test(T(id)) : kw(id)) && !NOT.test(T(id)) && !/regn|rain|anlegg|controller|enabled|hopp|skip|pause|basseng|pool/.test(T(id)));
     o.zones = [...osZones, ...valves, ...sws];
     // kontroller / tilstand
     o.system = os.find((id) => id.startsWith('switch.') && !/_station_|_program_/.test(id) && /enabled|controller|opensprinkler/.test(id)) || M.all(hass, 'input_boolean', (s, id) => /vanning|irrigation|anlegg|sprinkler/.test(T(id)) && !/regn|rain|hopp|skip|pause/.test(T(id)) && (inA(id) || !explicit))[0] || null;

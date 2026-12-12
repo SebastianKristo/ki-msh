@@ -205,9 +205,11 @@
     const list = order.map((id) => ({ id, icon: cat(id)[0], label: cat(id)[1], on: !N.hidden.has(id) }));
     return { c, list };
   }
-  function navWrite(list) {
-    const on = list.filter((x) => x.on).map((x) => x.id), off = list.filter((x) => !x.on).map((x) => x.id);
-    navSet({ bar: on.slice(0, 5), more: [...on.slice(5), ...off], hidden: off });
+  // 70.22: antall knapper i selve navbaren (resten under Mer) – navbar-config bar_max, 3–8, standard 6
+  const NMAX = (c) => { const n = Number((c || nav()).bar_max); return n >= 3 && n <= 8 ? Math.round(n) : 6; };
+  function navWrite(list, max) {
+    const on = list.filter((x) => x.on).map((x) => x.id), off = list.filter((x) => !x.on).map((x) => x.id), n = max || NMAX();
+    navSet({ bar: on.slice(0, n), more: [...on.slice(n), ...off], hidden: off, ...(max ? { bar_max: max } : {}) });
   }
   function popupModel(h) {
     if (!h || !M.allPopups) return [];
@@ -270,7 +272,7 @@
     const lang = window.kiLang ? window.kiLang() : 'no';
     const hc = hdr(), greet = greetMode(hc), chips = chipsOf(hc);
     const TT = h && M.hjemAllTabs ? M.hjemAllTabs(h, fan()) : [], hb = homeBlocks();
-    const bar = NV.list.filter((x) => x.on).slice(0, 5);
+    const bar = NV.list.filter((x) => x.on).slice(0, NMAX(NV.c));
     return {
       tema: `${A[0]} · ${B[0]} · ${c.density === 'kompakt' ? 'Kompakt' : 'Luftig'}`,
       sprak: `${lang === 'en' ? 'English' : 'Bokmål'} · ${c.clean !== false ? T('Ryddige navn', 'Tidy names') : T('Originale navn', 'Original names')}`,
@@ -310,7 +312,7 @@
     .sh.tp{background:${BG_}!important}
     .body{gap:16px!important;padding:0 0 150px}
     ki-customize-center{display:flex;flex-direction:column;gap:16px}
-    .top{position:sticky;top:0;z-index:3;background:${BG_};display:flex;flex-direction:column;gap:12px;padding:8px 0 10px;margin:0 -2px}
+    .top{position:sticky;top:calc(var(--ki-grab-h, 0px) - var(--ki-sh-pt, 0px));z-index:3;background:${BG_};display:flex;flex-direction:column;gap:12px;padding:8px 0 10px;margin:0 -2px}
     .hrow{display:flex;align-items:center;gap:12px;padding:0 4px}
     .ht{flex:1;font-size:30px;font-weight:600;letter-spacing:-.02em}
     .rb{width:44px;height:44px;border-radius:22px;flex:none;display:grid;place-items:center;background:${ROW_};color:inherit}
@@ -472,7 +474,7 @@
   }
   // Tema-forhåndsvisning (hilsen, to romkort, navbar) – samme i siden og i veiviseren
   function themePreview(h) {
-    const R = roomsModel(h), fav = R.filter((r) => r.on && r.fav), sh = (fav.length ? fav : R.filter((r) => r.on)).slice(0, 2), NV = navModel().list.filter((x) => x.on).slice(0, 5);
+    const R = roomsModel(h), fav = R.filter((r) => r.on && r.fav), sh = (fav.length ? fav : R.filter((r) => r.on)).slice(0, 2), NV = navModel().list.filter((x) => x.on).slice(0, NMAX());
     return `<div class="pv"><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:600" data-noi18n>${esc(greetPreview(hdr()))}</span></div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ki-gap, 12px)">${sh.map((r) => `<div style="background:${CARD_};border-radius:var(--ki-radius, 26px);padding:12px;display:flex;flex-direction:column;gap:10px"><span style="width:32px;height:32px;border-radius:16px;background:${SOFT_};color:${A_};display:grid;place-items:center">${ic(r.icon, 18)}</span><span style="display:flex;flex-direction:column"><span style="font-size:13px;font-weight:500" data-noi18n>${esc(r.name)}</span><span class="mut" style="font-size:12px">${r.temp != null ? nf(r.temp, 1) + '°' : '–'}</span></span></div>`).join('')}</div>
       <div style="display:flex;justify-content:center"><div style="display:flex;gap:4px;padding:5px;border-radius:24px;background:${ROW_}">${NV.map((n) => `<span style="width:34px;height:34px;border-radius:17px;display:grid;place-items:center;color:var(--ki-text-1, #d0d0d0)">${ic(n.icon, 18)}</span>`).join('')}</div></div></div>`;
@@ -509,12 +511,13 @@
       <button class="add" data-a="addcard">${ic('mdi:plus', 20)}${esc(T('Legg til kort', 'Add card'))}</button>`;
   };
   PAGES.navbar = (st) => {
-    const NV = navModel(), c = NV.c, on = NV.list.filter((x) => x.on), bar = on.slice(0, 5), names = !!c.show_names;
-    return detTop('navbar') + `<div class="navp"><div class="navb${names ? ' nm' : ''}">${[...bar, ...(on.length > 5 ? [{ icon: 'mdi:dots-horizontal', label: 'Mer' }] : [])].map((n) => `<span>${ic(n.icon, 22)}${names ? `<small>${esc(n.label)}</small>` : ''}</span>`).join('')}</div></div>
+    const NV = navModel(), c = NV.c, on = NV.list.filter((x) => x.on), NM = NMAX(c), bar = on.slice(0, NM), names = !!c.show_names;
+    return detTop('navbar') + `<div class="navp"><div class="navb${names ? ' nm' : ''}">${[...bar, ...(on.length > NM ? [{ icon: 'mdi:dots-horizontal', label: 'Mer' }] : [])].map((n) => `<span>${ic(n.icon, 22)}${names ? `<small>${esc(n.label)}</small>` : ''}</span>`).join('')}</div></div>
       <div class="col"><span class="gl">${esc(T('Plassering', 'Position'))}</span>${seg('dock', [['float', 'Svevende'], ['fast', 'Fast i bunnen']], c.dock === 'fast' ? 'fast' : 'float')}</div>
       <div class="col"><button class="tb" data-a="navnames"><span>${esc(T('Vis navn under ikonene', 'Show names under the icons'))}</span>${sw(names)}</button></div>
-      <div class="col"><span class="gl">${esc(T('Knapper · de fem første vises i navbaren, resten under Mer', 'Buttons · the first five are in the navbar, the rest under More'))}</span>
-      <div class="rows" data-list="nav">${NV.list.map((n) => { const k = on.indexOf(n); return row({ key: 'nv-' + n.id, id: n.id, drag: true, icon: n.icon, label: n.label, sub: !n.on ? T('Skjult', 'Hidden') : k < 5 ? T('I navbaren', 'In the navbar') : T('I Mer-menyen', 'In the More menu'), on: n.on, tail: `<button class="ib" data-a="naveye" data-v="${esc(n.id)}" title="${esc(T('Vis eller skjul', 'Show or hide'))}" style="margin-right:6px">${ic(n.on ? 'mdi:eye-outline' : 'mdi:eye-off-outline', 22)}</button>` }); }).join('')}</div></div>`;
+      <div class="col"><span class="gl">${esc(T('Knapper i navbaren', 'Buttons in the navbar'))}</span>${seg('navmax', [3, 4, 5, 6, 7, 8].map((n) => [n, String(n)]), NM)}</div>
+      <div class="col"><span class="gl">${esc(T(`Knapper · de ${NM} første vises i navbaren, resten under Mer`, `Buttons · the first ${NM} are in the navbar, the rest under More`))}</span>
+      <div class="rows" data-list="nav">${NV.list.map((n) => { const k = on.indexOf(n); return row({ key: 'nv-' + n.id, id: n.id, drag: true, icon: n.icon, label: n.label, sub: !n.on ? T('Skjult', 'Hidden') : k < NM ? T('I navbaren', 'In the navbar') : T('I Mer-menyen', 'In the More menu'), on: n.on, tail: `<button class="ib" data-a="naveye" data-v="${esc(n.id)}" title="${esc(T('Vis eller skjul', 'Show or hide'))}" style="margin-right:6px">${ic(n.on ? 'mdi:eye-outline' : 'mdi:eye-off-outline', 22)}</button>` }); }).join('')}</div></div>`;
   };
   function roomRows(h, wiz) {
     const R = roomsModel(h), by = roomOrder(h, R), FL = M.floors(h), keys = Object.keys(by);
@@ -687,6 +690,7 @@
       case 'cardeye': { const L = homeBlocks(), x = L.find((b) => b.id === v); return TPS.commit(() => homeWrite(L.map((b) => (b.id === v ? { ...b, on: !b.on } : b))), `${x.label} ${x.on ? T('er skjult', 'is hidden') : T('vises igjen', 'is shown again')}`); }
       case 'cardsheet': return cardSheet(v);
       case 'addcard': return addSheet();
+      case 'navmax': { const n = Math.max(3, Math.min(8, Number(v) || 6)); return TPS.commit(() => navWrite(navModel().list, n), T(`Navbar: ${n} knapper`, `Navbar: ${n} buttons`)); }
       case 'dock': return TPS.commit(() => navSet({ dock: v === 'fast' ? 'fast' : undefined }), `Navbar: ${v === 'fast' ? T('fast i bunnen', 'docked at the bottom') : T('svevende', 'floating')}`);
       case 'navshrink': { const on = nav().shrink !== false; return TPS.commit(() => navSet({ shrink: on ? false : undefined }), on ? T('Navbaren krymper ikke lenger', 'The navbar no longer shrinks') : T('Navbaren krymper ved scrolling', 'The navbar shrinks when scrolling')); }
       case 'navnames': { const on = !!nav().show_names; return TPS.commit(() => navSet({ show_names: on ? undefined : true }), on ? T('Navn er skjult', 'Names are hidden') : T('Navn vises', 'Names are shown')); }
@@ -823,7 +827,7 @@
       const head = (t, sub) => `<div class="wh"><b>${esc(t)}</b><span>${esc(sub)}</span></div>`;
       let body = '';
       if (k === 0) {
-        const fl = h ? M.floors(h).length : 0, NV = navModel().list.filter((x) => x.on).slice(0, 5), TT = h && M.hjemAllTabs ? M.hjemAllTabs(h, fan()).filter((t) => !t.hidden) : [], pops = popupModel(h).filter((x) => x.on).length;
+        const fl = h ? M.floors(h).length : 0, NV = navModel().list.filter((x) => x.on).slice(0, NMAX()), TT = h && M.hjemAllTabs ? M.hjemAllTabs(h, fan()).filter((t) => !t.hidden) : [], pops = popupModel(h).filter((x) => x.on).length;
         const makes = [['mdi:view-dashboard-outline', `${T('Fanene', 'The tabs')} ${TT.map((t) => t.label).join(', ')}`], ['mdi:door', T('Romkort og rom-popup for hvert rom', 'A room card and room popup for every room')], ['mdi:dock-bottom', `${T('Navbar med', 'Navbar with')} ${NV.map((n) => n.label).join(', ')}`], ['mdi:application-outline', `${pops} ${T('popups som passer huset', 'popups that suit the house')}`]];
         body = `<div class="big"><span class="bigi gi">${ic('mdi:home', 38)}</span><div class="bigt"><b>${esc(T('Velkommen hjem', 'Welcome home'))}</b><span>${esc(T('Vi har gått gjennom Home Assistant og funnet huset ditt. Sjekk at det stemmer, så er dashbordet klart på et par minutter.', 'We went through Home Assistant and found your house. Check that it is right and the dashboard is ready in a couple of minutes.'))}</span></div>
           <div class="col"><span class="gl">${esc(T('Språk', 'Language'))}</span>${seg('lang', [['nb', 'Norsk'], ['en', 'English']], (window.kiLang ? window.kiLang() : 'no') === 'en' ? 'en' : 'nb')}</div>

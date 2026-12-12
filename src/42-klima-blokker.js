@@ -202,6 +202,7 @@
       if (card && typeof card.s === 'function') return card.s(m);
       return hass.states[m] || null;
     };
+    HOMEY = !!(hass && hass.config && hass.config.platform === 'homey');
     const K = {
       hass, card, mapId, st,
       s(id, d = '–') { const s = st(id); return s && !['unknown', 'unavailable'].includes(s.state) ? s.state : d; },
@@ -258,7 +259,10 @@
   const helpBtn = (card, id, cls = '') => (HJELP[id] ? `<button type="button" class="kb-q sm${S(card).help.has('r:' + id) ? ' on' : ''} ${cls}" data-act="k-help" data-k="r:${esc(id)}" aria-label="Forklaring">?</button>` : '');
   const helpBox = (card, id, extra = '') => (S(card).help.has('r:' + id) && HJELP[id] ? `<div class="kb-help">${esc(HJELP[id])}${extra ? `<div style="margin-top:6px">${esc(extra)}</div>` : ''}</div>` : '');
   // Info-rad: prikk · navn (+ chip) · undertekst · verdi. o.act/o.data gjør raden trykkbar, o.ent gir hold → more-info.
+  // Fiks 70.21: på Homey finnes bare innstillingene KI Energi-appen har – rader uten entitet skjules der i stedet for «mangler»
+  let HOMEY = false;
   function row(o) {
+    if (o.missing && HOMEY) return '';
     const data = Object.entries(o.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
     const tap = o.act ? ` data-act="${o.act}" role="button" tabindex="0"` : '';
     const sw = o.tog === undefined || o.tog === null ? '' : `<span class="kb-sw${o.tog ? ' on' : ''}${o.missing ? ' miss' : ''}"><i></i></span>`;
@@ -273,6 +277,7 @@
   // Bryter (veksle i JS-kortet): input_boolean/switch via _kall; 'bryter' = fysisk switch direkte.
   function tog(K, card, id, name, sub, o = {}) {
     const s = K.st(id);
+    if (!s && HOMEY) return '';
     const on = !!s && s.state === 'on';
     return row({ name, sub, tog: on, missing: !s, act: s ? 'k-tog' : null, data: { id, kind: o.kind || 'veksle' }, ent: s ? mapId(id) : null, after: o.help ? helpBtn(card, o.help) : '', cls: o.cls, haptic: 'selection' })
       + (o.help ? helpBox(card, o.help) : '');
@@ -281,6 +286,7 @@
   function step(K, card, id, label, dec = 0, unit = '', o = {}) {
     const mid = mapId(id);
     const s = K.st(id);
+    if (!s && HOMEY) return '';
     const st = s && s.attributes ? Number(s.attributes.step) : NaN;
     const sd = isFinite(st) && st < 1 ? (String(st).split('.')[1] || '').length : 0;
     const opts = { unit: String(unit || '').trim(), decimals: Math.max(dec, sd), key: 'stp-' + mid };
@@ -1400,9 +1406,12 @@
     const kb = S(card);
     const hOpen = helps.length && kb.help.has('b:' + key);
     let body = '';
-    if (!col) {
+    if (!col || HOMEY) {
       try { body = b.body(K, card); } catch (e) { console.error('[ki-msh] klima-blokk', key, e); body = note('Feil i blokken: ' + (e && e.message)); }
       if (body === null || body === undefined) return '';
+      // Fiks 70.21: på Homey kan alle radene i en blokk mangle (HA-hjelpere uten motstykke i KI Energi) – da vises ikke blokken
+      if (HOMEY && !String(body).replace(/<[^>]*>/g, '').trim()) return '';
+      if (col) body = '';
     }
     let meta = '', mst = null;
     try { meta = b.meta ? b.meta(K) : ''; } catch (e) { meta = ''; }

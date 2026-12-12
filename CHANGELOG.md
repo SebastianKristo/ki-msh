@@ -3,6 +3,20 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste · KI Energi uten enhet på Homey, pille-header og hilsen
+- **Homey · kameraer fra UniFi Protect (`com.ubnt.unifiprotect`):** alle Homey-enheter med kamerabilde blir kameraer i Kamera-popupen (stillbildet hentes på nytt bare mens popupen er åpen), med Opptak/Frakoblet-merke. Frigate-fanen vises ikke på Homey.
+- **Homey · Privatmodus på kameraene:** Privatmodus (Innstillinger) setter alle innendørs UniFi-kameraer i personvern – opptak av (opptaksmodus «aldri» via appens flowkort) og svart bilde med «Privat»-merke; av gir forrige opptaksmodus og bildet tilbake. Hvert kamera har også egen personvern-bryter i Kamera-popupen. Utendørs kameraer (hage, inngang, carport …) berøres ikke.
+- **Navbar · flere knapper:** velg 3–8 knapper i navbaren i Tilpass → Navbar (standard 6); resten ligger under Mer.
+- **Homey · Tesla-logoen i navbaren** (innebygd, virker uten nett).
+- **Homey · trykk på navnet åpner Bytt sted** også med én Homey (Homeyene + Innstillinger).
+- **Enhetsvinduet har samme rundhet som popupene** (42 px), og **coverbildet vises** (samme bilde/stasjonslogo som Media-popupen; feiler bildet, vises logo eller ikon i stedet for et ødelagt bilde). Albumbilder fra Homey får full adresse.
+- **Hjem · bilen er ikke husets lås:** Tesla-dørene er en bryter i Tesla-popupen, ikke en lås i Hjem/Dørlås.
+- **Homey · Tesla-appen (`com.tesla.car`):** Tesla-popupen bruker Tesla-appens enheter (bil, batteri/lading, klima): batteri, rekkevidde, ladeeffekt/-status, ladeport, lading av/på, ladegrense, tid til full, lås, Sentry, frunk/bagasjerom, defrost, vinduer, klima (forvarming + måltemperatur), gir, fart og kilometerstand. Bilen vises ikke lenger som et tomt rom.
+- **Homey · Apple TV (`com.basmilius.apple`):** Apple TV er standard-TV i Media (først i TV-fanen) med Apple-fjernkontrollen (pilene, OK, Tilbake, Hjem, spill/pause → appens fjernkontroll-knapper), nå-spilles-app og albumbilde; HomePod havner under Musikk.
+- **Homey · Vanning bare fra OpenSprinkler:** «vann» i navnet (f.eks. «S02 Vannkoker») gjør ikke lenger en bryter til vanningssone; finnes OpenSprinkler-appen, brukes bare den.
+- **Homey · Hjemme/Borte og Våken/Sover fra Homey-brukeren:** person-arket styrer Homeys egen tilstedeværelse og søvn for brukeren (ingen «Velg bryter i Tilpass header»).
+- **Homey · Klima-innstillingene fra KI Energi:** timegrenser, reserver, dag/natt, prediktiv forvarming, maks senkede soner, bortemodus-temperaturer og VVB-innstillinger leses og lagres i KI Energi-appen (`/motorinnstillinger`, `/husinnstillinger`, `/bortemodus`); rader og blokker uten data skjules på Homey i stedet for å vise «mangler».
+- **Mini-spilleren skjules når en popup er åpen** (standard – kan slås på igjen i Tilpass navbar).
+- **Tilpass · toppen kuttes ikke ved scroll:** tilbake-knappen og tittelen ligger under håndtaket, ikke under det.
 - **Hurtigpanelet (varsler) er jevnere:** panelet tegnes allerede ved berøring (ikke midt i første dra-frame), høyden måles én gang per trekk, slippet tegner ikke panelet på nytt, åpning/lukking følger Apple-fjæra, og uskarpheten bak glir inn i stedet for å smelle på etter animasjonen.
 - **Homey · bare Homey i menyene:** «Bytt sted» viser bare Homeyene (og Innstillinger) – «Fra Homey-kontoen» og «Legg til Homey» ligger i Innstillinger → Homeyer. Home Assistant-rutenettet (Automasjoner, Scener, Backup …) vises ikke i Innstillinger-popupen i Homey-appen.
 - **Hjem · Gjøremål bare når det finnes lister:** gjøremålsblokken og Gjøremål-flisen vises ikke uten `todo.*` (Homey har ingen).

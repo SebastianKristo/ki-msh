@@ -1072,7 +1072,9 @@
     const pid = typeof p === 'string' ? p : p && p.person;
     const base = pid ? M.hjemPeopleRow(cfg, pid) || { person: pid } : {};
     const row = M.hjemPeopleNorm(cfg, { ...base, ...(typeof p === 'object' && p ? p : {}) }) || {};
-    const swId = row.home || null;
+    // Homey: brukerens egen Hjemme/Borte (input_boolean.<person>_hjemme fra live-homey) når ingen bryter er valgt
+    const hp = !row.home && pid && hass && hass.states ? hass.states['input_boolean.' + objId(pid) + '_hjemme'] : null;
+    const swId = row.home || (hp && hp.attributes && hp.attributes.homey_presence ? hp.entity_id : null);
     const s = pid ? rd(pid) : null;
     const sw = swId ? rd(swId) : null;
     const swOk = !!sw && !M.unavailable(sw);
@@ -1819,7 +1821,7 @@
       if (name === 'srvmenu') { // «under»: stedsnavnet på linja under åpner/lukker menyen
         if (ev) ev.stopPropagation();
         M.haptic('light');
-        if (!this._srv && this._server().list.length < 2) return undefined; // 61.1
+        if (!this._srv && this._server().list.length < 2 && !SV.homey()) return undefined; // 61.1
         return this._srv ? this._srvClose() : this._serverMenu(el);
       }
       if (name === 'person') {
@@ -1860,7 +1862,7 @@
     // Trykk utenfor / Esc lukker; andre trykk innen 320 ms (dobbelttrykk) lukker uten utgangsanimasjon.
     _serverMenu(anchor) {
       const S = this._server();
-      if (S.list.length < 2) return null; // 61.1: ingen eller én server → ingen meny
+      if (S.list.length < 2 && !SV.homey()) return null; // 61.1: ingen eller én server → ingen meny (70.22: Homey-appen har alltid menyen – Homeyene + Innstillinger)
       const a = anchor || this.shadowRoot.querySelector(S.plass === 'under' ? '.svv' : '.ttl .tx') || this.shadowRoot.querySelector('.ttl');
       const ov = SV.meny({
         anchor: a, liste: S.list, her: S.name, tilpass: true,

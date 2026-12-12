@@ -288,7 +288,37 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
 const ALARM_APP = /^no\.kristo\.alarm$/;
+// Fiks 70.21: KI Energi-innstillinger ↔ HA-hjelperne Klima bruker: [entitet, kilde, felt, type, navn, min, maks, steg, enhet]
+const KI_SETT = [
+  ['input_number.ki_maks_time_kwh', 'motor', 'maksTimeKwh', 'num', 'Absolutt timegrense', 1, 25, 0.1, 'kWh'],
+  ['input_number.ki_min_time_kwh', 'motor', 'minTimeKwh', 'num', 'Laveste timegrense', 1, 20, 0.1, 'kWh'],
+  ['input_number.ki_reserve_topp_kwh', 'motor', 'reserveToppKwh', 'num', 'Reserve mot neste trinn', 0, 3, 0.05, 'kWh'],
+  ['input_number.ki_reserve_uregulert_kwh', 'motor', 'reserveUregulertKw', 'num', 'Reserve uregulert', 0, 5, 0.05, 'kWh'],
+  ['input_number.ki_mal_trinn_kw', 'motor', 'maalTrinnKw', 'num', 'Ønsket trinn: snitt under', 0, 25, 0.5, 'kW'],
+  ['input_number.ki_shed_gulv_maks', 'motor', 'shedGulvMaks', 'num', 'Maks senking gulvvarme', 0, 6, 0.5, '°C'],
+  ['input_number.ki_shed_panel_maks', 'motor', 'shedPanelMaks', 'num', 'Maks senking panelovn', 0, 6, 0.5, '°C'],
+  ['input_datetime.ki_tid_dag_start', 'motor', 'dagStart', 'time', 'Dag starter'],
+  ['input_datetime.ki_tid_natt_start', 'motor', 'nattStart', 'time', 'Natt starter'],
+  ['input_boolean.ki_prediktiv_forvarming', 'motor', 'planAktiv', 'bool', 'Prediktiv forvarming'],
+  ['input_number.ki_temp_helg', 'hus', 'borteTempPanel', 'num', 'Borte panelovn', 5, 25, 0.5, '°C'],
+  ['input_number.ki_temp_helg_gulvvarme', 'hus', 'borteTempGulv', 'num', 'Borte gulv', 5, 28, 0.5, '°C'],
+  ['input_number.ki_temp_helg_bad', 'hus', 'borteTempBad', 'num', 'Borte bad', 5, 30, 0.5, '°C'],
+  ['input_number.ki_vvb_intervall_dager', 'hus', 'vvb.intervallDager', 'num', 'Ønsket legionellaintervall', 1, 14, 1, 'd'],
+  ['input_number.ki_vvb_maks_dager', 'hus', 'vvb.maksDager', 'num', 'Hard legionellafrist', 1, 21, 1, 'd'],
+  ['input_datetime.ki_vvb_vindu_start', 'hus', 'vvb.vinduStart', 'time', 'Vindu starter'],
+  ['input_datetime.ki_vvb_klar_innen', 'hus', 'vvb.klarInnen', 'time', 'Ferdig innen'],
+  ['input_boolean.ki_helgemodus', 'husdata', 'borte', 'bool', 'Bortemodus'],
+];
 const ROBOROCK_APP = /roborock/i; // be.functor.roborock (og andre Roborock-apper)
+const APPLE_APP = /basmilius\.apple/i; // Apple TV & HomePod (com.basmilius.apple)
+const UNIFI_APP = /unifiprotect|ubnt/i; // UniFi Protect (com.ubnt.unifiprotect)
+// Kameraer i personvern-modus: { <enhets-id>: forrige opptaksmodus } (lokalt på enheten – appen har ingen slik tilstand)
+const camPriv = () => { try { return JSON.parse(localStorage.getItem('ki-cam-priv') || '{}') || {}; } catch (e) { return {}; } };
+const camPrivSet = (o) => { try { localStorage.setItem('ki-cam-priv', JSON.stringify(o)); } catch (e) { /* privat nettleser */ } };
+// Innendørs kamera: sonen/navnet er ikke ute (hage, inngang, carport …)
+const UTE = /ute|utend|hage|garden|outdoor|inngang|entr[eé]|front|bakgård|bakside|carport|garasje|innkjørsel|innkjorsel|driveway|gate|veranda|terrasse|balkong|platting|tak\b|fasade|port\b|dørklokke|ringeklokke|doorbell/i;
+const isInneOf = (raw, d) => !UTE.test(String(d.name || '') + ' ' + String((((raw && raw.zones) || {})[d.zone] || {}).name || ''));
+const TESLA_APP = /^com\.tesla\.car$|tesla/i; // Tesla Car & Energy (com.tesla.car)
 // Fiks 70.11: app-ID fra «homey:app:<appId>[:driver]». Noen API-svar har bare drivernavnet i driverId (f.eks.
 // «motor») og app-ID-en i driverUri/ownerUri – da må de også leses (ellers ble KI Energi aldri funnet)
 const appOf = (d) => { for (const x of [d.driverId, d.driverUri, d.ownerUri]) { const m = /^homey:app:([^:]+)/.exec(String(x || '')); if (m) return m[1]; } return ''; };
@@ -443,6 +473,8 @@ export function buildModel(raw, ids, now) {
   const devs = vals(raw.devices);
   const devZones = new Set(devs.map((d) => d.zone));
 
+  // Bilder fra Homey (/api/image/<id>, kamerabilder, albumbilder) → full adresse til Homeyen
+  const absImg = (u) => (!u ? u : /^(https?:|data:|blob:)/.test(u) ? u : String(raw.url || '').replace(/\/$/, '') + (u[0] === '/' ? u : '/' + u));
   // Etasjer: soner rett under Hjem som selv har undersoner
   const zArea = {}, zFloor = {};
   const lvl = (name, i) => { const m = /(-?\d+)/.exec(name || ''); return m ? Number(m[1]) : i; };
@@ -533,24 +565,31 @@ export function buildModel(raw, ids, now) {
       } else if (dom === 'media_player') {
         st = has('onoff') && v('onoff') === false ? 'off' : has('speaker_playing') ? (v('speaker_playing') ? 'playing' : 'paused') : 'on';
         Object.assign(a, {
-          device_class: d.class === 'tv' ? 'tv' : 'speaker', volume_level: v('volume_set'), is_volume_muted: v('volume_mute'),
+          device_class: d.class === 'tv' || d.class === 'settopbox' ? 'tv' : 'speaker', app_name: v('now_playing_app') || undefined, volume_level: v('volume_set'), is_volume_muted: v('volume_mute'),
           media_title: v('speaker_track') || undefined, media_artist: v('speaker_artist') || undefined, media_album_name: v('speaker_album') || undefined,
           media_duration: v('speaker_duration'), media_position: v('speaker_position'), media_position_updated_at: co.speaker_position ? iso(co.speaker_position.lastUpdated) : undefined,
           shuffle: v('speaker_shuffle'), repeat: { none: 'off', track: 'one', playlist: 'all' }[v('speaker_repeat')],
           supported_features: (has('speaker_playing') ? 1 | 4096 | 16384 : 0) | (has('volume_set') ? 4 : 0) | (has('volume_mute') ? 8 : 0) | (has('speaker_prev') ? 16 : 0)
             | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_position') && co.speaker_position.setable !== false ? 2 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
         });
-        if (d.images && d.images[0] && d.images[0].imageObj && d.images[0].imageObj.url) a.entity_picture = d.images[0].imageObj.url;
+        if (d.images && d.images[0] && d.images[0].imageObj && d.images[0].imageObj.url) a.entity_picture = absImg(d.images[0].imageObj.url);
+        if (v('artwork_url')) a.entity_picture = v('artwork_url'); // Apple-appen (com.basmilius.apple): albumbilde/plakat
         pcaps = ['onoff', 'speaker_playing', 'volume_set', 'volume_mute', 'speaker_track', 'speaker_artist', 'speaker_album', 'speaker_duration', 'speaker_position', 'speaker_shuffle', 'speaker_repeat'];
       } else if (dom === 'button') {
         st = co.button && co.button.lastUpdated ? iso(co.button.lastUpdated) : 'unknown'; pcaps = ['button'];
       }
       const eid = A.get('d:' + d.id, dom + '.' + ds);
-      put(eid, { state: S(st), attributes: a, last_changed: lc(pcaps.filter(has)), last_updated: lc(pcaps.filter(has)) }, reg, { kind: 'device', id: d.id, cap: pcaps.find(has) || null, dom });
+      // 70.22: Apple TV/HomePod fra com.basmilius.apple → platform apple_tv (Media velger Apple TV som standard-TV og
+      // Apple-fjernkontrollen), og Apple TV får remote.<navn> (send_command → appens remote_*-knapper)
+      const apple = dom === 'media_player' && APPLE_APP.test(appOf(d));
+      put(eid, { state: S(st), attributes: a, last_changed: lc(pcaps.filter(has)), last_updated: lc(pcaps.filter(has)) }, apple ? { ...reg, platform: 'apple_tv' } : reg, { kind: 'device', id: d.id, cap: pcaps.find(has) || null, dom });
+      if (apple && has('remote_select')) put('remote.' + eid.split('.')[1], { state: S(st === 'off' ? 'off' : 'on'), attributes: { friendly_name: dn, supported_features: 4 }, last_changed: lc(['onoff']), last_updated: lc(['onoff']) },
+        { ...reg, platform: 'apple_tv' }, { kind: 'appleremote', id: d.id, dom: 'remote' });
     }
     // Ekstra brytere/knapper (onoff.utgang2, button.x …) og alle målinger/alarmer
     caps.forEach((c) => {
       if (!co[c]) return;
+      if (/^(remote_|artwork_)/.test(c) && APPLE_APP.test(appOf(d))) return; // Apple TV: fjernkontroll-knapper → remote.*, bilde → entity_picture
       const [base, sub] = c.split('.'), cap = co[c], t = cap.title || c;
       const nm = dn + ' ' + (sub ? t : (cap.title || base.replace(/^(measure|meter|alarm)_/, '').replace(/_/g, ' ')));
       const sfx = (SUFFIX[base] || base.replace(/^(measure|meter|alarm)_/, '')) + (sub ? '_' + slug(sub) : '');
@@ -678,6 +717,19 @@ export function buildModel(raw, ids, now) {
       put('sensor.ki_laster', { state: String(laster.length), attributes: { friendly_name: 'KI Laster', icon: 'mdi:radiator', laster, kilde: 'app' }, last_changed: t1, last_updated: t1 },
         { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_laster' }, { kind: 'kienergi', id: 'motor', cap: '' });
     }
+  }
+
+  // Fiks 70.21: KI Energi-appens innstillinger (/motorinnstillinger, /husinnstillinger) → de samme hjelperne som HA-integrasjonen
+  // (input_number/input_datetime/input_boolean.ki_*), så Klima viser og endrer dem i stedet for «mangler». Skriving i act().
+  for (const [eid, kilde, sti, type, navn, min, max, step, unit] of KI_SETT) {
+    const src = kilde === 'motor' ? raw.kiMotorInnst : kilde === 'hus' ? raw.kiHusInnst : kilde === 'husdata' ? raw.kiHus : null;
+    if (!src || typeof src !== 'object' || states[eid]) continue;
+    const v = sti.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), src);
+    if (v === undefined) continue;
+    const t2 = new Date().toISOString(), reg = { device_id: null, area_id: null, platform: 'ki_energi', unique_id: eid.split('.')[1] }, ix = { kind: 'kisett', id: kilde, cap: sti };
+    if (type === 'bool') put(eid, { state: v ? 'on' : 'off', attributes: { friendly_name: navn }, last_changed: t2, last_updated: t2 }, reg, ix);
+    else if (type === 'time') { const hm = /^\d{1,2}:\d{2}/.test(String(v || '')) ? String(v).padStart(5, '0').slice(0, 5) : null; put(eid, { state: hm ? hm + ':00' : 'unknown', attributes: { friendly_name: navn, has_date: false, has_time: true }, last_changed: t2, last_updated: t2 }, reg, ix); }
+    else put(eid, { state: v == null ? 'unknown' : String(v), attributes: { friendly_name: navn, min, max, step, mode: 'box', unit_of_measurement: unit || undefined }, last_changed: t2, last_updated: t2 }, reg, ix);
   }
 
   // Fiks 70.18: KI Energi-appens strømbilde (GET /status) → husets effekt, strømpris (med timepriser fra /priser) og
@@ -809,12 +861,97 @@ export function buildModel(raw, ids, now) {
     }
   }
 
+  // 70.22 · Tesla-appen (com.tesla.car, RonnyWinkler/homey.tesla): bilen er flere Homey-enheter (car, battery, climate,
+  // location, media …). Tesla-popupen (56-tesla.js) finner entitetene via platform tesla_fleet + navnemønstre, så
+  // capabilityene samles til HA-Tesla-formen tesla_<felt> (lås, sentry, frunk/bagasje, lading, ladegrense, klima …).
+  // Enhetenes egne generiske entiteter fjernes (ellers dukker bilen opp som rom-/sensorliste).
+  {
+    const TS = devs.filter((d) => TESLA_APP.test(appOf(d)) && !/energy/i.test(String(d.driverId || '')));
+    if (TS.length) {
+      const ids = new Set(TS.map((d) => d.id));
+      Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && ids.has(e.device_id)) { delete states[eid]; delete entities[eid]; delete index[eid]; } });
+      const capDev = {};
+      TS.forEach((d) => Object.keys(d.capabilitiesObj || {}).forEach((c) => { if (!capDev[c]) capDev[c] = d; }));
+      const car = TS.find((d) => /:car$|^car$/.test(String(d.driverId || ''))) || TS[0];
+      const area = zArea[car.zone] || null, carN = String(car.name || 'Tesla').replace(/\s+(car|bil)$/i, '');
+      const V = (c) => { const d = capDev[c]; const x = d && d.capabilitiesObj[c]; return x ? x.value : null; };
+      const LU = (c) => { const d = capDev[c]; const x = d && d.capabilitiesObj[c]; return iso(x && x.lastUpdated); };
+      const un = (c) => { const d = capDev[c]; return !d || d.available === false; };
+      const T = (eid, c, state, attrs, ix) => {
+        if (!capDev[c]) return;
+        const d = capDev[c];
+        put(eid, { state: un(c) ? 'unavailable' : state, attributes: { friendly_name: carN + ' ' + attrs.n, ...attrs.a }, last_changed: LU(c), last_updated: LU(c) },
+          { device_id: d.id, area_id: zArea[d.zone] || area, platform: 'tesla_fleet', unique_id: d.id + '_' + c }, { kind: 'tesla', id: d.id, cap: c, ...(ix || {}) });
+      };
+      const num = (c) => (V(c) == null ? 'unknown' : String(V(c)));
+      const onf = (c) => (V(c) == null ? 'unknown' : V(c) ? 'on' : 'off');
+      T('sensor.tesla_battery_level', 'measure_soc_level', num('measure_soc_level'), { n: 'batteri', a: { unit_of_measurement: '%', device_class: 'battery', state_class: 'measurement' } });
+      T('sensor.tesla_battery_range', 'measure_soc_range_estimated', num('measure_soc_range_estimated'), { n: 'rekkevidde', a: { unit_of_measurement: 'km', device_class: 'distance' } });
+      T('sensor.tesla_charge_power', 'measure_charge_power', num('measure_charge_power'), { n: 'ladeeffekt', a: { unit_of_measurement: 'kW', device_class: 'power', state_class: 'measurement' } });
+      T('sensor.tesla_charging_state', 'charging_state', V('charging_state') == null ? 'unknown' : String(V('charging_state')).replace(/^NoPower$/, 'no_power').toLowerCase(), { n: 'ladestatus', a: { icon: 'mdi:ev-plug-type2' } });
+      T('switch.tesla_charge_port', 'charging_port', onf('charging_port'), { n: 'ladeport', a: { icon: 'mdi:ev-plug-type2' } });
+      T('binary_sensor.tesla_charge_cable', 'charging_port_cable', V('charging_port_cable') && !/^(<invalid>|none|null|)$/i.test(String(V('charging_port_cable'))) ? 'on' : 'off', { n: 'ladekabel', a: { device_class: 'plug', kabel: V('charging_port_cable') } });
+      T('switch.tesla_charging', 'charging_on', onf('charging_on'), { n: 'lading', a: { icon: 'mdi:ev-station' } });
+      T('number.tesla_charge_limit', 'measure_charge_limit_soc', num('measure_charge_limit_soc'), { n: 'ladegrense', a: { unit_of_measurement: '%', min: 50, max: 100, step: 1, mode: 'slider' } });
+      T('sensor.tesla_time_to_full', 'measure_charge_minutes_to_full_charge', num('measure_charge_minutes_to_full_charge'), { n: 'tid til full', a: { unit_of_measurement: 'min', device_class: 'duration' } });
+      // Lås som bryter (på = ULÅST, som HA-Tesla-brua og Tesla-popupens lock_inverted) – ikke lock.*, så husets lås-fliser/-lister ikke tar bilen
+      T('switch.tesla_doors_lock', 'car_doors_locked', V('car_doors_locked') == null ? 'unknown' : V('car_doors_locked') ? 'off' : 'on', { n: 'dører ulåst', a: { icon: V('car_doors_locked') ? 'mdi:car-key' : 'mdi:lock-open-variant' } }, { inv: true });
+      T('switch.tesla_sentry_mode', 'car_sentry_mode', onf('car_sentry_mode'), { n: 'Sentry', a: { icon: 'mdi:cctv' } });
+      T('switch.tesla_trunk_front', 'car_trunk_front', onf('car_trunk_front'), { n: 'frunk', a: { icon: 'mdi:car-select' } });
+      T('switch.tesla_trunk_rear', 'car_trunk_rear', onf('car_trunk_rear'), { n: 'bagasjerom', a: { icon: 'mdi:bag-suitcase' } });
+      T('switch.tesla_defrost', 'climate_defrost', onf('climate_defrost'), { n: 'defrost', a: { icon: 'mdi:car-defrost-front' } });
+      T('switch.tesla_window_vent', 'climate_window_vent', onf('climate_window_vent'), { n: 'vinduer', a: { icon: 'mdi:car-door' } });
+      T('sensor.tesla_inside_temp', 'measure_climate_temperature_in', num('measure_climate_temperature_in'), { n: 'innetemperatur', a: { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' } });
+      T('sensor.tesla_outside_temp', 'measure_climate_temperature_out', num('measure_climate_temperature_out'), { n: 'utetemperatur', a: { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' } });
+      T('sensor.tesla_shift_state', 'car_shift_state', V('car_shift_state') == null ? 'unknown' : String(V('car_shift_state')), { n: 'gir', a: {} });
+      T('sensor.tesla_speed', 'measure_car_drive_speed', num('measure_car_drive_speed'), { n: 'fart', a: { unit_of_measurement: 'km/h', device_class: 'speed' } });
+      T('sensor.tesla_odometer', 'meter_car_odo', num('meter_car_odo'), { n: 'kilometerstand', a: { unit_of_measurement: 'km', device_class: 'distance', state_class: 'total_increasing' } });
+      T('sensor.tesla_state', 'car_state', V('car_state') == null ? 'unknown' : String(V('car_state')), { n: 'tilstand', a: { icon: 'mdi:car-connected' } });
+      if (capDev.target_temperature || capDev.climate_preconditioning) {
+        const c0 = capDev.climate_preconditioning ? 'climate_preconditioning' : 'target_temperature';
+        const on = !!(V('climate_preconditioning') || V('climate_ac'));
+        T('climate.tesla_climate', c0, on ? 'heat_cool' : 'off', { n: 'klima', a: { hvac_modes: ['off', 'heat_cool'], hvac_action: on ? 'heating' : 'off', temperature: V('target_temperature'), current_temperature: V('measure_climate_temperature_in'), min_temp: 15, max_temp: 28, target_temp_step: 0.5, supported_features: 1 | 128 | 256 } }, { dom: 'climate' });
+      }
+      const lat = V('measure_location_latitude'), lon = V('measure_location_longitude');
+      if (lat != null && lon != null) T('device_tracker.tesla_location', 'measure_location_latitude', V('measure_location_distance_from_home') != null && Number(V('measure_location_distance_from_home')) < 0.1 ? 'home' : 'not_home', { n: 'posisjon', a: { latitude: lat, longitude: lon, source_type: 'gps', sted: V('location_name') || undefined } });
+    }
+  }
+
+  // 70.22 · Kameraer: alle Homey-enheter med et kamerabilde (Device.setCameraImage – f.eks. UniFi Protect-appen
+  // com.ubnt.unifiprotect: bildet «snapshot») → camera.<navn>. Kamera-popupen henter bildet på nytt (…&_t=) bare mens
+  // den er åpen; Homey lager et ferskt stillbilde for hvert GET /api/image/<id>. Status: opptak / tilkoblet fra appen.
+  devs.forEach((d) => {
+    const im = (d.images || []).find((x) => x && x.imageObj && x.imageObj.url && (x.type === 'camera' || /snapshot|camera|kamera/i.test(String(x.id || '')) || d.class === 'camera'));
+    if (!im) return;
+    const co = d.capabilitiesObj || {}, v = (c) => (co[c] ? co[c].value : null), ds = slug(d.name);
+    const off = d.available === false || v('camera_connection_status') === false;
+    const rec = v('camera_recording_status') === true;
+    const lu = iso((im.imageObj && im.imageObj.lastUpdated) || (co.alarm_motion && co.alarm_motion.lastUpdated));
+    const priv = !!camPriv()[d.id];
+    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
+      { device_id: d.id, area_id: zArea[d.zone] || null, platform: /unifi|ubnt/i.test(appOf(d)) ? 'unifiprotect' : 'homey', unique_id: d.id + '_camera' }, { kind: 'camera', id: d.id });
+    // Personvern (UniFi Protect): appen har ingen personvern-capability, bare flowkortet «Sett opptaksmodus». Privat =
+    // opptaksmodus «never» + svart bilde i appen; av = forrige modus tilbake. Per kamera: switch.<kamera>_privacy.
+    if (UNIFI_APP.test(appOf(d))) put('switch.' + ds + '_privacy', { state: off ? 'unavailable' : priv ? 'on' : 'off', attributes: { friendly_name: d.name + ' personvern', icon: priv ? 'mdi:eye-off' : 'mdi:eye' }, last_changed: lu, last_updated: lu },
+      { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'unifiprotect', unique_id: d.id + '_privacy' }, { kind: 'campriv', id: d.id });
+  });
+  // Privatmodus (Innstillinger-toppkortet): alle innendørs UniFi-kameraer privat på/av. En Homey-variabel «Privatmodus»
+  // vinner (den blir selv input_boolean.privatmodus).
+  {
+    const inne = devs.filter((d) => UNIFI_APP.test(appOf(d)) && (d.images || []).length && isInneOf(raw, d));
+    if (inne.length && !states['input_boolean.privatmodus']) {
+      const P = camPriv(), on = inne.every((d) => P[d.id]);
+      put('input_boolean.privatmodus', { state: on ? 'on' : 'off', attributes: { friendly_name: 'Privatmodus', icon: on ? 'mdi:video-off' : 'mdi:video', kameraer: inne.map((d) => d.name) }, last_changed: iso(), last_updated: iso() },
+        { device_id: null, area_id: null, platform: 'unifiprotect', unique_id: 'ki_privatmodus' }, { kind: 'campriv', all: true });
+    }
+  }
+
   // OpenSprinkler-appen (no.kristo.opensprinkler): Vanning-kortet leser HA-integrasjonens form (platform opensprinkler):
   // sone = sensor.<sone>_station_status (+ binary_sensor.<sone>_station_running), kontrolleren = switch.<navn>_controller_enabled,
   // regnforsinkelse = binary_sensor.<navn>_rain_delay_active. Enhetenes egne av/på-brytere fjernes, så kontrolleren ikke
   // blir en sone. Kjør/stopp går via tjenestene opensprinkler.run/stop (act → onoff / button.run_<min>).
   {
-    const OS = devs.filter((d) => /(^|\.)opensprinkler$/i.test(appOf(d)));
+    const OS = devs.filter((d) => /opensprinkler/i.test(appOf(d)));
     const osIds = new Set(OS.map((d) => d.id));
     if (OS.length) Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && osIds.has(e.device_id) && /^switch\./.test(eid) && index[eid] && index[eid].cap === 'onoff') { delete states[eid]; delete entities[eid]; delete index[eid]; } });
     OS.forEach((d) => {
@@ -855,6 +992,12 @@ export function buildModel(raw, ids, now) {
     const pic = u.avatar ? (/^(https?:|data:)/.test(u.avatar) ? u.avatar : raw.url + u.avatar) : undefined;
     put(eid, { state: u.present === false ? 'not_home' : u.present === true ? 'home' : 'unknown', attributes: { friendly_name: u.name, user_id: u.id, entity_picture: pic, asleep: u.asleep, id: slug(u.name) }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'user', id: u.id });
+    // Homeys egne Hjemme/Borte og Våken/Sover per bruker → skrivbare brytere (person-arket bruker dem automatisk)
+    const sl = eid.split('.')[1];
+    put('input_boolean.' + sl + '_hjemme', { state: u.present ? 'on' : 'off', attributes: { friendly_name: u.name + ' hjemme', icon: 'mdi:home-account', homey_user: u.id, homey_presence: 'present' }, last_changed: iso(), last_updated: iso() },
+      { device_id: null, area_id: null }, { kind: 'userflag', id: u.id, flag: 'present' });
+    put('input_boolean.' + sl + '_sover', { state: u.asleep ? 'on' : 'off', attributes: { friendly_name: u.name + ' sover', icon: 'mdi:sleep', homey_user: u.id, homey_presence: 'asleep' }, last_changed: iso(), last_updated: iso() },
+      { device_id: null, area_id: null }, { kind: 'userflag', id: u.id, flag: 'asleep' });
   });
 
   // Logikk-variabler → hjelpere
@@ -1084,6 +1227,66 @@ export async function connect(onChange, opts) {
       else if (svc === 'alarm_trigger') throw new Error('Panikk-alarm utløses fra tastaturet eller en flow');
       return;
     }
+    // Homey-brukerens Hjemme/Borte og Våken/Sover (ManagerPresence: PUT /user/:id/present|asleep { value })
+    // Personvern på UniFi-kameraer (én eller alle innendørs) → flowkortet «Sett opptaksmodus» (never / forrige modus)
+    if (ix.kind === 'campriv') {
+      const want = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
+      const L = ix.all ? Object.values(raw.devices).filter((x) => x && UNIFI_APP.test(appOf(x)) && (x.images || []).length && isInneOf(raw, x)) : [raw.devices[ix.id]].filter(Boolean);
+      const P = camPriv();
+      for (const d of L) {
+        const co = d.capabilitiesObj || {}, cur = co.camera_recording_mode ? co.camera_recording_mode.value : null;
+        if (want && !P[d.id]) P[d.id] = cur && cur !== 'never' ? cur : 'always';
+        const mode = want ? 'never' : P[d.id] || 'always';
+        if (!want) delete P[d.id];
+        camPrivSet(P); rebuild(); onChange && onChange();
+        await raw.runAction(appOf(d), 'ufv_set_recording_mode', { device: { id: d.id, name: d.name }, recording_mode: mode });
+      }
+      return;
+    }
+    // Tesla (com.tesla.car): skrivbare capabilities direkte (lås, sentry, frunk/bagasje, ladeport, lading, defrost, vinduer, klima)
+    if (ix.kind === 'tesla') {
+      if (dom === 'number') { const e = new Error(typeof window !== 'undefined' && window.kiT ? window.kiT('Ladegrensen endres i Tesla-appen', 'The charge limit is changed in the Tesla app') : 'Ladegrensen endres i Tesla-appen'); e.code = 'not_supported'; throw e; }
+      if (dom === 'climate') {
+        const cd = Object.values(raw.devices).find((x) => x && TESLA_APP.test(appOf(x)) && x.capabilitiesObj && (x.capabilitiesObj.target_temperature || x.capabilitiesObj.climate_preconditioning));
+        if (!cd) return;
+        if (svc === 'set_temperature' && sd.temperature != null) await setCap(cd.id, 'target_temperature', Number(sd.temperature));
+        const mode = svc === 'set_hvac_mode' ? sd.hvac_mode : sd.hvac_mode || (svc === 'turn_on' ? 'heat_cool' : svc === 'turn_off' ? 'off' : null);
+        if (mode && cd.capabilitiesObj.climate_preconditioning) await setCap(cd.id, 'climate_preconditioning', mode !== 'off');
+        return;
+      }
+      const cur = !!(s && (s.state === 'on' || s.state === 'locked'));
+      let val = svc === 'lock' ? true : svc === 'unlock' || svc === 'open' ? false : svc === 'toggle' ? !cur : svc === 'turn_on' || svc === 'open_cover' ? true : svc === 'turn_off' || svc === 'close_cover' ? false : null;
+      if (val == null) return;
+      if (ix.inv) val = !val; // switch.tesla_doors_lock: på = ulåst
+      await setCap(ix.id, ix.cap, val); return;
+    }
+    // Apple TV-fjernkontroll (com.basmilius.apple): HA-kommandoene (pyatv-navn) → appens remote_*-knapper
+    if (ix.kind === 'appleremote') {
+      const d = raw.devices[ix.id]; if (!d) return;
+      const co = d.capabilitiesObj || {};
+      if (svc === 'turn_on' || svc === 'turn_off') { if (co.onoff) await setCap(d.id, 'onoff', svc === 'turn_on'); return; }
+      if (svc !== 'send_command') return;
+      const MAP = { up: 'remote_up', down: 'remote_down', left: 'remote_left', right: 'remote_right', select: 'remote_select', menu: 'remote_back', back: 'remote_back', home: 'remote_home', top_menu: 'remote_home', play_pause: 'remote_playpause', play: 'remote_playpause', pause: 'remote_playpause', volume_up: 'volume_up', volume_down: 'volume_down' };
+      const n = Math.max(1, Number(sd.num_repeats) || 1);
+      for (const c of [].concat(sd.command || [])) { const cap = MAP[String(c).toLowerCase()]; if (!cap || !co[cap]) continue; for (let i = 0; i < n; i++) await setCap(d.id, cap, true); }
+      return;
+    }
+    if (ix.kind === 'userflag') {
+      const val = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
+      const u = raw.users && raw.users[ix.id];
+      if (u) { u[ix.flag] = val; rebuild(); onChange && onChange(); }
+      await call('PUT', 'manager/presence/user/' + ix.id + '/' + ix.flag, { value: val });
+      return;
+    }
+    if (ix.kind === 'kisett') {
+      let val;
+      if (dom === 'input_boolean') val = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
+      else if (dom === 'input_datetime') { const t = String(sd.time || sd.datetime || '').match(/(\d{1,2}):(\d{2})/); if (!t) return; val = t[1].padStart(2, '0') + ':' + t[2]; }
+      else if (svc === 'set_value') val = sd.value == null || sd.value === '' ? null : Number(sd.value);
+      else if (svc === 'increment' || svc === 'decrement') { const a0 = s.attributes || {}; val = Math.round((Number(s.state) + (svc === 'increment' ? 1 : -1) * (Number(a0.step) || 1)) * 1000) / 1000; }
+      else return;
+      await raw.kiSett(ix.id, ix.cap, val); return;
+    }
     if (ix.kind === 'kimotor') {
       const val = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
       await raw.kiMotorSett(ix.id, val); return;
@@ -1106,7 +1309,7 @@ export async function connect(onChange, opts) {
     const W = [];
     if (dom === 'opensprinkler') {
       // HA-integrasjonens tjenester mot Homey-appen: run (sone: button.run_<min> nærmest ønsket tid, ellers onoff), stop
-      const stations = ix.os === 'controller' ? Object.values(raw.devices).filter((x) => x && x.id !== d.id && /(^|\.)opensprinkler$/i.test(appOf(x)) && x.capabilitiesObj && x.capabilitiesObj.onoff && x.capabilitiesObj.onoff.value === true) : [d];
+      const stations = ix.os === 'controller' ? Object.values(raw.devices).filter((x) => x && x.id !== d.id && /opensprinkler/i.test(appOf(x)) && x.capabilitiesObj && x.capabilitiesObj.onoff && x.capabilitiesObj.onoff.value === true) : [d];
       if (svc === 'stop') { for (const x of stations) await setCap(x.id, 'onoff', false); return; }
       if (svc === 'run' && ix.os === 'station') {
         const want = Number(sd.run_seconds) / 60, Q = [5, 10, 15, 30, 60].filter((m) => has('button.run_' + m));
@@ -1397,7 +1600,7 @@ export async function connect(onChange, opts) {
     const get = (r) => call('GET', 'app/' + id + '/' + r).then((x) => (x && typeof x === 'object' ? x : null)).catch((e) => { if (e instanceof InvalidAuth) throw e; return undefined; });
     try {
       const [h, mo, stt] = await Promise.all([get('hus'), get('motor'), get('status')]);
-      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); const [hi, pr] = await Promise.all([get('husinnstillinger'), get('priser')]); if (hi !== undefined) raw.kiHusInnst = hi; if (pr !== undefined) raw.kiPriser = pr; }
+      if (Date.now() - kiInnstT > 10 * 60000) { kiInnstT = Date.now(); const [hi, pr, mi] = await Promise.all([get('husinnstillinger'), get('priser'), get('motorinnstillinger')]); if (hi !== undefined) raw.kiHusInnst = hi; if (mi !== undefined) raw.kiMotorInnst = mi; if (pr !== undefined) raw.kiPriser = pr; }
       if (h !== undefined) raw.kiHus = h;
       if (mo !== undefined) raw.kiMotor = mo;
       if (stt !== undefined) raw.kiStatus = stt;
@@ -1413,6 +1616,24 @@ export async function connect(onChange, opts) {
       if (key === 'aktiv' && raw.kiMotorId && raw.devices[raw.kiMotorId] && (raw.devices[raw.kiMotorId].capabilitiesObj || {}).onoff) await setCap(raw.kiMotorId, 'onoff', val);
       else await call('PUT', 'app/' + id + '/motorinnstillinger', { [key]: val });
     } finally { setTimeout(loadKiHus, 800); }
+  };
+  // Fiks 70.21: én innstilling → /motorinnstillinger (delobjekt), /husinnstillinger (hele undergruppen, f.eks. vvb) eller /bortemodus
+  // Kjør et handlingskort fra en app (flowkort uten flow), f.eks. UniFi Protect «Sett opptaksmodus»
+  raw.runAction = async (app, id, args) => {
+    const uri = 'homey:app:' + app;
+    try { return await call('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(uri) + '/' + encodeURIComponent(id) + '/run', { args }); }
+    catch (e) { return call('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(uri) + '/' + encodeURIComponent(uri + ':' + id) + '/run', { args }); }
+  };
+  raw.kiSett = async (kilde, sti, val) => {
+    const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen');
+    const [k0, k1] = sti.split('.');
+    if (kilde === 'husdata' && k0 === 'borte') { if (raw.kiHus) raw.kiHus = { ...raw.kiHus, borte: !!val }; rebuild(); onChange && onChange(); await call('POST', 'app/' + id + '/bortemodus', { paa: !!val }); setTimeout(loadKiHus, 800); return; }
+    const src = kilde === 'motor' ? 'kiMotorInnst' : 'kiHusInnst', cur = raw[src] || {};
+    const body = k1 ? { [k0]: { ...(cur[k0] || {}), [k1]: val } } : { [k0]: val };
+    raw[src] = { ...cur, ...body }; rebuild(); onChange && onChange(); // optimistisk
+    const r = await call('PUT', 'app/' + id + '/' + (kilde === 'motor' ? 'motorinnstillinger' : 'husinnstillinger'), body);
+    if (r && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).length > 2) raw[src] = r;
+    setTimeout(loadKiHus, 800);
   };
   raw.kiBereder = async (handling, o) => { const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen'); await call('POST', 'app/' + id + '/bereder', { handling, ...(o || {}) }); setTimeout(loadKiHus, 800); };
 
@@ -1463,6 +1684,7 @@ const SERVICES = {
   cover: svc('open_cover', 'close_cover', 'stop_cover', 'set_cover_position', 'toggle', 'set_cover_tilt_position', 'open_cover_tilt', 'close_cover_tilt'),
   lock: svc('lock', 'unlock', 'open'), alarm_control_panel: svc('alarm_arm_away', 'alarm_arm_home', 'alarm_arm_night', 'alarm_disarm'),
   vacuum: svc('start', 'pause', 'stop', 'return_to_base', 'clean_spot'),
+  remote: svc('turn_on', 'turn_off', 'send_command'),
   media_player: svc('turn_on', 'turn_off', 'toggle', 'media_play', 'media_pause', 'media_stop', 'media_play_pause', 'media_next_track', 'media_previous_track', 'volume_set', 'volume_mute', 'volume_up', 'volume_down', 'shuffle_set', 'repeat_set', 'media_seek'),
   button: svc('press'), script: svc('turn_on', 'toggle'), scene: svc('turn_on'),
   input_boolean: svc('turn_on', 'turn_off', 'toggle'), input_number: svc('set_value', 'increment', 'decrement'), input_text: svc('set_value'),

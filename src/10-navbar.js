@@ -275,7 +275,9 @@
     if (!(Array.isArray(c.bar) && c.bar.includes('kart')) && !(Array.isArray(c.more) && c.more.includes('kart'))) hidden.add('kart'); // 20.22: ny knapp, av til den slås på
     return { B, bar, more, hidden, badges: c.badges || {} };
   }
-  M.navCat = () => CAT; M.navNorm = norm; // Fiks 61.2: «Tilpass alt» → Navbar
+  // 70.22: Homey-appen har Iconify-ikoner (si: = Simple Icons) – Tesla-knappen får Tesla-logoen som standard
+  const homeyIcons = () => { const h = M.lastHass; if (h && h.config && h.config.platform === 'homey' && CAT.tesla && CAT.tesla[0] === 'mdi:car-electric') CAT.tesla = ['si:tesla', CAT.tesla[1]]; };
+  M.navCat = () => { homeyIcons(); return CAT; }; M.navNorm = norm; // Fiks 61.2: «Tilpass alt» → Navbar
   const catOf = (N, id) => { const b = N.B[id] || {}, d = id === 'tesla' && window.customIcons && window.customIcons.phu ? ['phu:tesla-icon', 'Tesla'] : CAT[id] || ['star', id]; return [b.icon || d[0], b.label || d[1]]; };
   // Trykk-handling (Fiks 15.6): buttons.<id>.tap i HA-format ({ action: navigate, navigation_path: '#tesla' | '/sti' },
   // { action: url, url_path }, { action: none }). Uten tap: gammel nøkkel buttons.<id>.hash, ellers innebygd '#<id>'.
@@ -331,7 +333,7 @@
   const mFmt = (t) => { t = Math.max(0, Math.round(t)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
   const mPic = (h, u) => { if (!u) return ''; u = String(u); if (u[0] === '/' && u[1] !== '/' && h && typeof h.hassUrl === 'function') { try { return h.hassUrl(u) || u; } catch (e) { return u; } } return u; };
   // Fiks 20.16 · «Skjul når en popup er åpen»: nav_profiles.mini_hide_popups (bruker × enhet, 19.13) vinner over mini.hide_in_popups
-  const mHidePopOn = (m) => { const v = M.navProfile ? M.navProfile().mini_hide_popups : null; return v != null ? !!v : !!(m && m.hide_in_popups); };
+  const mHidePopOn = (m) => { const v = M.navProfile ? M.navProfile().mini_hide_popups : null; return v != null ? !!v : !(m && m.hide_in_popups === false); }; // 70.22: standard skjult i popuper
   // Er en Bubble Card-popup åpen? Hashen matcher en pop-up i dashbordet (bubble-card config.hash), eller Bubble har
   // .is-popup-opened / bubble-card-popup-open. Ingen pop-uper funnet ennå → enhver hash regnes som popup.
   // Resultatet huskes per hash (trær gås bare gjennom ved hash-bytte, ikke ved hver hass-oppdatering).
@@ -1038,6 +1040,7 @@
     }
 
     render() {
+      homeyIcons();
       const c = this.config, N = norm(c);
       this._syncGlass();
       this.s('zone.__msh_navbar'); // fast avhengighet: rendres kun når badge-entiteter endres
@@ -2702,9 +2705,9 @@
         case 'nbmcond': return this._set('mini.cond', d.v);
         case 'nbmhpop': { // Fiks 20.16: nav_profiles.mini_hide_popups på dette nivået (bruker × enhet); lik arvet verdi → fjernes
           const on = d.v === '1';
-          if (!M.profileSet || !M.store) return this._set('mini.hide_in_popups', on || undefined);
+          if (!M.profileSet || !M.store) return this._set('mini.hide_in_popups', on ? undefined : false);
           const key = M.profileKey(M.userId(), M.deviceClass()), inh = M.profileGet('nav_profiles', null, key).mini_hide_popups;
-          const base = inh != null ? !!inh : !!((c.mini || {}).hide_in_popups);
+          const base = inh != null ? !!inh : (c.mini || {}).hide_in_popups !== false;
           M.profileSet('nav_profiles', { mini_hide_popups: on === base ? undefined : on }, key);
           window.dispatchEvent(new CustomEvent('ki-nav-bottom'));
           return this._render();

@@ -80,7 +80,9 @@
       return { id: eid, obj: obj(id), slot: id, kind, auto: autoKind(hass, eid), area, areaName: area ? M.areaName(hass, area) : null, name: pc.name || s.attributes.friendly_name || obj(eid), pc };
     }).filter((p) => (withHidden || p.kind !== 'skjul') && (!cfg.area || p.area === cfg.area));
     const ai = (p) => (p.area ? (aIdx[p.area] != null ? aIdx[p.area] : 98) : 99);
-    out.sort((a, b) => ai(a) - ai(b) || M.cmpNb(a.name, b.name));
+    // 70.22: Apple TV (HA apple_tv / Homey-appen com.basmilius.apple) står først i TV-fanen = standard-TV
+    const atv = (p) => (p.kind === 'tv' && (M.regEntry(hass, p.id) || {}).platform === 'apple_tv' ? 0 : 1);
+    out.sort((a, b) => atv(a) - atv(b) || ai(a) - ai(b) || M.cmpNb(a.name, b.name));
     // Fiks 17.22: rekkefølge per fane (config.order.tv/musikk = [entity_id …]) og skjulte spillere (config.hidden[id] = true).
     // Skjulte tas ikke med i karusellen, men minst én spiller per fane er alltid synlig.
     const ord = cfg.order && typeof cfg.order === 'object' ? cfg.order : {}, hid = cfg.hidden && typeof cfg.hidden === 'object' ? cfg.hidden : {};
