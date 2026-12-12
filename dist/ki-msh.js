@@ -7,7 +7,7 @@
   if (bad.length) console.warn('[ki-msh] Ressurs-URL-en har ?v=' + bad[0] + ', men bundelen er ' + "1.13.6" + ' – nettleseren/appen bruker en gammel kopi. Sett ?v=' + "1.13.6" + ' på ressursen og tøm cachen (se README).');
 } catch (e) { /* */ } })();
 window.KI_MSH_VERSION = "1.13.6";
-window.KI_MSH_BUILD = "2026-12-12T09:59:19.805Z";
+window.KI_MSH_BUILD = "2026-12-12T10:04:00.343Z";
 (function () { try { if (window.__kiMshInfo) return; window.__kiMshInfo = true; var d = new Date(window.KI_MSH_BUILD), p = function (n) { return String(n).padStart(2, '0'); };
   window.KI_MSH_BUILT_TEXT = 'Versjon ' + window.KI_MSH_VERSION + ' · bygget ' + p(d.getDate()) + '.' + p(d.getMonth() + 1) + ' kl. ' + p(d.getHours()) + ':' + p(d.getMinutes());
   console.info('[ki-msh] ' + window.KI_MSH_BUILT_TEXT); } catch (e) { /* */ } })();

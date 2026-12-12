@@ -665,7 +665,7 @@ export function buildModel(raw, ids, now) {
       const slug = (x) => String(x || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
       const laster = Z.filter((z) => z && typeof z === 'object').map((z, i) => ({ ...z,
         key: String(f(z, 'key', 'id', 'sone') || slug(f(z, 'navn', 'name')) || 'sone_' + i), navn: f(z, 'navn', 'name', 'sone') || 'Sone ' + (i + 1), type: f(z, 'type', 'kind'),
-        handling: f(z, 'handling', 'tilstand', 'status', 'action'), naa: f(z, 'naa', 'temp', 'temperatur', 'current'), settpunkt: f(z, 'settpunkt', 'setpunkt', 'setpoint'),
+        handling: f(z, 'handling', 'tilstand', 'status', 'action'), naa: f(z, 'naa', 'temp', 'temperatur', 'current'), settpunkt: f(z, 'settpunkt', 'settpunkt_naa', 'setpunkt', 'setpoint'),
         mal: f(z, 'mal', 'maal', 'target', 'onsket'), overstyrt: !!f(z, 'overstyrt', 'manuell', 'override'), venter: f(z, 'venter', 'waiting'), forklaring: f(z, 'forklaring', 'grunn', 'reason'),
         effekt: f(z, 'effekt', 'effekt_w', 'power') }));
       put('sensor.ki_laster', { state: String(laster.length), attributes: { friendly_name: 'KI Laster', icon: 'mdi:radiator', laster, kilde: 'app' }, last_changed: t1, last_updated: t1 },
@@ -1183,6 +1183,14 @@ export async function connect(onChange, opts) {
       return returnResponse ? { response: out } : out;
     }
     if (domain === 'homeassistant' && (service === 'update_entity' || service === 'reload_all')) { await refreshDevices(); return {}; }
+    // Fiks 70.20: overstyring av én sone (Klima → Soner) → appens /overstyr og /fjernoverstyring (uten sone = alle)
+    if (domain === 'ki_energi' && (service === 'overstyr' || service === 'fjern_overstyring')) {
+      const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen');
+      const rom = sd.sone || sd.rom;
+      if (service === 'overstyr') await call('POST', 'app/' + id + '/overstyr', { rom, temp: Number(sd.temp), ...(sd.minutter ? { minutter: Number(sd.minutter) } : {}) });
+      else await call('POST', 'app/' + id + '/fjernoverstyring', rom ? { rom } : {});
+      setTimeout(loadKiHus, 800); return { context: { id: String(Date.now()) } };
+    }
     // Fiks 70.13: KI Energi-tjenestene for berederen → appens /bereder (boost/avbryt/tving), som HA-integrasjonen
     if (domain === 'ki_energi' && /^vvb_(boost|avbryt_boost|tving_syklus)$/.test(service)) {
       const h = service === 'vvb_boost' ? 'boost' : service === 'vvb_avbryt_boost' ? 'avbryt' : 'tving';
