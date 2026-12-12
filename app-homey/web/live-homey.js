@@ -1050,6 +1050,17 @@ export function buildModel(raw, ids, now) {
     // opptaksmodus «never» + svart bilde i appen; av = forrige modus tilbake. Per kamera: switch.<kamera>_privacy.
     if (UNIFI_APP.test(appOf(d))) put('switch.' + ds + '_privacy', { state: off ? 'unavailable' : priv ? 'on' : 'off', attributes: { friendly_name: d.name + ' personvern', icon: priv ? 'mdi:eye-off' : 'mdi:eye' }, last_changed: lu, last_updated: lu },
       { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'unifiprotect', unique_id: d.id + '_privacy' }, { kind: 'campriv', id: d.id });
+    // Fiks 70.33: ringeklokke (UniFi Protect G4/G5 Doorbell) – appen setter last_ring_at (ms) ved hvert ring → binary_sensor.<kamera>_doorbell
+    // er «on» i 30 s etter ringet, så ringebanneret («Det ringer på · Inngang») og #ringeklokke virker som med HA-integrasjonen
+    const ringKey = Object.keys(co).find((k) => /(^|_)last_ring(_at)?$|doorbell_ring|^alarm_doorbell$/.test(k));
+    if (ringKey || /doorbell/i.test(String(d.driverId || '') + ' ' + d.name)) {
+      const rv = ringKey ? co[ringKey].value : null;
+      const rt = typeof rv === 'boolean' ? (rv ? new Date(co[ringKey].lastUpdated).valueOf() : 0) : typeof rv === 'number' ? rv : rv ? new Date(rv).valueOf() : 0;
+      const on = rt > 0 && now.valueOf() - rt >= -5000 && now.valueOf() - rt < 30000;
+      const lt = rt > 0 ? new Date(rt).toISOString() : lu;
+      put('binary_sensor.' + ds + '_doorbell', { state: off ? 'unavailable' : on ? 'on' : 'off', attributes: { friendly_name: d.name + ' ringeklokke', device_class: 'occupancy', icon: 'mdi:doorbell-video' }, last_changed: lt, last_updated: lt },
+        { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'unifiprotect', unique_id: d.id + '_doorbell' }, { kind: 'ro', id: d.id });
+    }
   });
   // Privatmodus (Innstillinger-toppkortet): alle innendørs UniFi-kameraer privat på/av. En Homey-variabel «Privatmodus»
   // vinner (den blir selv input_boolean.privatmodus).
@@ -1229,7 +1240,10 @@ export async function connect(onChange, opts) {
     if (JSON.stringify(ids) !== before) lsSet(IDS_KEY, ids);
     model = { states: keepSame(model.states, m.states), entities: keepSame(model.entities, m.entities), devices: keepSame(model.devices, m.devices),
       areas: keepSame(model.areas, m.areas), floors: keepSame(model.floors, m.floors), index: m.index };
+    // Fiks 70.33: ringeklokka slår seg av igjen etter 30 s – bygg på nytt da
+    if (Object.keys(m.states).some((e) => /^binary_sensor\..+_doorbell$/.test(e) && m.states[e].state === 'on')) { clearTimeout(ringT); ringT = setTimeout(() => { rebuild(); onChange && onChange(); }, 31000); }
   };
+  let ringT = 0;
   let pending = 0;
   const changed = () => { if (pending) return; pending = setTimeout(() => { pending = 0; rebuild(); onChange && onChange(); }, 30); };
 

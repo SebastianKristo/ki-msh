@@ -2,12 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
-
-- **Homey-appen uten Ruter og Kart:** popupene lages ikke på Homey (heller ikke når navbaren peker dit).
-
 ## 1.13.9 · Renere velkomst, Tesla på alle Homeyer, ekte Vær og KI Energi-varsler i Homey-appen
 
+- **Ringeklokke fra UniFi Protect på Homey:** ringet (appens last_ring_at) gir binary_sensor.<kamera>_doorbell i 30 s, så ringebanneret («Det ringer på · Inngang») og #ringeklokke virker i Homey-appen.
+- **Homey-appen uten Ruter og Kart:** popupene lages ikke på Homey (heller ikke når navbaren peker dit).
 - **Oppstart uten fontbytte (Homey-appen):** Space Grotesk ligger nå i appen og lastes før oppstartsbildet (logoen og «Et prosjekt fra Skjold Lab») tegnes. Før kom fonten fra Google Fonts etter bundelen, så teksten byttet font midt i oppstarten.
 - **Velkomstsiden (Homey-appen):** renere – lite hode, alle Homeyene i én liste som ruller, «Legg til en Homey» og de andre valgene samlet nederst. Ingen språkvelger: appen følger telefonens språk for appen (iOS: Innstillinger → KI MSH Homey → Språk).
 - **Tesla på alle Homeyer:** bilen kjennes igjen også via Homey Link, og har Homeyen ingen Tesla, hentes den fra en annen lagret Homey (Oslo først). Knappene styrer bilen på den Homeyen.

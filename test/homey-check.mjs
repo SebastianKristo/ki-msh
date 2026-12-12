@@ -118,6 +118,18 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
     'ingen Tesla på denne Homeyen → bilen fra Oslo-Homeyen (raw.teslaRemote), handlinger merket remote', mr.index['sensor.tesla_battery_level']);
 }
 
+// Fiks 70.33 · UniFi Protect-ringeklokka: last_ring_at → binary_sensor.<kamera>_doorbell «on» i 30 s (ringebanneret)
+{
+  const cap = (value) => ({ value, lastUpdated: '2026-06-21T11:59:55Z' });
+  const R = RAW(); const t0 = new Date('2026-06-21T12:00:00Z');
+  R.devices.db = { id: 'db', name: 'Inngang', zone: R.devices.d1.zone, class: 'camera', driverId: 'homey:app:com.ubnt.unifiprotect:protectcamera', available: true, ready: true, images: [],
+    capabilitiesObj: { alarm_motion: cap(false), last_ring_at: cap(t0.valueOf() - 5000), camera_connection_status: cap(true) } };
+  R.devices.db.capabilities = Object.keys(R.devices.db.capabilitiesObj);
+  const a = H.buildModel(R, {}, t0).states, b = H.buildModel(R, {}, new Date(t0.valueOf() + 60000)).states;
+  ok(a['binary_sensor.inngang_doorbell'] && a['binary_sensor.inngang_doorbell'].state === 'on' && b['binary_sensor.inngang_doorbell'].state === 'off',
+    'UniFi Protect-ringeklokke: last_ring_at → binary_sensor.inngang_doorbell på i 30 s, så av', [a['binary_sensor.inngang_doorbell'], b['binary_sensor.inngang_doorbell']]);
+}
+
 console.log('Vær og sol');
 const w = H.metWeather(MET(), new Date());
 ok(w && w.state.state === 'cloudy' && w.state.attributes.temperature === 4 && w.forecast.hourly.length === 30 && w.forecast.daily.length >= 1, 'met.no → weather.home + prognoser', w && w.state.attributes);
