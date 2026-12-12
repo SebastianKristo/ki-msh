@@ -987,12 +987,32 @@
       // arkene (msh-scope-bar). Lagringen (ki-store, enhetsoverstyringer) er urørt. `dashbord` i gammel config ignoreres.
       return `<div class="wrap">${top}${tabs}<div class="pane" data-key="pane-${esc(t)}">${this._list(t)}</div>${this._haSec()}</div>`;
     }
+    // Fiks 70.25 · Homey-appen: «System» fra Nattmodus-appens Homey-system-enhet (sensor.homey_*) + snarvei til Nattmodus-
+    // appens innstillinger. Vises bare når appen finnes.
+    _homeySys() {
+      const h = this.hass, st = (id) => h && h.states[id];
+      const val = (id, u) => { const s = st(id); return !s || M.unavailable(s) || s.state === 'unknown' ? '–' : s.state + (u || ''); };
+      const has = st('sensor.homey_cpu') || st('switch.nattmodus');
+      if (!has) return '';
+      const tile = (act, v, icon, label, sub, badge) => `<button class="hat press" data-act="${act}" data-v="${esc(v)}" ${this._hp('light')}><span class="hai">${M.icon(icon, 22)}</span><b>${esc(label)}</b><i data-noi18n>${esc(sub)}</i>${badge ? `<span class="hab">${badge}</span>` : ''}</button>`;
+      const off = Number((st('sensor.homey_enheter_offline') || {}).state) || 0;
+      const nm = st('sensor.nattmodus_status'), nOn = (st('switch.nattmodus') || {}).state === 'on';
+      // Statusen kommer fra appen; inntil den har svart etter et trykk vises bare På/Av (aldri en motsatt tekst)
+      const nTxt = nm && !M.unavailable(nm) && /^På/.test(nm.state) === nOn ? nm.state : nOn ? 'På' : 'Av';
+      return `<div class="hah" data-key="hs-h">System</div><div class="hag" data-key="hs-g">
+        ${st('switch.nattmodus') ? tile('happ', 'no.kristo.nattmodus', 'mdi:weather-night', 'Nattmodus', nTxt) : ''}
+        ${st('sensor.homey_cpu') ? `${tile('more', 'sensor.homey_cpu', 'mdi:cpu-64-bit', 'CPU', val('sensor.homey_cpu', ' %'))}
+        ${tile('more', 'sensor.homey_minne', 'mdi:memory', 'Minne', val('sensor.homey_minne', ' %'))}
+        ${tile('more', 'sensor.homey_lagring', 'mdi:harddisk', 'Lagringsplass', val('sensor.homey_lagring', ' %'))}
+        ${tile('more', 'sensor.homey_oppetid', 'mdi:timer-outline', 'Oppetid', val('sensor.homey_oppetid', ' t'))}
+        ${tile('more', 'sensor.homey_enheter_offline', 'mdi:lan-disconnect', 'Offline', `${val('sensor.homey_enheter_offline')} / ${val('sensor.homey_enheter')}`, off || '')}` : ''}</div>`;
+    }
     // Fiks 65 · Home Assistant-innstillingene i appen (MSH.ha, 69-ha-config.js): snarveier nederst i #settings (bare for
     // administratorer; ha_meny: false skjuler). Oppdateringer viser antall tilgjengelige.
     _haSec() {
       const h = this.hass, u = (h && h.user) || {};
       if (!M.ha || this.config.ha_meny === false || u.is_admin === false) return '';
-      if (h && h.config && h.config.platform === 'homey') return ''; // Fiks 70.21: Homey-appen har ingen Home Assistant-meny
+      if (h && h.config && h.config.platform === 'homey') return this._homeySys(); // Fiks 70.21: ingen Home Assistant-meny på Homey
       const n = (p) => Object.keys((h && h.states) || {}).filter((id) => id.startsWith(p + '.')).length;
       const ups = Object.keys((h && h.states) || {}).filter((id) => id.startsWith('update.') && h.states[id].state === 'on').length;
       const tile = (pg, icon, label, sub, badge) => `<button class="hat press" data-act="ha" data-v="${pg}" ${this._hp('light')}><span class="hai">${M.icon(icon, 22)}</span><b>${esc(label)}</b><i>${esc(sub)}</i>${badge ? `<span class="hab">${badge}</span>` : ''}</button>`;
@@ -1086,6 +1106,8 @@
         case 'pickint': { const ui = this.customize('faner'); if (ui && ui.editor) { EXPF.set(cid(ui.editor), keyOf(d.v)); if (ui.editor._render) ui.editor._render(); } return undefined; }
         case 'qclr': return this.setUI({ q: '' });
         case 'ha': { const [pg, kind] = String(d.v || 'hub').split(':'); return M.ha && M.ha.open(pg, kind ? { kind } : {}); }
+        case 'happ': return M.ha && M.ha.open('homey-app', { id: d.v });
+        case 'more': return M.moreInfo(this, d.v);
         case 'all': {
           const c = this.config, h = this.hass;
           const L = tabRows(h, c, this.tab).filter((r) => h.states[r.id] && !M.unavailable(h.states[r.id])).map((r) => r.id);

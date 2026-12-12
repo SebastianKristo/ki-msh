@@ -288,6 +288,7 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
 const ALARM_APP = /^no\.kristo\.alarm$/;
+const NATT_APP = /^no\.kristo\.nattmodus$/; // Fiks 70.25: Nattmodus-appen (homey-apps/nattmodus)
 // Fiks 70.21: KI Energi-innstillinger ↔ HA-hjelperne Klima bruker: [entitet, kilde, felt, type, navn, min, maks, steg, enhet]
 const KI_SETT = [
   ['input_number.ki_maks_time_kwh', 'motor', 'maksTimeKwh', 'num', 'Absolutt timegrense', 1, 25, 0.1, 'kWh'],
@@ -969,6 +970,42 @@ export function buildModel(raw, ids, now) {
       }
       const lat = V('measure_location_latitude'), lon = V('measure_location_longitude');
       if (lat != null && lon != null) T('device_tracker.tesla_location', 'measure_location_latitude', V('measure_location_distance_from_home') != null && Number(V('measure_location_distance_from_home')) < 0.1 ? 'home' : 'not_home', { n: 'posisjon', a: { latitude: lat, longitude: lon, source_type: 'gps', sted: V('location_name') || undefined } });
+    }
+  }
+
+  // Fiks 70.25 · Nattmodus-appen (no.kristo.nattmodus, homey-apps/nattmodus): Nattmodus-enheten → switch.nattmodus (Innstillinger-
+  // toppkortet «God natt»), neste vekking → sensor.nattmodus_vekking_neste («HH:MM»), status → sensor.nattmodus_status.
+  // Homey-system-enheten → sensor.homey_cpu/_minne/_lagring/_oppetid/_enheter/_enheter_offline/_versjon (Innstillinger → System).
+  {
+    const ND = devs.filter((d) => NATT_APP.test(appOf(d)));
+    if (ND.length) {
+      const ids = new Set(ND.map((d) => d.id));
+      Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && ids.has(e.device_id)) { delete states[eid]; delete entities[eid]; delete index[eid]; } });
+      const drvOf = (d) => String(d.driverId || d.driverUri || '').split(':').pop();
+      const nd = ND.find((d) => drvOf(d) === 'nattmodus'), sd = ND.find((d) => drvOf(d) === 'system');
+      const P = (d, eid, c, state, attrs) => {
+        const x = (d.capabilitiesObj || {})[c], lu = iso(x && x.lastUpdated), un = d.available === false || !x;
+        put(eid, { state: un ? 'unavailable' : state, attributes: attrs, last_changed: lu, last_updated: lu },
+          { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'ki_nattmodus', unique_id: d.id + '_' + c }, { kind: 'device', id: d.id, cap: c });
+      };
+      if (nd) {
+        const v = (c) => { const x = (nd.capabilitiesObj || {})[c]; return x ? x.value : null; };
+        const wk = /(\d{1,2}:\d{2})/.exec(String(v('nattmodus_vekking') || ''));
+        P(nd, 'switch.nattmodus', 'onoff', v('onoff') ? 'on' : 'off', { friendly_name: 'Nattmodus', icon: v('onoff') ? 'mdi:weather-night' : 'mdi:white-balance-sunny', status: v('nattmodus_status') || undefined });
+        P(nd, 'sensor.nattmodus_vekking_neste', 'nattmodus_vekking', wk ? wk[1].padStart(5, '0') : 'unknown', { friendly_name: 'Neste vekking', icon: 'mdi:alarm', tekst: v('nattmodus_vekking') || undefined });
+        P(nd, 'sensor.nattmodus_status', 'nattmodus_status', String(v('nattmodus_status') || 'unknown'), { friendly_name: 'Nattmodus status', icon: 'mdi:weather-night' });
+      }
+      if (sd) {
+        const v = (c) => { const x = (sd.capabilitiesObj || {})[c]; return x ? x.value : null; };
+        const S = (eid, c, n, a) => P(sd, eid, c, v(c) == null ? 'unknown' : String(v(c)), { friendly_name: n, state_class: a.unit_of_measurement ? 'measurement' : undefined, ...a });
+        S('sensor.homey_cpu', 'system_cpu', 'Homey CPU-last', { unit_of_measurement: '%', icon: 'mdi:cpu-64-bit' });
+        S('sensor.homey_minne', 'system_memory', 'Homey minne brukt', { unit_of_measurement: '%', icon: 'mdi:memory' });
+        S('sensor.homey_lagring', 'system_storage', 'Homey lagring brukt', { unit_of_measurement: '%', icon: 'mdi:harddisk' });
+        S('sensor.homey_oppetid', 'system_uptime', 'Homey oppetid', { unit_of_measurement: 'h', icon: 'mdi:timer-outline' });
+        S('sensor.homey_enheter', 'system_devices', 'Homey enheter', { icon: 'mdi:devices' });
+        S('sensor.homey_enheter_offline', 'system_offline', 'Homey enheter offline', { icon: 'mdi:lan-disconnect' });
+        S('sensor.homey_versjon', 'system_version', 'Homey-versjon', { icon: 'mdi:information-outline' });
+      }
     }
   }
 

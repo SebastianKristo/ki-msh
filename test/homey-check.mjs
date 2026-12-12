@@ -74,6 +74,21 @@ const m2 = H.buildModel(raw2, ids);
 ok(m2.states['light.taklampe'] && m2.states['light.taklampe'].attributes.friendly_name === 'Ny lampe', 'entity_id beholdes når enheten får nytt navn');
 ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
 
+// Fiks 70.25 · Nattmodus-appen (no.kristo.nattmodus): Nattmodus → switch.nattmodus + neste vekking, Homey-system → sensor.homey_*
+{
+  const R = RAW(), cap = (value) => ({ value, lastUpdated: '2026-06-21T11:00:00Z', setable: typeof value === 'boolean' });
+  R.devices.nm = { id: 'nm', name: 'Nattmodus (stue)', zone: R.devices.d1.zone, class: 'other', driverId: 'homey:app:no.kristo.nattmodus:nattmodus', available: true, ready: true,
+    capabilitiesObj: { onoff: cap(true), nattmodus_status: cap('På siden 23:14'), nattmodus_vekking: cap('6:30 (i morgen)') } };
+  R.devices.ns = { id: 'ns', name: 'Homey-system', zone: R.devices.d1.zone, class: 'sensor', driverId: 'homey:app:no.kristo.nattmodus:system', available: true, ready: true,
+    capabilitiesObj: { system_cpu: cap(14), system_memory: cap(61), system_storage: cap(40), system_uptime: cap(300), system_offline: cap(2), system_devices: cap(80), system_version: cap('12.4.1') } };
+  Object.values(R.devices).forEach((d) => { if (!d.capabilities) d.capabilities = Object.keys(d.capabilitiesObj || {}); });
+  const mn = H.buildModel(R, {}, new Date('2026-06-21T12:00:00Z')), SN = mn.states;
+  ok(SN['switch.nattmodus'] && SN['switch.nattmodus'].state === 'on' && mn.index['switch.nattmodus'].kind === 'device' && mn.index['switch.nattmodus'].cap === 'onoff', 'Nattmodus-appen → switch.nattmodus (av/på = onoff)', SN['switch.nattmodus']);
+  ok(SN['sensor.nattmodus_vekking_neste'] && SN['sensor.nattmodus_vekking_neste'].state === '06:30', 'neste vekking → sensor.nattmodus_vekking_neste «06:30» (toppkortets «Vekking kl.»)', SN['sensor.nattmodus_vekking_neste']);
+  ok(SN['sensor.homey_cpu'].state === '14' && SN['sensor.homey_minne'].state === '61' && SN['sensor.homey_enheter_offline'].state === '2' && SN['sensor.homey_versjon'].state === '12.4.1', 'Homey-system → sensor.homey_* (CPU, minne, offline, versjon)');
+  ok(!Object.keys(SN).some((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id) && !/^(switch\.nattmodus|sensor\.(nattmodus_|homey_))/.test(e)), 'ingen generiske dubletter for app-enhetene', Object.keys(SN).filter((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id)));
+}
+
 console.log('Vær og sol');
 const w = H.metWeather(MET(), new Date());
 ok(w && w.state.state === 'cloudy' && w.state.attributes.temperature === 4 && w.forecast.hourly.length === 30 && w.forecast.daily.length >= 1, 'met.no → weather.home + prognoser', w && w.state.attributes);
