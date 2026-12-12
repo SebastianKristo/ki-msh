@@ -3,6 +3,8 @@
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
 ## Neste · KI Energi uten enhet på Homey, pille-header og hilsen
+- **iOS · statuslinjen skifter ikke farge når du scroller:** fargen bak statuslinjen tas bare fra lag som ligger fast øverst (ark, popups, hurtigpanel) – ikke fra innhold som scroller forbi (en hvit pille i hilsenteksten gjorde den hvit).
+- **Homey-steder:** traktor, by og fyrtårn som ikoner – hurtigvalg i «Tilpass <Homey>» og i oppsettet.
 - **Homey · KI Energi rett fra appen:** Klima, Hjem-prosaen og Strøm leser KI Energi-appens eget API (`/motor`, `/status`, `/priser`) – også når Energimotor-/Strømkalkulator-enhetene ikke er lagt til (da fant dashbordet ingenting og sa «Fant ikke KI Energi på denne Homeyen»). Gir timebudsjett/status, husets effekt (`sensor.hele_huset_effekt`), strømpris med timepriser (`sensor.ki_energi_strompris`, velges foran andre prissensorer) og kostnad/forbruk i dag og denne måneden. Svarer ikke appen, sier Klima det.
 - **Popup-header med pille (rom):** ikon-sirkelen har like mye luft til venstre som over og under (4 px).
 - **Hilsen:** navnet litt mindre (ned mot 33 px) så personbildene kan være større (opptil 48 px) når alt ikke får plass.

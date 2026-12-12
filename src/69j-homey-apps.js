@@ -89,6 +89,8 @@
   });
 
   /* Fiks 70.10: «Tilpass <Homey>» – eget navn, ikon og bakgrunnsfarge per Homey (lagres i appen med en gang) */
+  // Fiks 70.19: hurtigvalg for steder (alle ikoner finnes fortsatt i søkevelgeren over)
+  const STED_IKONER = ['mdi:home', 'mdi:home-modern', 'mdi:home-roof', 'mdi:barn', 'mdi:tractor', 'mdi:city', 'mdi:office-building', 'mdi:lighthouse', 'mdi:castle', 'mdi:tent', 'mdi:pine-tree', 'mdi:beach', 'mdi:sail-boat', 'mdi:snowflake'];
   const STIL_FARGER = () => (M.THEME_COLORS || []).filter(([k]) => /^(red|orange|yellow|lime|green|teal|blue|light-blue|purple|pink|brown)$/.test(k)).map(([k, hex]) => `var(--${k}, ${hex})`);
   const stilHy = (id) => { const S = steder(); return ((S && S.liste()) || []).find((x) => x.id === id) || { id, navn: 'Homey', homeyNavn: 'Homey' }; };
   M.ha.page('homey-stil', {
@@ -102,6 +104,7 @@
       return `${ui.group(prev)}
         ${ui.sec(T('Navn', 'Name'))}${ui.field({ f: 'hs-navn', value: st.navn || '', ph: x.homeyNavn, hint: T('Tomt = navnet fra Homey', 'Empty = the name from Homey'), attrs: 'data-noi18n autocapitalize="words"' })}
         ${ui.sec(T('Ikon', 'Icon'))}${M.iconPicker ? `<div data-f="hs-ikon">${M.iconPicker.html({ key: 'hs-ikon-' + id, value: st.ikon || '', placeholder: 'mdi:hexagon-outline', label: T('Ikon', 'Icon'), attrs: 'data-f="hs-ikon"' })}</div>` : ui.field({ f: 'hs-ikon', value: st.ikon || '', ph: 'mdi:hexagon-outline', mono: true })}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 4px 0">${STED_IKONER.map((i) => `<button data-a="hs-ikon-q" data-v="${esc(i)}" aria-pressed="${st.ikon === i}" style="width:44px;height:44px;border:0;padding:0;border-radius:22px;display:grid;place-items:center;color:var(--ki-text, #fafafa);background:${st.ikon === i ? 'var(--ki-surface-2, #404040)' : 'var(--ki-surface, #3a3a3a)'};box-shadow:${st.ikon === i ? '0 0 0 2px var(--ki-text, #fafafa)' : 'none'}">${M.icon(i, 22)}</button>`).join('')}</div>
         ${ui.sec(T('Bakgrunnsfarge', 'Background colour'))}<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:4px">${dots}</div>
         <div class="bts" style="margin-top:12px">${ui.btn(T('Tilbakestill', 'Reset'), 'hs-reset', null, 'sm', 'mdi:restore')}</div>`;
     },
@@ -114,6 +117,7 @@
     act(c, a, el, args) {
       const S = steder(), id = args && args.id; if (!S || !S.settStil) return undefined;
       if (a === 'hs-farge') { M.haptic('selection'); S.settStil(id, { farge: el.dataset.v || '' }); c.render(); }
+      if (a === 'hs-ikon-q') { M.haptic('selection'); S.settStil(id, { ikon: el.dataset.v || '' }); c.render(); }
       if (a === 'hs-reset') { M.haptic('light'); S.settStil(id, { navn: '', ikon: '', farge: '' }); c.render(); }
       return undefined;
     },
