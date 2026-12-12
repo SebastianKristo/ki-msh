@@ -67,6 +67,7 @@ if (USERS.u1) USERS.u1.avatar = avatar('🧑🏽', '#f2b573', '#f28073');
 if (USERS.u2) { USERS.u2.avatar = avatar('👩🏼', '#f285c9', '#ad99e6'); USERS.u2.present = true; }
 USERS.u3.avatar = avatar('👨🏻', '#73b9f2', '#66d19e');
 const BASE = 'http://homey.demo', HA_BASE = 'http://ha.demo';
+if (!/onboard/.test(location.search)) window.__kiNoOnboard = true; // Fiks 70.24: modellen åpner dashbordet direkte (…&onboard viser onboardingen)
 try { if (!globalThis.KI_NOHAPOS && !localStorage.getItem('ki-ha-pos')) localStorage.setItem('ki-ha-pos', JSON.stringify({ url: HA_BASE, token: 'demo' })); } catch (e) { /* */ }
 try { localStorage.setItem('ki-homey-auth', JSON.stringify({ url: BASE, token: 'demo', homeyId: 'demo', version: '12.4.0', name: 'Homey Pro' })); } catch (e) { /* */ }
 const json = (v, status) => new Response(JSON.stringify(v == null ? {} : v), { status: status || 200, headers: { 'Content-Type': 'application/json' } });

@@ -129,7 +129,7 @@
   });
 
   const hpDraft = { url: null, token: null };
-  M.ha.page('homey-hapos', {
+  const HAPOS = {
     title: () => T('Posisjon', 'Location'),
     sub: () => T('Soner fra Home Assistant · Homey avgjør hjemme/borte', 'Zones from Home Assistant · Homey decides home/away'),
     render(c) {
@@ -176,7 +176,85 @@
       if (a === 'hp-off') { M.haptic('light'); hpDraft.url = ''; hpDraft.token = ''; P.set(null).then(() => c.render()); }
       return undefined;
     },
+  };
+  M.ha.page('homey-hapos', HAPOS);
+
+  /* Fiks 70.24: onboarding i Homey-appen (første oppstart på enheten) – Velkommen/språk → Homeyer → Posisjon fra
+     Home Assistant (valgfritt) → Ferdig (Tilpass alt eller rett til dashbordet). Flagget ligger per enhet. */
+  const OB_KEY = 'ki-homey-onboarded';
+  const obDone = () => { try { return !!localStorage.getItem(OB_KEY); } catch (e) { return true; } };
+  const obSet = () => { try { localStorage.setItem(OB_KEY, String(Date.now())); } catch (e) { /* */ } if (M.store && M.store.set) M.store.set('onboarded', true, { now: true }); };
+  const OB_STEPS = ['homey-ob-1', 'homey-ob-2', 'homey-ob-3', 'homey-ob-4'];
+  const obNav = (n, opts) => `<div class="bts" style="margin:18px 0 6px;display:flex;gap:8px;justify-content:space-between">${opts && opts.skip ? ui.btn(T('Hopp over', 'Skip'), 'ob-skip', null, 'sm') : '<span></span>'}${ui.btn(opts && opts.next ? opts.next : T('Neste', 'Next'), 'ob-next', String(n), 'pri', 'mdi:arrow-right')}</div>`;
+  const obDots = (i) => `<div style="display:flex;gap:6px;justify-content:center;margin:2px 0 14px">${OB_STEPS.map((_, k) => `<i style="width:${k === i ? 18 : 6}px;height:6px;border-radius:3px;background:${k === i ? 'var(--pink,#f285c9)' : 'var(--ki-text-3, #7f7f7f)'};transition:width .25s"></i>`).join('')}</div>`;
+  const obAct = (c, a, el) => {
+    if (a === 'ob-skip') { M.haptic('light'); obSet(); c.close(); return true; }
+    if (a === 'ob-next') { M.haptic('light'); const n = Number(el.dataset.v); if (n < OB_STEPS.length) c.push(OB_STEPS[n]); return true; }
+    return false;
+  };
+  M.ha.page('homey-ob-1', {
+    root: true,
+    title: () => T('Velkommen', 'Welcome'),
+    sub: (c) => T('Koblet til ', 'Connected to ') + ((c.h && c.h.config && c.h.config.location_name) || 'Homey'),
+    render() {
+      const lang = window.kiLang ? window.kiLang() : 'no';
+      return `${obDots(0)}<div class="fh" style="padding:4px 6px 12px;line-height:1.5;font-size:14px">${esc(T('Dashbordet bygges automatisk fra sonene, enhetene og appene i Homey. Noen få steg, så er du i gang – alt kan endres senere i Innstillinger.', 'The dashboard is built automatically from the zones, devices and apps in Homey. A few steps and you are ready – everything can be changed later in Settings.'))}</div>
+        ${ui.sec(T('Språk', 'Language'))}<div style="display:flex;gap:8px;padding:4px">${ui.chip('Norsk', lang !== 'en', 'ob-lang', 'no')}${ui.chip('English', lang === 'en', 'ob-lang', 'en')}</div>
+        ${obNav(1, { skip: true })}`;
+    },
+    act(c, a, el) {
+      if (a === 'ob-lang') { M.haptic('selection'); if (window.kiSetLang) window.kiSetLang(el.dataset.v); c.render(); return undefined; }
+      obAct(c, a, el); return undefined;
+    },
   });
+  M.ha.page('homey-ob-2', {
+    title: () => T('Homeyer', 'Homeys'),
+    sub: () => T('Bytt mellom hjem fra navnet øverst', 'Switch between homes from the name at the top'),
+    render() {
+      const S = steder(), list = S ? S.liste() : [], cur = S ? S.aktiv() : '';
+      const rows = list.map((x) => ui.row({ icon: x.ikon || 'mdi:hexagon-outline', iconBg: x.farge || (x.id === cur ? C.teal : null), titleHtml: `<span data-noi18n>${esc(x.navn)}</span>`, sub: x.id === cur ? T('Denne', 'This one') : T('Lagt til', 'Added') }));
+      const add = [...(S && S.fraKonto ? [ui.row({ a: 'homey-cloud', icon: 'mdi:account-sync-outline', title: S.konto && S.konto() ? T('Hent Homeyene fra Homey-kontoen', 'Get the Homeys from your Homey account') : T('Logg inn med Homey-kontoen', 'Log in with your Homey account'), sub: T('Alle hjemmene på kontoen legges til', 'All homes on the account are added'), chev: true })] : []),
+        ui.row({ a: 'homey-add', icon: 'mdi:plus', title: T('Legg til en annen Homey', 'Add another Homey'), sub: T('Homey-konto eller IP og API-nøkkel', 'Homey account or IP and API key'), chev: true })];
+      return `${obDots(1)}${ui.sec(T('Dine Homeyer', 'Your Homeys'))}${ui.group(rows.join('') || ui.row({ icon: 'mdi:hexagon-outline', title: 'Homey' }))}${ui.sec(T('Flere hjem?', 'More homes?'))}${ui.group(add.join(''))}${obNav(2)}`;
+    },
+    act(c, a, el) {
+      const S = steder();
+      if (a === 'homey-add' && S) { S.leggTil(); return undefined; }
+      if (a === 'homey-cloud' && S && S.fraKonto) { S.fraKonto(); return undefined; }
+      obAct(c, a, el); return undefined;
+    },
+  });
+  M.ha.page('homey-ob-3', {
+    title: () => T('Posisjon (valgfritt)', 'Location (optional)'),
+    sub: HAPOS.sub,
+    render(c) { const P = HP(), on = P && P.cfg().url; return `${obDots(2)}${HAPOS.render(c)}${obNav(3, { next: on ? T('Neste', 'Next') : T('Hopp over dette', 'Skip this') })}`; },
+    input: HAPOS.input,
+    act(c, a, el) { if (obAct(c, a, el)) return undefined; return HAPOS.act(c, a, el); },
+  });
+  M.ha.page('homey-ob-4', {
+    title: () => T('Klar', 'Ready'),
+    sub: () => T('Alt er satt opp automatisk', 'Everything is set up automatically'),
+    render() {
+      return `${obDots(3)}<div class="fh" style="padding:4px 6px 14px;line-height:1.5;font-size:14px">${esc(T('Vil du gå gjennom tema, navbar, faner og rom nå? Du kan også gjøre det senere fra Innstillinger → Tilpass.', 'Do you want to go through theme, navbar, tabs and rooms now? You can also do it later from Settings → Customize.'))}</div>
+        ${ui.group([ui.row({ a: 'ob-tp', icon: 'mdi:auto-fix', iconBg: C.purple, title: T('Tilpass alt', 'Customize everything'), sub: T('Veiviseren: tema, navbar, faner, rom …', 'The wizard: theme, navbar, tabs, rooms …'), chev: true }), ui.row({ a: 'ob-done', icon: 'mdi:view-dashboard-outline', iconBg: C.green, title: T('Åpne dashbordet', 'Open the dashboard'), sub: T('Bruk standardoppsettet', 'Use the default setup'), chev: true })].join(''))}`;
+    },
+    act(c, a) {
+      if (a === 'ob-done') { M.haptic('success'); obSet(); c.close(); }
+      if (a === 'ob-tp') { M.haptic('light'); obSet(); c.close(); setTimeout(() => window.dispatchEvent(new CustomEvent('ki-open-editor', { detail: { editor: 'tilpass-alt' } })), 320); }
+      return undefined;
+    },
+  });
+  // Første oppstart: Hjem-kortet kaller M.onboardMaybe – i Homey-appen åpnes denne onboardingen i stedet for HA-varianten
+  let obTried = false;
+  const prevOb = M.onboardMaybe;
+  M.onboardMaybe = function (hass) {
+    if (!isHomey(hass)) return prevOb ? prevOb(hass) : undefined;
+    if (obTried || obDone() || window.__kiNoOnboard) return undefined;
+    obTried = true;
+    setTimeout(() => { if (!obDone()) M.ha.open('homey-ob-1'); }, 900);
+    return undefined;
+  };
+  M.homeyOnboarding = () => M.ha.open('homey-ob-1');
 
   /* Fiks 70.10: «Tilpass <Homey>» – eget navn, ikon og bakgrunnsfarge per Homey (lagres i appen med en gang) */
   // Fiks 70.19: hurtigvalg for steder (alle ikoner finnes fortsatt i søkevelgeren over)
@@ -480,7 +558,7 @@
 
   /* ------------------------------------------------------------ i Homey-appen åpner Innstillinger appene */
   const open0 = M.ha.open;
-  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page', 'homey-hapos', 'homey-stil', 'homey-diag']);
+  const HOMEY_PAGES = new Set(['homey-hub', 'homey-apps', 'homey-app', 'homey-app-page', 'homey-hapos', 'homey-stil', 'homey-diag', 'homey-ob-1', 'homey-ob-2', 'homey-ob-3', 'homey-ob-4']);
   M.ha.open = function (page, args) {
     if (isHomey(hassNow()) && !HOMEY_PAGES.has(page)) page = 'homey-hub';
     return open0.call(M.ha, page, args);
