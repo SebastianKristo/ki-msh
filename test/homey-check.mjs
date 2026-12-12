@@ -17,6 +17,7 @@ const ok = (c, msg, extra) => { n++; if (c) console.log('  ✓', msg); else { fa
 
 console.log('Husmodellen (buildModel)');
 const ids = {};
+const isTeslaRaw = (d) => /tesla/i.test(String((d && d.driverId) || ''));
 const m = H.buildModel(RAW(), ids, new Date('2026-06-21T12:00:00Z'));
 const S = m.states;
 ok(Object.keys(m.floors).sort().join() === '1_etasje,2_etasje', 'etasjer fra sonene under Hjem som har undersoner', Object.keys(m.floors));
@@ -87,6 +88,46 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(SN['sensor.nattmodus_vekking_neste'] && SN['sensor.nattmodus_vekking_neste'].state === '06:30', 'neste vekking → sensor.nattmodus_vekking_neste «06:30» (toppkortets «Vekking kl.»)', SN['sensor.nattmodus_vekking_neste']);
   ok(SN['sensor.homey_cpu'].state === '14' && SN['sensor.homey_minne'].state === '61' && SN['sensor.homey_enheter_offline'].state === '2' && SN['sensor.homey_versjon'].state === '12.4.1', 'Homey-system → sensor.homey_* (CPU, minne, offline, versjon)');
   ok(!Object.keys(SN).some((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id) && !/^(switch\.nattmodus|sensor\.(nattmodus_|homey_))/.test(e)), 'ingen generiske dubletter for app-enhetene', Object.keys(SN).filter((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id)));
+}
+
+// Fiks 70.26 · KI Energi-appens varslingsvalg (husinnstillinger.varsler) → input_boolean.ki_varsel_* (Innstillinger → Strøm)
+{
+  const R = RAW(); R.kiHusInnst = { varsler: { helg: false } };
+  const mv = H.buildModel(R, {}), SV = mv.states;
+  ok(SV['input_boolean.ki_varsel_helgesporsmal'] && SV['input_boolean.ki_varsel_helgesporsmal'].state === 'off' && SV['input_boolean.ki_varsel_hjemkomst'].state === 'on' && SV['input_boolean.ki_varsel_ferie'].state === 'on'
+    && mv.entities['input_boolean.ki_varsel_ferie'].platform === 'ki_energi' && mv.index['input_boolean.ki_varsel_hjemkomst'].kind === 'kisett' && mv.index['input_boolean.ki_varsel_hjemkomst'].cap === 'varsler.hjemkomst',
+    'KI Energi-varsler → input_boolean.ki_varsel_hjemkomst/_helgesporsmal/_ferie (mangler = på, som appen)', ['hjemkomst', 'helgesporsmal', 'ferie'].map((k) => SV['input_boolean.ki_varsel_' + k] && SV['input_boolean.ki_varsel_' + k].state));
+}
+
+// Fiks 70.29 · Tesla via Homey Link (prefiksede capabilities, annen app-ID) og fra en annen Homey (raw.teslaRemote)
+{
+  const cap = (value) => ({ value, lastUpdated: '2026-06-21T11:00:00Z', setable: true });
+  const R = RAW();
+  Object.keys(R.devices).forEach((k) => { if (isTeslaRaw(R.devices[k])) delete R.devices[k]; });
+  R.devices.tl = { id: 'tl', name: 'Model Y', zone: R.devices.d1.zone, class: 'other', driverId: 'homey:app:com.athom.homeylink:device', available: true, ready: true,
+    capabilitiesObj: { 'homey:app:com.tesla.car:car_doors_locked': cap(true), 'homey:app:com.tesla.car:measure_soc_level': cap(64), measure_soc_level: undefined } };
+  delete R.devices.tl.capabilitiesObj.measure_soc_level;
+  Object.values(R.devices).forEach((d) => { d.capabilities = Object.keys(d.capabilitiesObj || {}); });
+  const ml = H.buildModel(R, {}), SL = ml.states;
+  ok(SL['switch.tesla_doors_lock'] && SL['switch.tesla_doors_lock'].state === 'off' && SL['sensor.tesla_battery_level'].state === '64' && ml.index['switch.tesla_doors_lock'].cap === 'homey:app:com.tesla.car:car_doors_locked',
+    'Tesla via Homey Link (prefiksede capabilities) → tesla_*-entitetene, skriving til ekte nøkkel', [SL['switch.tesla_doors_lock'], ml.index['switch.tesla_doors_lock']]);
+  const R2 = RAW(); Object.keys(R2.devices).forEach((k) => { if (isTeslaRaw(R2.devices[k])) delete R2.devices[k]; });
+  R2.teslaRemote = { homeyId: 'oslo', devices: { tc: { id: 'tc', name: 'Model Y', zone: 'x', driverId: 'homey:app:com.tesla.car:car', available: true, capabilitiesObj: { car_doors_locked: cap(false), measure_soc_level: cap(80) } } } };
+  const mr = H.buildModel(R2, {}), SR = mr.states;
+  ok(SR['switch.tesla_doors_lock'] && SR['switch.tesla_doors_lock'].state === 'on' && SR['sensor.tesla_battery_level'].state === '80' && mr.index['sensor.tesla_battery_level'].remote === 'oslo',
+    'ingen Tesla på denne Homeyen → bilen fra Oslo-Homeyen (raw.teslaRemote), handlinger merket remote', mr.index['sensor.tesla_battery_level']);
+}
+
+// Fiks 70.33 · UniFi Protect-ringeklokka: last_ring_at → binary_sensor.<kamera>_doorbell «on» i 30 s (ringebanneret)
+{
+  const cap = (value) => ({ value, lastUpdated: '2026-06-21T11:59:55Z' });
+  const R = RAW(); const t0 = new Date('2026-06-21T12:00:00Z');
+  R.devices.db = { id: 'db', name: 'Inngang', zone: R.devices.d1.zone, class: 'camera', driverId: 'homey:app:com.ubnt.unifiprotect:protectcamera', available: true, ready: true, images: [],
+    capabilitiesObj: { alarm_motion: cap(false), last_ring_at: cap(t0.valueOf() - 5000), camera_connection_status: cap(true) } };
+  R.devices.db.capabilities = Object.keys(R.devices.db.capabilitiesObj);
+  const a = H.buildModel(R, {}, t0).states, b = H.buildModel(R, {}, new Date(t0.valueOf() + 60000)).states;
+  ok(a['binary_sensor.inngang_doorbell'] && a['binary_sensor.inngang_doorbell'].state === 'on' && b['binary_sensor.inngang_doorbell'].state === 'off',
+    'UniFi Protect-ringeklokke: last_ring_at → binary_sensor.inngang_doorbell på i 30 s, så av', [a['binary_sensor.inngang_doorbell'], b['binary_sensor.inngang_doorbell']]);
 }
 
 console.log('Vær og sol');
@@ -266,10 +307,10 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.addInitScript(() => window.addEventListener('message', (e) => { if (e.data && e.data.kiReady) window.__kiPops = e.data.pops.map((x) => x.hash); }));
   await page.goto(`http://localhost:${port}/index.html`);
   await page.waitForSelector('[data-a="next"]');
-  ok(await page.locator('text=Velkommen hjem').count() === 1 && await page.locator('text=Prøv demo uten Homey').count() === 1, 'onboarding: velkomst');
-  await page.click('[data-a="lang"][data-l="en"]');
-  ok(await page.locator('text=Welcome home').count() === 1, 'onboarding: språkvalg (engelsk)');
-  await page.click('[data-a="lang"][data-l="no"]');
+  ok(await page.locator('text=Velkommen hjem').count() === 1 && await page.locator('text=Prøv demo').count() === 1 && await page.locator('[data-a="lang"]').count() === 0, 'onboarding: velkomst (språket følger telefonen, ingen egen velger – Fiks 70.28)');
+  await page.evaluate(() => { localStorage.setItem('ki-lang', 'en'); }); await page.reload(); await page.waitForSelector('[data-a="next"]');
+  ok(await page.locator('text=Welcome home').count() === 1, 'onboarding: engelsk når språket er engelsk');
+  await page.evaluate(() => { localStorage.setItem('ki-lang', 'no'); }); await page.reload(); await page.waitForSelector('[data-a="next"]');
   await page.click('[data-a="next"]');
   await page.fill('#url', 'homey.test');
   await page.click('[data-a="address"]');
