@@ -475,6 +475,9 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(kb.res === 0.8 && kb.ig === 2.345, 'Klima: reservert_kw og budsjett.igjen fra /motor', kb);
     ok(Array.isArray(kb.pr) && kb.pr.length === 24 && kb.pr[new Date().getHours()] != null, 'Strømpris: 24 timer på plass (time = indeks)', kb.pr);
     ok(kb.sop === '2,Mat-, plast- og restavfall', 'Søppeltømming fra Homey-tillegg → sensor.neste_tomming', kb.sop);
+    // Fiks 70.39: prosa – søppeltømming (og støvsuger/nedbør når de finnes) i standardsetningene
+    const pr = await page.evaluate(() => (window.MSH.prosaDefault(window.__H, {}) || []).map((r) => r.id + ':' + r.src + ':' + r.pre + (r.post || '')));
+    ok(pr.some((x) => /^p7:trash:Søppelet hentes om: Mat-, plast- og restavfall\.$/.test(x)), 'Prosa: søppeltømmingen med avfallstype', pr);
     // Fiks 70.38: Zaptec-laderen og ladekostnad fra Homey-tillegg → Tesla-popupens felt
     const zl = await page.evaluate(() => {
       const S = window.__H.states, g = (id) => (S[id] || {}).state;

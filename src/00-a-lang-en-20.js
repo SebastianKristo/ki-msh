@@ -78,4 +78,8 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Type': 'Type',
   'Håndklevarmer': 'Towel warmer',
   'Neste tømming': 'Next collection',
+  // Fiks 70.39 · Prosa: nedbør, søppel og støvsuger
+  'Det blir': 'There will be', 'regn snart': 'rain soon', 'snø snart': 'snow soon', 'regn fra kl. §': 'rain from §', 'snø fra kl. §': 'snow from §',
+  'i morgen': 'tomorrow', 'Søppelet hentes': 'The bins are collected', 'Søppelet hentes om': 'The bins are collected in',
+  'Støvsugeren': 'The vacuum', 'gjør rent': 'is cleaning', 'gjør rent i §': 'is cleaning the §', 'på vei til laderen': 'is heading back to the dock', 'trenger hjelp': 'needs help',
 });

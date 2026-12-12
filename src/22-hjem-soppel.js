@@ -25,7 +25,8 @@
     if (!st || M.unavailable(st)) return { days: null, types: typeSt ? M.hjemTrashType(null, typeSt) : null };
     const parts = String(st.state).split(',').map((x) => x.trim());
     if (parts.length > 1 && /^-?\d+$/.test(parts[0])) {
-      const t = parts.slice(1).filter(Boolean);
+      const nt = st.attributes && st.attributes.neste_typer; // Fiks 70.39: typenavn med komma (Homey-tillegg)
+      const t = Array.isArray(nt) && nt.length ? nt.map(String) : parts.slice(1).filter(Boolean);
       return { days: Number(parts[0]), types: typeSt ? M.hjemTrashType(st, typeSt) : t.length ? og(t) : M.hjemTrashType(st, null) };
     }
     return { days: M.hjemTrashDays(st), types: M.hjemTrashType(st, typeSt) };

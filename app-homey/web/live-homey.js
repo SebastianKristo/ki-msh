@@ -1187,7 +1187,7 @@ export function buildModel(raw, ids, now) {
     // Fiks 70.37: søppeltømming fra Homey-tillegg (/status → soppel) → sensor.neste_tomming «dager,Type1,Type2» som brukerens HA-sensor
     const SO = TS.soppel;
     if (SO && Array.isArray(SO.typer) && SO.typer.length && !states['sensor.neste_tomming']) {
-      put('sensor.neste_tomming', { state: [SO.neste_dager, ...(SO.neste || [])].join(','), attributes: { friendly_name: 'Neste tømming', icon: 'mdi:trash-can-outline', days: SO.neste_dager, typer: SO.typer, neste: SO.typer[0] && SO.typer[0].dato },
+      put('sensor.neste_tomming', { state: [SO.neste_dager, ...(SO.neste || [])].join(','), attributes: { friendly_name: 'Neste tømming', icon: 'mdi:trash-can-outline', days: SO.neste_dager, neste_typer: SO.neste || [], typer: SO.typer, neste: SO.typer[0] && SO.typer[0].dato },
         last_changed: t0, last_updated: t0 }, { device_id: null, area_id: null, platform: 'ki_nattmodus', unique_id: 'ki_nattmodus_soppel' }, { kind: 'info', id: 'soppel' });
     }
     // Fiks 70.38: lading fra Homey-tillegg (/status → lading: laderen/Teslaen × KI Energi-prisen) → Tesla-popupen:
@@ -1663,26 +1663,42 @@ export async function connect(onChange, opts) {
 
   // Fiks 70.37 · Støvsuger-rom (Roborock m.fl.): finn appens handlingskort med et rom-argument (autocomplete) og hent rommene
   let vrMiss = 0;
+  // Fiks 70.39: tåler at enhetene ikke er lastet ennå (prøver igjen hvert minutt til rommene er funnet), kort på
+  // enheten (uri homey:device:<id>), titler som { en, no }, nedtrekkslister med faste rom, og rom i enhetens egne
+  // enum-capabilities (f.eks. vacuumcleaner_room / rooms) som reserve.
+  let vrTry = 0;
+  const txt = (x) => (x && typeof x === 'object' ? Object.values(x).join(' ') : String(x || ''));
+  const ROOM_RX = /room|rom\b|rom$|segment|area|zone|sone/i;
   const loadVacRooms = async () => {
-    const V = vals(raw.devices).filter((d) => ROBOROCK_APP.test(appOf(d)) || d.class === 'vacuumcleaner');
-    if (!V.length || (vrMiss && Date.now() - vrMiss < 30 * 60000)) return;
+    const V = vals(raw.devices).filter((d) => ROBOROCK_APP.test(appOf(d)) || d.class === 'vacuumcleaner' || d.virtualClass === 'vacuumcleaner');
+    if (!V.length) { if (vrTry++ < 10) setTimeout(loadVacRooms, 15000); return; }
+    if (vrMiss && Date.now() - vrMiss < 30 * 60000) return;
     try {
       const cards = vals(await call('GET', 'manager/flow/flowcardaction/') || {});
       const out = {};
       for (const d of V) {
-        const uri = 'homey:app:' + appOf(d);
-        const cs = cards.filter((c) => c && (c.ownerUri || c.uri) === uri && Array.isArray(c.args) && c.args.some((x) => x && x.type === 'autocomplete' && /room|rom|segment|area|zone/i.test(String(x.name || '') + ' ' + String(x.title || ''))))
-          .sort((x, y) => (/room|rom/i.test(String(y.id)) ? 1 : 0) - (/room|rom/i.test(String(x.id)) ? 1 : 0));
+        const uri = 'homey:app:' + appOf(d), duri = 'homey:device:' + d.id;
+        const argOf = (c) => (c.args || []).find((x) => x && (x.type === 'autocomplete' || (x.type === 'dropdown' && Array.isArray(x.values))) && ROOM_RX.test(String(x.name || '') + ' ' + txt(x.title) + ' ' + txt(x.placeholder)));
+        const cs = cards.filter((c) => c && [c.ownerUri, c.uri].some((u) => u === uri || u === duri) && Array.isArray(c.args) && argOf(c))
+          .sort((x, y) => (ROOM_RX.test(String(y.id) + txt(y.title)) ? 1 : 0) - (ROOM_RX.test(String(x.id) + txt(x.title)) ? 1 : 0));
         for (const c of cs) {
-          const ag = c.args.find((x) => x.type === 'autocomplete' && /room|rom|segment|area|zone/i.test(String(x.name || '') + ' ' + String(x.title || '')));
-          const dvA = c.args.find((x) => x.type === 'device');
-          const q = '?name=' + encodeURIComponent(ag.name) + '&query=&args=' + encodeURIComponent(JSON.stringify(dvA ? { [dvA.name]: { id: d.id, name: d.name } } : {}));
-          let L = null; try { L = await call('GET', 'manager/flow/flowcardaction/' + encodeURIComponent(uri) + '/' + encodeURIComponent(c.id) + '/autocomplete' + q); } catch (e) { L = null; }
-          const rooms = (Array.isArray(L) ? L : []).filter((r) => r && r.name).map((r) => ({ id: r.id != null ? r.id : r.name, name: String(r.name), raw: r }));
-          if (rooms.length) { out[d.id] = { uri, id: c.id, arg: ag.name, devArg: dvA ? dvA.name : null, rooms }; break; }
+          const ag = argOf(c), dvA = c.args.find((x) => x.type === 'device'), cu = c.uri || uri;
+          let L = null;
+          if (ag.type === 'dropdown') L = ag.values.map((v) => ({ id: v.id, name: txt(v.label || v.title || v.name || v.id) }));
+          else {
+            const q = '?name=' + encodeURIComponent(ag.name) + '&query=&args=' + encodeURIComponent(JSON.stringify(dvA ? { [dvA.name]: { id: d.id, name: d.name } } : {}));
+            try { L = await call('GET', 'manager/flow/flowcardaction/' + encodeURIComponent(cu) + '/' + encodeURIComponent(c.id) + '/autocomplete' + q); } catch (e) { L = null; }
+          }
+          const rooms = (Array.isArray(L) ? L : []).filter((r) => r && r.name).map((r) => ({ id: r.id != null ? r.id : r.name, name: txt(r.name), raw: r }));
+          if (rooms.length) { out[d.id] = { uri: cu, id: c.id, arg: ag.name, devArg: dvA ? dvA.name : null, rooms }; break; }
+        }
+        if (!out[d.id]) { // reserve: en enum-capability med rommene som verdier
+          const co = d.capabilitiesObj || {}, k = Object.keys(co).find((c) => ROOM_RX.test(c) && Array.isArray(co[c].values) && co[c].values.length > 1);
+          if (k) out[d.id] = { cap: k, rooms: co[k].values.map((v) => ({ id: v.id, name: txt(v.title || v.id), raw: v })) };
         }
       }
       if (JSON.stringify(out) !== JSON.stringify(raw.vacRooms || {})) { raw.vacRooms = out; changed(); }
+      if (!Object.keys(out).length && vrTry++ < 6) setTimeout(loadVacRooms, 60000); // appen var kanskje ikke klar
     } catch (e) { if (e instanceof InvalidAuth) return; vrMiss = Date.now(); }
   };
 
@@ -1894,7 +1910,8 @@ export async function connect(onChange, opts) {
         const dev = raw.devices[ix.id] || {};
         for (const rid of ids) {
           const r = VR.rooms.find((x) => String(x.id) === rid); if (!r) continue;
-          const args = { [VR.arg]: r.raw }; if (VR.devArg) args[VR.devArg] = { id: dev.id, name: dev.name };
+          if (VR.cap) { await setCap(ix.id, VR.cap, r.id); continue; } // reserve: rom-capabilityen (enum)
+          const args = { [VR.arg]: r.raw && r.raw.label === undefined && r.raw.title === undefined ? r.raw : r.id }; if (VR.devArg) args[VR.devArg] = { id: dev.id, name: dev.name };
           await call('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(VR.uri) + '/' + encodeURIComponent(VR.id) + '/run', { args });
         }
         return;
