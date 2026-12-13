@@ -142,7 +142,8 @@ export const API = {
   'manager/users/user/me': () => USERS.u1,
   'manager/logic/variable/': () => VARIABLES,
   'manager/system/': () => ({ homeyName: 'Homey Pro', homeyVersion: '12.4.0' }),
-  'manager/geolocation/': () => GEO,
+  // Homey 13: manager/geolocation/ gir 404, posisjonen ligger i option/location (Fiks 70.43)
+  'manager/geolocation/option/location': () => ({ value: { ...GEO, accuracy: 10, mode: 'manual' } }),
   'manager/apps/app/': () => APPS,
   ...Object.fromEntries(Object.keys(APP_SETTINGS).map((id) => ['manager/apps/app/' + id + '/setting', () => APP_SETTINGS[id]])),
   // appens eget Web API (api.js) – det utelys-siden henter ved oppstart

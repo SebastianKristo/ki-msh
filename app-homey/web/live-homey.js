@@ -276,6 +276,12 @@ export async function cloudUse(homeyId) {
 
 const slug = (s) => String(s || '').toLowerCase().replace(/æ/g, 'ae').replace(/[øö]/g, 'o').replace(/[åä]/g, 'a').normalize('NFKD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'x';
+// { latitude, longitude } fra Homeys geolocation-svar (direkte, { value } eller { location }), HA-attributter eller cache
+const geoOf = (g) => {
+  const x = g && typeof g === 'object' ? (g.value && typeof g.value === 'object' ? g.value : g.location && typeof g.location === 'object' ? g.location : g) : null;
+  const la = x && Number(x.latitude != null ? x.latitude : x.lat), lo = x && Number(x.longitude != null ? x.longitude : x.lon != null ? x.lon : x.lng);
+  return x && isFinite(la) && isFinite(lo) && !(la === 0 && lo === 0) ? { latitude: la, longitude: lo } : null;
+};
 const vals = (o) => (Array.isArray(o) ? o : Object.values(o || {}));
 const iso = (t) => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toISOString() : new Date(0).toISOString(); };
 
@@ -1495,13 +1501,16 @@ export async function connect(onChange, opts) {
   catch (e) { if (e instanceof InvalidAuth) throw e; throw new Error('Fikk ikke kontakt med Homey (' + (e.message || e) + ')'); }
   const [zones, flows, adv, folders, users, vars, me, sys, geo, appList, moods] = await Promise.all([
     opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/flow/flowfolder/'),
-    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/'), opt('manager/apps/app/'), opt('manager/moods/mood/'),
+    opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/users/user/me'), opt('manager/system/'), opt('manager/geolocation/option/location').then((g) => geoOf(g) || opt('manager/geolocation/')), opt('manager/apps/app/'), opt('manager/moods/mood/'),
   ]);
   // Fiks 70.11: installerte apper (bare ID-ene trengs – f.eks. om KI Energi finnes på denne Homeyen)
   raw.moods = moods && typeof moods === 'object' ? moods : {};
   if (appList && typeof appList === 'object') raw.apps = Object.fromEntries(vals(appList).filter((a) => a && a.id).map((a) => [a.id, { id: a.id, name: a.name || a.id }]));
   Object.assign(raw, { zones: zones || {}, flows: flows || {}, advflows: adv || {}, folders: folders || {}, users: users || {}, variables: vars || {} });
-  if (geo && geo.latitude != null) raw.geo = { latitude: Number(geo.latitude), longitude: Number(geo.longitude) };
+  // Fiks 70.43 · Homey 13 svarer 404 på manager/geolocation/ – posisjonen ligger i option/location (direkte eller som
+  // { value }). Siste kjente posisjon huskes per Homey, og zone.home fra HA-posisjon brukes hvis Homey ikke har noen.
+  raw.geo = geoOf(geo) || geoOf(lsGet('ki-homey-geo:' + auth.homeyId, null));
+  if (raw.geo) lsSet('ki-homey-geo:' + auth.homeyId, raw.geo);
   if (me && me.id) user = { id: me.id, name: me.name || user.name, is_admin: me.role === 'owner' || me.role === 'manager', is_owner: me.role === 'owner', homey_role: me.role };
   const homeyName = homeyStyle(auth.homeyId).navn || (sys && (sys.homeyName || sys.name)) || auth.name || 'Homey';
   config = {
@@ -1515,7 +1524,13 @@ export async function connect(onChange, opts) {
 
   // Vær fra met.no (Homeys posisjon), hver 30. min
   const loadWeather = async () => {
-    if (!raw.geo) return;
+    if (!raw.geo) {
+      const hz = raw.haPos && (raw.haPos.zones || []).find((z) => z.entity_id === 'zone.home');
+      const g = hz && geoOf(hz.attributes);
+      if (!g) return;
+      raw.geo = g; lsSet('ki-homey-geo:' + auth.homeyId, g);
+      config.latitude = g.latitude; config.longitude = g.longitude;
+    }
     const la = raw.geo.latitude.toFixed(4), lo = raw.geo.longitude.toFixed(4);
     try {
       const r = await withTimeout(fetch('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=' + la + '&lon=' + lo, { headers: { Accept: 'application/json', 'User-Agent': 'ki-msh-homey/1.0 github.com/SebastianKristo/ki-msh' } }), 15000);
@@ -2251,6 +2266,7 @@ export async function connect(onChange, opts) {
       raw.haPos = { url, at: Date.now(), map: c.map || {}, persons: all.filter((x) => /^person\./.test(x.entity_id)), zones: all.filter((x) => /^zone\./.test(x.entity_id)), err: null };
     } catch (e) { raw.haPos = { ...(raw.haPos || { url, persons: [], zones: [] }), map: c.map || {}, err: String((e && e.message) || e) }; }
     rebuild(); onChange && onChange();
+    if (!raw.geo && !raw.weather) loadWeather();
     return { ok: !raw.haPos.err, error: raw.haPos.err, persons: raw.haPos.persons.length, zones: raw.haPos.zones.length };
   };
   // Fiks 70.24: feilsøking – rå enhetsdata (app, klasse, capabilities, bilder) som brukeren kan kopiere/dele fra Innstillinger
@@ -2279,7 +2295,8 @@ export async function connect(onChange, opts) {
         enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
         entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
       },
-      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, feil: raw.tillegg.kalender.feil } : null, mangler_på: Object.keys(tMiss).length },
+      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
+      vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
       feil: DLOG.slice(0, 40),
     };
   };
