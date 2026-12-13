@@ -1588,6 +1588,14 @@ export async function connect(onChange, opts) {
   // med en gang appen starter – nettverkshentingen oppdaterer etterpå. Eldre enn ett døgn brukes ikke.
   const TC_KEY = 'ki-tillegg-cache:' + (auth.homeyId || '');
   try { const c = JSON.parse(localStorage.getItem(TC_KEY) || 'null'); if (c && c.t && Date.now() - c.t < 864e5 && c.v) raw.tillegg = c.v; } catch (e) { /* */ }
+  // Fiks 70.55: får ikke hele svaret plass (f.eks. innebygde plakater), lagres det uten lange felt; resultatet vises i diagnosen
+  let TC_STAT = null;
+  const tcSave = (v) => {
+    const slim = (x) => JSON.parse(JSON.stringify(x, (k, y) => (typeof y === 'string' && y.length > 600 ? undefined : y)));
+    for (const [form, val] of [['hel', v], ['slank', v && slim(v)]]) {
+      try { const txt = JSON.stringify({ t: Date.now(), v: val }); localStorage.setItem(TC_KEY, txt); TC_STAT = { lagret: form, kb: Math.round(txt.length / 1024) }; return; } catch (e) { TC_STAT = { feil: String((e && e.name) || e) }; }
+    }
+  };
   const forecast = { hourly: [], daily: [] };
   const opt = (p) => call('GET', p).catch((e) => { if (e instanceof InvalidAuth) throw e; return null; });
 
@@ -1683,13 +1691,26 @@ export async function connect(onChange, opts) {
     LOGS_T = Date.now(); return LOGS;
   };
   const ISTAT = {}; // diagnose: entitet → { logg, punkter, feil, oppslag }
+  let INS_FORM = null; // Fiks 70.55: v3 | v2 | en – hvilken URL-form Insights svarer på
   const insights = async (eid, start) => {
     const id = logFor(eid); if (!id) return [];
     const res = resolutionFor(start), key = id + '|' + res, c = ICACHE.get(key);
     if (c && Date.now() - c.t < 3e5) return c.v;
     // Fiks 70.54: Tesla på en annen Homey (raw.teslaRemote) → Insights derfra
     const ix0 = model.index[eid], RT = ix0 && ix0.remote && raw.teslaRemote && raw.teslaRemote.homeyId === ix0.remote && raw.teslaRemote.call ? raw.teslaRemote : null, C = RT ? RT.call : call;
-    const get = async (lid) => { const r = await C('GET', 'manager/insights/log/' + encodeURIComponent(lid) + '/entry?resolution=' + res); return ((r && r.values) || []).filter((p) => p && p.v != null); };
+    // Fiks 70.55: Homeys API er /log/:uri/:id/entry (homey-api: uri = «homey:device:<id>», id = hele logg-ID-en i v3, bare
+    // capabilityen i v2). Formen som virker huskes (INS_FORM); den gamle én-ledds-formen prøves sist.
+    const get = async (lid) => {
+      const uri = String(lid).split(':', 3).join(':'), cap = String(lid).split(':').slice(3).join(':') || String(lid).split(':').reverse()[0];
+      const E = encodeURIComponent, F = { v3: E(uri) + '/' + E(lid), v2: E(uri) + '/' + E(cap), en: E(lid) };
+      const order = [INS_FORM, 'v3', 'v2', 'en'].filter((x, i, a) => x && F[x] && a.indexOf(x) === i);
+      let last = null;
+      for (const f of order) {
+        const path = F[f];
+        try { const r = await C('GET', 'manager/insights/log/' + path + '/entry?resolution=' + res); if (!RT) INS_FORM = f; return ((r && r.values) || []).filter((p) => p && p.v != null); } catch (e) { last = e; }
+      }
+      throw last || new Error('insights');
+    };
     let v = [], feil = null, brukt = id;
     try { v = await get(id); } catch (e) { feil = String((e && e.message) || e).slice(0, 80); }
     if (!v.length && !RT) {
@@ -1833,28 +1854,35 @@ export async function connect(onChange, opts) {
     const alle = [{ ...auth, homeyId: auth.homeyId }, ...homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)];
     const opphold = [], fra = new Date(Date.now() - 40 * 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
     let kal = null, kFeil = null;
-    await Promise.all(alle.map(async (h) => {
-      if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < T_RETRY) return;
-      try {
-        const d = await tCall(h, 'app/' + TILLEGG + '/opphold');
-        if (d && d.integrasjon) opphold.push({ homeyId: h.homeyId, navn: homeyLabel(h), egen: h.homeyId === auth.homeyId, data: d });
-      } catch (e) { tMiss[h.homeyId] = Date.now(); }
-    }));
-    for (const h of alle) {
-      if (kal || (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < T_RETRY)) continue;
-      try {
-        const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
-        if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr) || (Array.isArray(k.ical) && k.ical.length))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
-        else if (k && typeof k === 'object' && !kFeil) kFeil = { feil: k.feil || null, homey: homeyLabel(h) }; // Sonarr/Radarr feilet – vises i diagnosen
-      } catch (e) { /* neste Homey */ }
-    }
+    // Fiks 70.55: opphold og kalender hentes samtidig, og kalenderen først fra Homeyen som hadde den sist (raskere oppstart)
+    const kHid = raw.tillegg && raw.tillegg.kalender && raw.tillegg.kalender.homeyId;
+    const kOrd = alle.slice().sort((a, b) => (b.homeyId === kHid ? 1 : 0) - (a.homeyId === kHid ? 1 : 0));
+    await Promise.all([
+      Promise.all(alle.map(async (h) => {
+        if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < T_RETRY) return;
+        try {
+          const d = await tCall(h, 'app/' + TILLEGG + '/opphold');
+          if (d && d.integrasjon) opphold.push({ homeyId: h.homeyId, navn: homeyLabel(h), egen: h.homeyId === auth.homeyId, data: d });
+        } catch (e) { tMiss[h.homeyId] = Date.now(); }
+      })),
+      (async () => {
+        for (const h of kOrd) {
+          if (kal || (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < T_RETRY)) continue;
+          try {
+            const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
+            if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr) || (Array.isArray(k.ical) && k.ical.length))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
+            else if (k && typeof k === 'object' && !kFeil) kFeil = { feil: k.feil || null, homey: homeyLabel(h) }; // Sonarr/Radarr feilet – vises i diagnosen
+          } catch (e) { /* neste Homey */ }
+        }
+      })(),
+    ]);
     opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
     raw.tilleggKalFeil = kal ? null : kFeil;
     const neste = opphold.length || kal ? { opphold, kalender: kal } : null;
     // Fiks 70.54: et tomt svar (alle Homeyer feilet) visker ikke ut det mellomlagrede
     if (!neste && raw.tillegg && Object.values(tMiss).length) return;
     if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
-    try { localStorage.setItem(TC_KEY, JSON.stringify({ t: Date.now(), v: neste })); } catch (e) { /* full lagring – hopper over */ }
+    tcSave(neste);
   };
 
   // Fiks 70.46: enhetsforbruk fra denne Homeyens Homey-tillegg (1.5.0), hvert minutt. 404 (eldre versjon/omstart) → prøv igjen om 2 min.
@@ -2491,6 +2519,8 @@ export async function connect(onChange, opts) {
       },
       tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null) },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
+      insights_form: INS_FORM,
+      tillegg_mellomlager: TC_STAT,
       energi: (() => { try { const g = energyPrefs().energy_sources[0]; const gid = g && g.flow_from[0].stat_energy_from; return { strømnett: gid, statistikk: gid ? ISTAT[gid] || 'ikke hentet ennå' : null }; } catch (e) { return { feil: String(e) }; } })(),
       personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
@@ -2535,7 +2565,7 @@ export async function connect(onChange, opts) {
   };
   setTimeout(loadTeslaRemote, 2500);
   setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
-  setTimeout(loadTillegg, 3500);
+  setTimeout(loadTillegg, 0); // Fiks 70.55: straks (var 3,5 s) – Kalender-pillen og -popupen venter på dette
   setTimeout(loadForbruk, 3000); setInterval(() => { if (!document.hidden) loadForbruk(); }, 60000);
   setTimeout(loadTilleggStatus, 2000); setInterval(loadTilleggStatus, 60000); setTimeout(loadUtelysStatus, 2500); setInterval(loadUtelysStatus, 5 * 60000); setTimeout(loadVacRooms, 4000); setInterval(loadVacRooms, 30 * 60000);
   setInterval(() => { if (!document.hidden) loadTillegg(); }, 10 * 60000);

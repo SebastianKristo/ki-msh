@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+- **Homey · historikk fra Insights virker:** appen spurte Homey om historikk på feil adresse (`/log/<logg-id>/entry`); Homey vil ha `/log/<enhet>/<logg-id>/entry` (eldre Homeyer: `/log/<enhet>/<capability>/entry`). Formen som virker huskes. Strøm-grafen og Norgespris-siden får timeforbruk, og grafer og historikk ellers i appen (Tesla daglig kjøring, rom) får data. Diagnosen viser formen (`insights_form`).
+- **Kalender-pillen kommer raskere:** Homey-tillegg hentes straks appen starter (før etter 3,5 s), kalenderen samtidig med oppholdene og først fra Homeyen som hadde den sist. Får ikke hele svaret plass i mellomlageret, lagres det uten lange felt (`tillegg_mellomlager` i diagnosen).
+
 ## 1.13.20 · Kalender straks, Kalender = Sonarr/Radarr og hytta, Vær-statuslinje og Tesla daglig kjøring
 - **Kalender-pillen er der med en gang:** Homey-appen husker siste svar fra Homey-tillegg (kalendere, Sonarr/Radarr, hyttebesøk) per Homey på enheten. Pillen og Kalender-popupen vises da straks appen starter, og oppdateres når Homey svarer. Mellomlageret er gyldig i ett døgn.
 - **Kalender på Homey = Sonarr/Radarr og hyttebesøk:** Kalender-popupen viser bare fanene Hytta og Framover. Kalender, Bursdager og Posten er skjult til de slås på i Tilpass → Faner.
