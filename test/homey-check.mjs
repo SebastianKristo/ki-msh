@@ -507,6 +507,22 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(zl.a.cost === 'sensor.ki_tesla_ladepris_estimat' && zl.a.last === 'sensor.ki_tesla_forrige_lading_kostnad' && zl.a.sm === 'sensor.ki_drivstoff_spart_denne_maneden' && zl.a.cev === 'sensor.ki_drivstoff_kostnad_per_mil_elbil' && zl.a.cd === 'sensor.ki_drivstoff_kostnad_per_mil_diesel' && zl.a.cp === 'sensor.ki_drivstoff_ladepris', 'Tesla-popupen finner ladepris og sparing', zl.a);
     const zsw = await page.evaluate(async () => { const r = []; const of = window.fetch; window.__puts = window.__puts || []; await window.__H.callService('switch', 'turn_off', { entity_id: 'switch.zaptec_go_charging' }).catch((e) => r.push(String(e))); return r; });
     ok(!zsw.length, 'Zaptec: stopp lading via evcharger_charging', zsw);
+    // Fiks 70.42 · Elbil mot dieselbil
+    const cmpS = await page.evaluate(() => { const s = window.__H.states['sensor.ki_drivstoff_sammenligning']; const a = window.MSH.teslaAuto ? window.MSH.teslaAuto(window.__H, {}) : {}; return s ? { st: s.state, bil: s.attributes.bil, r: s.attributes.rekkevidde, f: a.compare, dn: (window.__H.states['sensor.ki_drivstoff_kostnad_per_mil_diesel'] || { attributes: {} }).attributes.friendly_name } : null; });
+    ok(cmpS && cmpS.st === '15.51' && cmpS.bil === 'Audi A6 2.0 TDI (2011)' && cmpS.r.diesel_mil === 102 && cmpS.f === 'sensor.ki_drivstoff_sammenligning' && cmpS.dn === 'Audi A6 2.0 TDI (2011)', 'Elbil mot dieselbil: sensor.ki_drivstoff_sammenligning + Tesla-feltet compare', cmpS);
+    {
+      const tt = await page.evaluate(async () => {
+        const el = document.createElement('msh-tesla-card'); el.setConfig({ type: 'custom:msh-tesla-card' }); el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#282828;overflow:auto';
+        document.body.appendChild(el); el.hass = window.__H; await new Promise((r) => setTimeout(r, 600));
+        const b = el.shadowRoot && el.shadowRoot.querySelector('[data-act="tab"][data-v="sparing"]'); if (b) b.click(); await new Promise((r) => setTimeout(r, 900));
+        const c = el.shadowRoot && el.shadowRoot.querySelector('.cmp'); if (c) c.scrollIntoView(); window.__teslaEl = el;
+        return { hit: !!b, t: c ? c.textContent.replace(/\s+/g, ' ') : '' };
+      });
+      ok(tt.hit && /Elbil mot Audi A6/.test(tt.t) && /Rekkevidde/.test(tt.t) && /102 mil/.test(tt.t) && /Per mil hurtiglader/.test(tt.t) && /SSB/.test(tt.t), 'Tesla → Sparing viser «Elbil mot Audi A6» (rekkevidde, full, per mil, SSB)', tt);
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: join(root, 'docs', 'homey-tesla-diesel.png') });
+      await page.evaluate(() => { window.__teslaEl && window.__teslaEl.remove(); });
+    }
     const det = await page.evaluate(async () => {
       const lock = Object.keys(window.__H.states).find((id) => id.startsWith('light.'));
       const mi = window.__kiMore; if (!mi) return '';

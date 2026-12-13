@@ -6,6 +6,7 @@
 
 - **Homey · Fiks 70.40:** prosa-kortet på engelsk – to setninger ble én tekstbit («på. Det blir»), så den ble stående på norsk. Teksten før/etter hver pille ligger nå i egne `<span>`.
 - **Homey · Fiks 70.41:** iCal-kalendere fra Homey-tillegg 1.4.0 (iCloud, Google, Outlook …) → `calendar.<navn>` med farge, og hendelsene via `callApi('GET', 'calendars/…')`, så Kalender → Kalender viser dem. Lenkene blir på Homey.
+- **Homey · Fiks 70.42:** Tesla → Sparing: nytt kort «Elbil mot <dieselbil>» fra Homey-tillegg 1.4.0 (Audi A6 2011 2.0/3.0 TDI eller egen bil) – rekkevidde, full tank mot full lading hjemme og på hurtiglader, kostnad per mil og hvor du ladet. Dieselprisen er SSBs månedssnitt (eller egen). «Diesel ville kostet / Strøm kostet» og «% billigere» vises nå også på Homey.
 
 ## 1.13.13 · Prosa med nedbør, søppel og støvsuger
 

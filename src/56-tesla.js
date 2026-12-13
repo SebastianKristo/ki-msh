@@ -501,6 +501,7 @@
     ['co2', 'CO₂ spart', 'sparing', ['sensor'], [/co2_spart/], 'ki', 'mdi:molecule-co2'],
     ['diesel_price', 'Dieselpris', 'sparing', ['sensor'], [/dieselpris|diesel_price/], 'ki', 'mdi:gas-station'],
     ['charge_price', 'Ladepris (strøm)', 'sparing', ['sensor'], [/_ladepris$|charge_price$/], 'ki', 'mdi:ev-station'],
+    ['compare', 'Elbil mot dieselbil', 'sparing', ['sensor'], [/drivstoff_sammenligning$/], 'ki', 'mdi:scale-balance'],
   ];
   const FL = Object.fromEntries(FIELDS.map((f) => [f[0], f]));
   const BAD = ['unavailable', 'unknown', '', 'none'];
@@ -1249,6 +1250,24 @@
       const short = (n) => { const w = String(n).split(/\s+/); return w[1] && (w[0] + ' ' + w[1]).length <= 8 ? w[0] + ' ' + w[1] : w[0]; };
       const mil = (kk, l, v, col, d) => `<div class="mr" ${this._e(kk) ? `data-ent="${esc(this._e(kk))}"` : ''}><span class="ml" title="${esc(l)}">${esc(short(l))}</span><div class="mt2"><i style="width:${v != null ? (v / mm * 100).toFixed(1) : 0}%;background:${col};animation-delay:${d}s"></i></div><b class="num">${v != null ? M.nf(v, 2) + ' kr' : '–'}</b></div>`;
       const perMil = `<div class="card pm"><span class="lt3">Kostnad per mil</span>${mil('cost_ev', nm('cost_ev', 'Elbil'), ev, GREEN, 0)}${mil('cost_diesel', nm('cost_diesel', 'Diesel'), ds, ORANGE, 0.1)}</div>`;
+      // Fiks 70.42 · Elbil mot dieselbil (Homey-tillegg): rekkevidde, full tank mot full lading, per mil, ladesteder
+      let cmp = '';
+      const cs = this._S('compare'), C = cs && cs.attributes;
+      if (C && C.rekkevidde) {
+        const n0 = (v, u, d = 0) => (v == null ? '–' : M.nf(v, d) + (u ? ' ' + u : ''));
+        const R = C.rekkevidde || {}, F = C.full || {}, P = C.per_mil || {}, ST = C.steder || {};
+        const row = (l, a, b) => `<div class="cr"><span class="cl">${esc(l)}</span><b class="num">${a}</b><b class="num">${b}</b></div>`;
+        const stn = { hjemme: 'Hjemme', hurtig: 'Hurtiglader', annet: 'Annen lader' };
+        cmp = `<div class="card cmp" data-ent="${esc(this._e('compare'))}"><span class="lt3">Elbil mot <span data-noi18n>${esc(C.bil || 'diesel')}</span></span>
+          <div class="cr ch"><span></span><span>Elbil</span><span>Diesel</span></div>
+          ${row('Rekkevidde', n0(R.elbil_mil, 'mil'), n0(R.diesel_mil, 'mil'))}
+          ${row('Fullt hjemme', n0(F.elbil_hjemme_kr, 'kr'), n0(F.diesel_kr, 'kr'))}
+          ${row('Fullt på hurtiglader', n0(F.elbil_hurtig_kr, 'kr'), n0(F.diesel_kr, 'kr'))}
+          ${row('Per mil hjemme', n0(P.hjemme, 'kr', 2), n0(P.diesel, 'kr', 2))}
+          ${row('Per mil hurtiglader', n0(P.hurtig, 'kr', 2), n0(P.diesel, 'kr', 2))}
+          ${Object.keys(ST).length ? `<span class="sub">Ladet denne måneden: ${Object.entries(ST).map(([k, v]) => `${esc(stn[k] || k)} ${M.nf(v.andel || 0, 0)} %`).join(' · ')}</span>` : ''}
+          <span class="sub">Diesel ${n0(C.dieselpris, 'kr/L', 2)} · ${C.dieselpris_kilde === 'ssb' ? 'SSB-snitt' + (C.dieselpris_periode ? ' <span data-noi18n>' + esc(C.dieselpris_periode) + '</span>' : '') : 'egen pris'} · hurtiglader ${n0(C.hurtigpris, 'kr/kWh', 2)}</span></div>`;
+      }
       const L = this._N('diesel_liters'), co2 = this._N('co2');
       const tiles = `<div class="sum two">${this._pt('mdi:gas-station', L != null ? M.nf(L, 0) + ' L' : '–', 'Diesel ikke fylt', 'diesel_liters')}${this._pt('mdi:molecule-co2', co2 != null ? M.nf(co2, 0) + ' kg' : '–', 'CO₂ spart', 'co2')}</div>`;
       let perDay = '';
@@ -1259,7 +1278,7 @@
           <div class="scrub" data-key="scrub" aria-label="Spart per dag – dra for å velge dag">${D.map((x, i) => `<i class="${i === sel ? 'on' : ''}" style="height:${x.v ? Math.max(4, x.v / mx * 100).toFixed(1) + '%' : '3px'};animation-delay:${i * 15}ms"></i>`).join('')}</div></div>`;
       }
       const line = `<span class="line2">Diesel ${dpv != null ? M.nf(dpv, 2) + ' kr/L' : '–'} · Strøm ${cp != null ? M.nf(cp, 2) + ' kr/kWh' : '–'}</span>`;
-      return `<div class="col gap">${pump}${head}${perMil}${tiles}${perDay}${line}</div>`;
+      return `<div class="col gap">${pump}${head}${perMil}${cmp}${tiles}${perDay}${line}</div>`;
     }
 
     /* ---------------------------------------------------------- handlinger */
@@ -1491,6 +1510,11 @@
         .vt i{display:block;height:100%;border-radius:7px;transform-origin:left;animation:growx .5s ease both}
         .pm{gap:12px}
         .mr{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:12px}
+        .cmp .cr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:baseline;font-size:14px}
+        .cmp .cr b{min-width:68px;text-align:right;font-weight:500}
+        .cmp .cr .cl{color:var(--ki-text-2, #afafaf)}
+        .cmp .ch{font-size:12px;color:var(--ki-text-3, #7f7f7f)}
+        .cmp .ch span:not(:first-child){min-width:68px;text-align:right}
         .ml{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .mt2{height:28px;border-radius:10px;background:var(--ki-surface-3, #282828);overflow:hidden}
         .mt2 i{display:block;height:100%;min-width:12px;border-radius:10px;transform-origin:left;animation:growx .5s ease both}

@@ -1200,11 +1200,14 @@ export function buildModel(raw, ids, now) {
       N('sensor.ki_tesla_ladepris_estimat', E && E.kr, 'Pris for ladingen', { unit_of_measurement: 'kr', icon: 'mdi:cash', kwh: E ? E.kwh : undefined, snitt: E ? E.snitt : undefined, timer: E ? E.timer : undefined }, 'estimat');
       N('sensor.ki_tesla_forrige_lading_kostnad', F && F.kr, 'Sist lading', { unit_of_measurement: 'kr', icon: 'mdi:cash-check', kwh: F ? F.kwh : undefined, start: F ? F.start : undefined, slutt: F ? F.slutt : undefined, snitt: F ? F.snitt : undefined }, 'forrige');
       if (LD.okt) N('sensor.ki_tesla_lading_okt_kostnad', LD.okt.kr, 'Denne ladingen', { unit_of_measurement: 'kr', icon: 'mdi:cash-clock', kwh: LD.okt.kwh, start: LD.okt.start }, 'okt');
-      N('sensor.ki_drivstoff_spart_denne_maneden', Mn && Mn.spart, 'Spart denne måneden', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank', kwh: Mn ? Mn.kwh : undefined, kostnad: Mn ? Mn.kr : undefined, diesel: Mn ? Mn.diesel_kr : undefined }, 'spart_mnd');
-      N('sensor.ki_drivstoff_spart_i_ar', Ar && Ar.spart, 'Spart i år', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank-outline', kwh: Ar ? Ar.kwh : undefined, kostnad: Ar ? Ar.kr : undefined }, 'spart_aar');
+      N('sensor.ki_drivstoff_spart_denne_maneden', Mn && Mn.spart, 'Spart denne måneden', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank', kwh: Mn ? Mn.kwh : undefined, kostnad: Mn ? Mn.kr : undefined, diesel: Mn ? Mn.diesel_kr : undefined, diesel_ville_kostet: Mn ? Mn.diesel_kr : undefined, strom_kostet: Mn ? Mn.kr : undefined }, 'spart_mnd');
+      N('sensor.ki_drivstoff_spart_i_ar', Ar && Ar.spart, 'Spart i år', { unit_of_measurement: 'kr', icon: 'mdi:piggy-bank-outline', kwh: Ar ? Ar.kwh : undefined, kostnad: Ar ? Ar.kr : undefined, diesel_ville_kostet: Ar ? Ar.diesel_kr : undefined, strom_kostet: Ar ? Ar.kr : undefined }, 'spart_aar');
       N('sensor.ki_drivstoff_kostnad_per_mil_elbil', LD.kost_per_mil_el, 'Elbil', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-electric', forbruk: 'kWh/mil' }, 'mil_el');
-      N('sensor.ki_drivstoff_kostnad_per_mil_diesel', LD.kost_per_mil_diesel, 'Diesel', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-estate', forbruk: 'l/mil' }, 'mil_diesel');
-      N('sensor.ki_drivstoff_dieselpris', LD.dieselpris, 'Dieselpris', { unit_of_measurement: 'kr/l', icon: 'mdi:gas-station' }, 'dieselpris');
+      const SM = LD.sammenligning;
+      N('sensor.ki_drivstoff_kostnad_per_mil_diesel', LD.kost_per_mil_diesel, SM && SM.bil ? SM.bil : 'Diesel', { unit_of_measurement: 'kr/mil', icon: 'mdi:car-estate', forbruk: 'l/mil' }, 'mil_diesel');
+      N('sensor.ki_drivstoff_dieselpris', LD.dieselpris, 'Dieselpris', { unit_of_measurement: 'kr/l', icon: 'mdi:gas-station', kilde: SM ? SM.dieselpris_kilde : undefined, periode: SM ? SM.dieselpris_periode : undefined }, 'dieselpris');
+      // Fiks 70.42 · Elbil mot dieselbil (Homey-tillegg 1.4.0): state = kr spart per mil med din lading, resten i attributtene
+      if (SM) N('sensor.ki_drivstoff_sammenligning', SM.per_mil && SM.per_mil.snitt != null && SM.per_mil.diesel != null ? Math.round((SM.per_mil.diesel - SM.per_mil.snitt) * 100) / 100 : null, 'Elbil mot ' + (SM.bil || 'diesel'), { unit_of_measurement: 'kr/mil', icon: 'mdi:scale-balance', ...SM }, 'sammenligning');
       N('sensor.ki_drivstoff_ladepris', LD.ladepris, 'Ladepris', { unit_of_measurement: 'kr/kWh', icon: 'mdi:ev-station' }, 'ladepris');
       N('sensor.ki_drivstoff_liter_diesel_spart', Ar && Ar.liter, 'Liter diesel spart', { unit_of_measurement: 'L', icon: 'mdi:fuel' }, 'liter');
       N('sensor.ki_drivstoff_co2_spart', Ar && Ar.co2, 'CO₂ spart', { unit_of_measurement: 'kg', icon: 'mdi:molecule-co2' }, 'co2');
