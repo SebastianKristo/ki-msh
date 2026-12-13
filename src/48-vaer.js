@@ -1141,8 +1141,13 @@
         const andr = !!(M.perf && M.perf.android);
         this.toggleAttribute('data-and', andr);
         this.style.setProperty('--vaer-card', andr ? (M.vaerCardOver(sc.key) || sc.card) : sc.card);
-        if (pop) { const top = rgbOf((SC[sc.key] || SC.cloudy)[2][0]); pop.setAttribute('data-ki-vaer-lum', top && relLum(top) > 0.179 ? 'light' : 'dark'); }
-      } else if (this._layer) { this._layer.remove(); this._layer = null; this.style.removeProperty('--vaer-card'); }
+        if (pop) {
+          const c0 = (SC[sc.key] || SC.cloudy)[2][0], top = rgbOf(c0); pop.setAttribute('data-ki-vaer-lum', top && relLum(top) > 0.179 ? 'light' : 'dark');
+          // Fiks 70.54: iOS-appen farger statuslinja etter bakgrunnsfargen øverst (ikke gradienter, og scenelaget har pointer-events:none)
+          // → popupen får himmelens øverste farge under scenen, så statuslinja går i ett med værbildet (fullskjerm)
+          if (pop._kiBg !== c0) { pop._kiBg = c0; pop.style.setProperty('background-color', c0, 'important'); }
+        }
+      } else if (this._layer) { const lpop = this._layer.parentNode; if (lpop && lpop.classList && lpop.classList.contains('bubble-pop-up')) { lpop.style.removeProperty('background-color'); lpop._kiBg = null; } this._layer.remove(); this._layer = null; this.style.removeProperty('--vaer-card'); }
       // Fiks 57 B/D: statuslinjen (theme-color) = værbakgrunnens øverste farge C.bg[0] mens popupen er åpen (ny værtype/sted → følger med)
       //   Funksjon (ikke fast farge): regnes fra fersk hass i samme hashchange som åpner popupen, også når kortet var tatt ut av DOM-en
       if (M.popupThemeColor && !this._config.embedded) M.popupThemeColor(M.popupHash(this) || '#vaer', scene ? (this._tcFn = this._tcFn || (() => { try { const h = M.lastHass || this.hass, a = M.vaerAuto(h, this.config), st = h && a.weather && h.states[a.weather], ss = h && a.sun && h.states[a.sun]; return (SC[sceneOf(st ? st.state : null, ss ? ss.state === 'below_horizon' : isNight(Date.now(), null)).key] || SC.cloudy)[2][0]; } catch (e) { return null; } })) : null);

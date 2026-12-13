@@ -648,7 +648,10 @@
   const Q = new Map(); // søketekst i Kilder (card_id|kilde → tekst)
   const ADDCAL = new Set(); // «Legg til kalender»-listen er åpen (card_id)
   const tabOrder = (c) => { const k = TABS.map((t) => t[0]); const o = (Array.isArray(c.tab_order) ? c.tab_order : []).filter((x) => k.includes(x)); k.forEach((x) => { if (!o.includes(x)) o.push(x); }); return o; };
-  const tabHidden = (c) => { const h = c.tab_hidden; return new Set(Array.isArray(h) ? h : h && typeof h === 'object' ? Object.keys(h).filter((k) => h[k]) : []); };
+  // Fiks 70.54: i Homey-appen er Kalender = Sonarr/Radarr (Framover) og hyttebesøk (Hytta) som standard – Kalender, Bursdager og
+  // Posten er skjult til de slås på i Tilpass → Faner (tab_hidden i kortets config vinner alltid)
+  const HOMEY_HID = ['kalender', 'bursdager', 'posten'];
+  const tabHidden = (c) => { const h = c.tab_hidden; if (h == null && M.lastHass && M.lastHass.config && M.lastHass.config.platform === 'homey') return new Set(HOMEY_HID); return new Set(Array.isArray(h) ? h : h && typeof h === 'object' ? Object.keys(h).filter((k) => h[k]) : []); };
   // 46: gamle del-id-er (Posten: `posten` → `kort`)
   const PART_ALIAS = { posten: { posten: 'kort' } };
   const partIds = (t, L) => uniq((Array.isArray(L) ? L : []).map((x) => (PART_ALIAS[t] && PART_ALIAS[t][x]) || x));
@@ -749,7 +752,7 @@
         const hid = tabHidden(cc);
         if (!hid.has(dd.v) && TABS.filter((t) => !hid.has(t[0])).length <= 1) { M.haptic('warning'); M.toast('Minst én fane må være synlig'); return; }
         if (hid.has(dd.v)) hid.delete(dd.v); else hid.add(dd.v);
-        M.haptic('selection'); return ed._set('tab_hidden', hid.size ? [...hid] : undefined);
+        M.haptic('selection'); return ed._set('tab_hidden', [...hid]);
       }
       if (dd.op === 'peye') {
         const S = { ...(cc.section_hidden || {}) }, s = new Set(partIds(dd.t, S[dd.t])); // 46: gamle id-er normaliseres

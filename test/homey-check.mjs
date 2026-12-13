@@ -353,6 +353,18 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   localStorage.setItem('ki-homey-auth', prev);
 }
 
+// Fiks 70.54 · Homey-tillegg mellomlagres: kalenderen (Sonarr/Radarr, iCal) er der med en gang appen starter
+{
+  const tc = { opphold: [], kalender: { at: Date.now(), homeyId: 'abc123', sonarr: [{ title: 'Mellomlagret serie', number: 'S01E01', airdate: new Date().toISOString() }], radarr: [], ical: [] } };
+  localStorage.setItem('ki-tillegg-cache:abc123', JSON.stringify({ t: Date.now(), v: tc }));
+  const lc = await H.connect(() => {}, { noSocket: true }), sc = lc.current().states['sensor.sonarr_upcoming_media'];
+  ok(sc && JSON.stringify(sc.attributes.data || []).includes('Mellomlagret serie'), 'Homey-tillegg fra forrige gang er med fra første bygging (Kalender-pillen kommer straks)', sc && sc.attributes);
+  localStorage.setItem('ki-tillegg-cache:abc123', JSON.stringify({ t: Date.now() - 2 * 864e5, v: tc }));
+  const lo = await H.connect(() => {}, { noSocket: true });
+  ok(!lo.current().states['sensor.sonarr_upcoming_media'] || !JSON.stringify(lo.current().states['sensor.sonarr_upcoming_media'].attributes.data || []).includes('Mellomlagret'), 'mellomlager eldre enn ett døgn brukes ikke');
+  localStorage.removeItem('ki-tillegg-cache:abc123');
+}
+
 // Fiks 70.52 · Tesla: ladegrense og ladestrøm settes med Tesla-appens handlingskort (charge_limit / charge_current)
 {
   const tc = (v) => ({ value: v, lastUpdated: new Date().toISOString() });
@@ -501,10 +513,9 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(/The Last of Us/.test(ft) && /Dune/.test(ft), 'Kalender → Framover viser Sonarr/Radarr fra Homey-tillegg', ft.match(/.{0,80}Last of Us.{0,40}/));
     const ev = await page.evaluate(() => window.__H.callApi('GET', 'calendars/calendar.familie?start=' + new Date(Date.now() - 864e5).toISOString() + '&end=' + new Date(Date.now() + 10 * 864e5).toISOString()).catch((e) => String(e)));
     ok(Array.isArray(ev) && ev.length === 2 && ev[0].start.dateTime && ev[1].start.date, 'iCal: callApi calendars/calendar.familie gir hendelsene i HA-form', ev);
-    ok(await tab('kalender'), 'Kalender → Kalender-fanen finnes'); await page.waitForTimeout(1200);
-    const kt = await deep();
-    ok(/Familie/.test(kt) && /Fotballtrening|Julebord/.test(kt), 'Kalender → Kalender viser iCal-hendelser fra Homey-tillegg', kt.match(/.{0,60}(Fotball|Julebord).{0,40}/));
-    await page.screenshot({ path: join(root, 'docs', 'homey-kalender-ical.png') });
+    // Fiks 70.54: i Homey-appen viser Kalender bare Hytta og Framover (Sonarr/Radarr) til andre faner slås på
+    const ktabs = await page.evaluate(() => { let o = null; const walk = (r) => { if (o) return; const x = r.querySelector('msh-kalender-card'); if (x && x.shadowRoot) o = [...x.shadowRoot.querySelectorAll('[data-act="tab"]')].map((b) => b.dataset.v); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot && !o) walk(e.shadowRoot); }); }; walk(document); return o; });
+    ok(ktabs && ktabs.length === 2 && ktabs.includes('hytta') && ktabs.includes('framover'), 'Kalender på Homey: bare Hytta og Framover (Kalender, Bursdager og Posten skjult)', ktabs);
     await page.screenshot({ path: join(root, 'docs', 'homey-kalender-framover.png') });
     await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new Event('location-changed')); }); await page.waitForTimeout(600);
   }
