@@ -121,6 +121,24 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
     'Tesla-lås: car_doors_locked true = ulåst (som Tesla-appen), false = låst; ingen invertering ved skriving', [SL['switch.tesla_doors_lock'].state, SR['switch.tesla_doors_lock'].state]);
 }
 
+// Fiks 70.49 · Min Renovasjon (no.norkart.renovasjon): Tømmekalender → sensor.avfall_* (days_to_pickup) + sensor.neste_tomming
+{
+  const nb = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('no-NO', { weekday: 'short', day: 'numeric', month: 'short' });
+  const c = (value) => ({ value, lastUpdated: new Date().toISOString(), setable: true });
+  const R = RAW();
+  R.devices.reno = { id: 'reno', name: 'Tømmekalender', zone: R.devices.d1.zone, class: 'other', driverId: 'homey:app:no.norkart.renovasjon:renovasjon', available: true, ready: true,
+    capabilitiesObj: { waste_plastic: c(nb(1)), waste_general: c(nb(1)), waste_paper: c(nb(8)), next_pickup_days: c('1 dag til Plast og Restavfall') } };
+  R.devices.reno.capabilities = Object.keys(R.devices.reno.capabilitiesObj);
+  R.tilleggStatus = { soppel: { typer: [{ navn: 'Mat', dato: '2026-01-01' }], neste: ['Mat'], neste_dager: 5 } };
+  const S2 = H.buildModel(R, {}).states;
+  const pl = S2['sensor.avfall_plast'], pa = S2['sensor.avfall_papp_og_papir'], nt = S2['sensor.neste_tomming'];
+  ok(pl && pl.attributes.days_to_pickup === 1 && pa && pa.attributes.days_to_pickup === 8 && /^\d{4}-\d{2}-\d{2}$/.test(pa.attributes.raw_date) && !S2['sensor.tommekalender_next_pickup_days'],
+    'Min Renovasjon: «tor. 18. des.» per avfallstype → sensor.avfall_* med days_to_pickup/raw_date (som HA)', [pl && pl.attributes, nb(1)]);
+  ok(nt && nt.state === '1,Plast,Restavfall' && nt.attributes.kilde === 'min_renovasjon', 'Min Renovasjon går foran Homey-tilleggets intervaller i sensor.neste_tomming', nt && nt.state);
+  const d = H.renoDato('ons. 3. jan.', new Date(2026, 11, 28));
+  ok(d && d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() === 3 && H.renoDato('Thu 18 Dec', new Date(2026, 11, 13)).getDate() === 18, 'Min Renovasjon: datoen over nyttår og på engelsk', d);
+}
+
 // Fiks 70.35 · Homey-tillegg: opphold fra flere Homeyer → sensor.<sted>_oversikt (ki_hyttebesok), Sonarr/Radarr → *_upcoming_media
 {
   const R = RAW();

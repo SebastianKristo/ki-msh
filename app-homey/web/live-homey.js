@@ -319,6 +319,17 @@ const SUFFIX = { measure_luminance: 'illuminance', meter_power: 'energy', measur
 const STD_CAP = /^(onoff|dim|light_(hue|saturation|temperature|mode)|target_temperature|thermostat_mode|windowcoverings_\w+|garagedoor_closed|locked|homealarm_state|vacuumcleaner_state|speaker_\w+|volume_\w+|channel_\w+)$/;
 const KI_ENERGI_APP = /ki.?energi|kienergi/i;
 const ALARM_APP = /^no\.kristo\.alarm$/;
+const RENO_APP = /^no\.norkart\.renovasjon$/; // Fiks 70.49: Min Renovasjon (Norkart) – Tømmekalender-enheten med dato per avfallstype
+// «tor. 18. des.» / «Thu 18 Dec» / «18. des.» → neste slike dato (i år, ellers neste år), lokal midnatt; null hvis ukjent
+const RENO_MND = { jan: 0, feb: 1, mar: 2, apr: 3, mai: 4, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, okt: 9, oct: 9, nov: 10, des: 11, dec: 11 };
+export const renoDato = (v, now) => {
+  const m = String(v || '').toLowerCase().match(/(\d{1,2})\.?\s*([a-zæøå]{3})/);
+  if (!m || RENO_MND[m[2]] == null) return null;
+  const t0 = new Date(now || Date.now()); t0.setHours(0, 0, 0, 0);
+  let d = new Date(t0.getFullYear(), RENO_MND[m[2]], Number(m[1]));
+  if (d.getTime() < t0.getTime() - 864e5) d = new Date(t0.getFullYear() + 1, RENO_MND[m[2]], Number(m[1]));
+  return d;
+};
 const NATT_APP = /^no\.kristo\.nattmodus$/; // Fiks 70.25: Nattmodus-appen (homey-apps/nattmodus)
 // Fiks 70.21: KI Energi-innstillinger ↔ HA-hjelperne Klima bruker: [entitet, kilde, felt, type, navn, min, maks, steg, enhet]
 const KI_SETT = [
@@ -1141,6 +1152,39 @@ export function buildModel(raw, ids, now) {
       Z('switch', 'cable_lock', 'cable_permanent_lock', v('cable_permanent_lock') ? 'on' : 'off', { n: kiT2('kabellås', 'cable lock'), a: { icon: v('cable_permanent_lock') ? 'mdi:lock' : 'mdi:lock-open-variant' } }, { generic: true });
       for (const t of ['measure_temperature', 'measure_temperature.sensor1', 'measure_temperature.sensor2']) Z('sensor', t.replace('measure_', '').replace('.', '_'), t, n(t), { n: kiT2('temperatur', 'temperature') + (t.includes('.') ? ' ' + t.slice(-1) : ''), a: { unit_of_measurement: '°C', device_class: 'temperature', state_class: 'measurement' } });
       Z('sensor', 'signal', 'measure_signal_strength', n('measure_signal_strength'), { n: kiT2('signal', 'signal'), a: { unit_of_measurement: '%', icon: 'mdi:signal', entity_category: 'diagnostic' } });
+    }
+  }
+
+  // Fiks 70.49 · Min Renovasjon (no.norkart.renovasjon): waste_* = «tor. 18. des.» per avfallstype → sensor.avfall_<type> med
+  // days_to_pickup/raw_date (som HA-søppelsensorene → Søppel-kortet), og sensor.neste_tomming «dager,Type1,Type2» (Hjem/prosa).
+  // Går foran Homey-tilleggets egne intervaller (de er bare reserve).
+  {
+    const RD = devs.filter((d) => RENO_APP.test(appOf(d)) && d.available !== false);
+    if (RD.length) {
+      const ids = new Set(RD.map((d) => d.id));
+      Object.keys(entities).forEach((eid) => { const e = entities[eid]; if (e && ids.has(e.device_id)) { delete states[eid]; delete entities[eid]; delete index[eid]; } });
+      const NAVN = { bio: 'Matavfall', clothes: 'Klær', electrical: 'EE-avfall', garden: 'Hageavfall', general: 'Restavfall', glass: 'Glass og metall', paper: 'Papp og papir', plastic: 'Plast', special: 'Farlig avfall' };
+      const IKON = { bio: 'mdi:food-apple-outline', clothes: 'mdi:tshirt-crew-outline', electrical: 'mdi:power-plug-outline', garden: 'mdi:leaf', general: 'mdi:trash-can-outline', glass: 'mdi:bottle-soda-classic-outline', paper: 'mdi:package-variant', plastic: 'mdi:recycle', special: 'mdi:biohazard' };
+      const t0 = new Date(now || Date.now()); t0.setHours(0, 0, 0, 0);
+      const typer = [], brukt = new Set();
+      RD.forEach((d) => {
+        Object.keys(d.capabilitiesObj || {}).forEach((c) => {
+          const k = capKey(c), mt = /^waste_(\w+)$/.exec(k); if (!mt) return;
+          const x = d.capabilitiesObj[c], dato = renoDato(x && x.value, now); if (!dato) return;
+          const typ = mt[1], navn = NAVN[typ] || typ, dager = Math.round((dato.getTime() - t0.getTime()) / 864e5);
+          let eid = 'sensor.avfall_' + slug(navn); if (brukt.has(eid)) eid += '_' + slug(d.name); brukt.add(eid);
+          const raw = dato.getFullYear() + '-' + String(dato.getMonth() + 1).padStart(2, '0') + '-' + String(dato.getDate()).padStart(2, '0'), lu = iso(x.lastUpdated);
+          put(eid, { state: raw, attributes: { friendly_name: navn, icon: IKON[typ] || 'mdi:trash-can-outline', days_to_pickup: dager, raw_date: raw, device_class: 'date', kilde: 'min_renovasjon', tekst: String(x.value) }, last_changed: lu, last_updated: lu },
+            { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'min_renovasjon', unique_id: d.id + '_' + k }, { kind: 'ro' });
+          typer.push({ navn, dager, dato: raw });
+        });
+      });
+      if (typer.length) {
+        typer.sort((a, b) => a.dager - b.dager || a.navn.localeCompare(b.navn));
+        const min = typer[0].dager, neste = typer.filter((x) => x.dager === min).map((x) => x.navn);
+        put('sensor.neste_tomming', { state: [min, ...neste].join(','), attributes: { friendly_name: 'Neste tømming', icon: 'mdi:trash-can-outline', days: min, neste_typer: neste, typer, neste: typer[0].dato, kilde: 'min_renovasjon' }, last_changed: iso(), last_updated: iso() },
+          { device_id: RD[0].id, area_id: null, platform: 'min_renovasjon', unique_id: 'min_renovasjon_neste' }, { kind: 'ro' });
+      }
     }
   }
 
