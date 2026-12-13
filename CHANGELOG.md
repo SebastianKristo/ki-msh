@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.23 · Apple TV i Media, albumbilde og sprett i oppstarten
+- **Homey · Media (Apple TV):** enheter fra Apple-appen (`com.basmilius.apple`) blir alltid mediaspillere – også uten `speaker_playing`/`onoff` – og `settopbox`/`tv` med volum/fjernkontroll faller ikke lenger bort. Apple TV står først i TV-fanen. Diagnosen viser mediaenhetene (app, klasse, entitet).
+- **Homey · Media (albumbilde):** omslaget hentes fra enhetens Homey-bilde også når det bare har `imageId` (Squeezebox/LMS m.fl.), og URL-en får låten som versjon så bildet byttes når låten bytter.
+- **App · oppstart:** oppstartsskjermen har fått litt sprett – merket hopper, rutene i huset spretter etter hverandre, taket dumper ned, og spinner/tekst glir inn (bare transform/opacity, av ved «redusert bevegelse»).
+
 ## 1.13.22 · Roborock-info og prosa uten søppel
 - **Homey · Støvsuger (Roborock):** Info-fanen fylles fra Roborock-appen – totalt vasket areal, total tid og antall, og vedlikehold (hovedbørste, sidebørste, filter, sensorer). Appens capabilities får HA-Roborock-navnene (`sensor.<robot>_total_cleaning_area` …, `_<del>_time_left`), «brukt»-tid blir «igjen», og «%» regnes om med delens levetid. Diagnosen viser støvsugerens capabilities.
 - **Hjem · prosa:** søppeltømmingen er fjernet fra de automatiske setningene (kan fortsatt legges til i editoren).

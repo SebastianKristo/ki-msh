@@ -109,6 +109,21 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(!Object.keys(SV).some((e) => /sweeps_a_lot_(main_brush_life|total_clean_area)$/.test(e)), 'ingen generiske dubletter', Object.keys(SV).filter((e) => /sweeps/.test(e)));
 }
 
+// Fiks 70.57 · Apple TV (com.basmilius.apple) blir alltid media_player – også uten speaker_playing/onoff, og med bare capabilitiesObj
+{
+  const base = { id: 'a1', name: 'Apple TV', class: 'settopbox', driverId: 'apple-tv', driverUri: 'homey:app:com.basmilius.apple', capabilitiesObj: { remote_select: {}, volume_up: {}, now_playing_app: {} } };
+  ok(H.primaryDomain(base) === 'media_player', 'Apple TV uten speaker_playing/onoff → media_player', H.primaryDomain(base));
+  ok(H.primaryDomain({ id: 'x', class: 'settopbox', capabilities: ['volume_up', 'remote_up'] }) === 'media_player', 'settopbox med volum/fjernkontroll → media_player');
+}
+
+// Fiks 70.58 · albumbilde fra Homey-bildet (bare imageId, Squeezebox/LMS) → entity_picture med låt som versjon
+{
+  const R = RAW(); R.devices.d5 = { ...R.devices.d5, images: [{ id: 'albumart', type: 'media', imageId: 'img42' }] };
+  const SP = H.buildModel(R, {}, new Date()).states, mp = Object.keys(SP).find((e) => e.startsWith('media_player.') && /sonos/.test(e));
+  const pic = mp && SP[mp].attributes.entity_picture;
+  ok(/\/api\/image\/img42\?v=.*So%20What/.test(pic || ''), 'albumbilde via imageId → entity_picture (versjon = låt)', pic);
+}
+
 // Fiks 70.26 · KI Energi-appens varslingsvalg (husinnstillinger.varsler) → input_boolean.ki_varsel_* (Innstillinger → Strøm)
 {
   const R = RAW(); R.kiHusInnst = { varsler: { helg: false } };
@@ -594,6 +609,12 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     await page.evaluate(() => { location.hash = '#kamera'; }); await page.waitForTimeout(1500);
     const kt = await dt();
     ok(/Veranda G6 Bullet/.test(kt) && /Ringeklokke G6 Entry/.test(kt) && !/Fant ingen kameraer/.test(kt), 'Kamera-popupen viser UniFi-kameraene', kt.slice(0, 200));
+    // Fiks 70.57: Apple TV fra Apple-appen dukker opp i Media (TV-fanen) uten oppsett
+    const atv = await page.evaluate(() => { const P = window.MSH.mediaPlayers(window.__H, {}); return { tv: P.tv.map((p) => p.id), mus: P.musikk.map((p) => p.id) }; });
+    ok(atv.tv[0] === 'media_player.stue_apple_tv', 'Media: Apple TV (com.basmilius.apple) er første TV', atv);
+    await page.evaluate(() => { location.hash = '#media'; }); await page.waitForTimeout(1500);
+    const mt = await dt();
+    ok(/Stue Apple TV/.test(mt), 'Media-popupen viser Apple TV-en', mt.slice(0, 300));
     await page.evaluate(() => { location.hash = '#sikkerhet'; }); await page.waitForTimeout(1500);
     ok(/Alt er lukket og låst|Av/.test(await dt()), 'Sikkerhet-popupen viser alarmen');
     await page.evaluate(() => { location.hash = ''; }); await page.waitForTimeout(500);
@@ -755,6 +776,7 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   // Fiks 70.34 · Feilsøking: rapport (bygg, alarm, kamera, apper, feil) og siden i Innstillinger
   const R = await page.evaluate(() => window.kiHomeyRapport && window.kiHomeyRapport());
   ok(R && R.bygg && R.bygg.versjon && R.alarm && R.kamera && Array.isArray(R.feil) && R.apper, 'feilsøkingsrapport: bygg, alarm, kamera, apper og feil', R && Object.keys(R));
+  ok(R && Array.isArray(R.media) && R.media.some((x) => x.app === 'com.basmilius.apple' && x.entitet === 'media_player.stue_apple_tv') && Array.isArray(R['støvsuger']), 'rapporten viser mediaenhetene (Apple TV → media_player) og støvsugeren', R && R.media);
   ok(R && !JSON.stringify(R).includes('Bearer') && !/"token"/.test(JSON.stringify(R)), 'rapporten har ingen nøkler');
   await page.evaluate(() => window.MSH.ha.open()); await page.waitForTimeout(900);
   ok(await deepClick('[data-a="go"][data-v="homey-debug"]'), '«Feilsøking» i Innstillinger → Homey');

@@ -26,6 +26,10 @@ export const DEVICES = {
   }),
   d4: dev('d4', 'Gardin', 'stue', 'curtain', { windowcoverings_set: cap(0.8), windowcoverings_state: cap('idle') }),
   d5: dev('d5', 'Sonos', 'stue', 'speaker', { speaker_playing: cap(true), volume_set: cap(0.25), volume_mute: cap(false), speaker_track: cap('So What'), speaker_artist: cap('Miles Davis'), speaker_next: cap(null), speaker_prev: cap(null), speaker_duration: cap(300, { setable: false }), speaker_position: cap(84) }),
+  // Fiks 70.57: Apple TV fra Apple-appen (com.basmilius.apple, driver apple-tv, klasse settopbox – capabilities fra appens app.json)
+  atv: dev('atv', 'Stue Apple TV', 'stue', 'settopbox', { speaker_album: cap(null), speaker_artist: cap(null), speaker_duration: cap(0), speaker_next: cap(null), speaker_playing: cap(false), speaker_position: cap(0), speaker_prev: cap(null), speaker_track: cap(null),
+    artwork_url: cap(null), artwork_animated_url: cap(null), onoff: cap(false), power: cap('off'), volume_down: cap(null), volume_mute: cap(false), volume_up: cap(null), remote_up: cap(null), remote_down: cap(null), remote_left: cap(null), remote_right: cap(null),
+    remote_select: cap(null), remote_home: cap(null), remote_back: cap(null), remote_playpause: cap(null), now_playing_app: cap('Netflix'), 'button.restart': cap(null), 'button.repair': cap(null) }, { driverId: 'homey:app:com.basmilius.apple:apple-tv' }),
   d6: dev('d6', 'Kaffetrakter', 'kjokken', 'socket', { onoff: cap(false), measure_power: cap(0, { units: 'W', title: 'Effekt' }), meter_power: cap(12.4, { units: 'kWh', title: 'Energi' }) }),
   // Fiks 70.46: hovedmåleren (Homeys kumulative måler, f.eks. Tibber Pulse)
   han: dev('han', 'Strømmåler', 'gang', 'sensor', { measure_power: cap(3500, { units: 'W', title: 'Effekt' }), 'meter_power.imported': cap(45210.5, { units: 'kWh', title: 'Importert' }) }, { energyObj: { cumulative: true } }),

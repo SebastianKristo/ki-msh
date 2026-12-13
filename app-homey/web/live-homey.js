@@ -424,13 +424,16 @@ const COVER_CLASS = { curtain: 'curtain', blinds: 'blind', sunshade: 'awning', w
 
 // Hoved-domenet til en enhet (én hovedentitet per enhet, resten blir sensorer/ekstra brytere)
 export function primaryDomain(d) {
-  const caps = d.capabilities || [], c = d.class, has = (x) => caps.includes(x);
+  const caps = d.capabilities || Object.keys(d.capabilitiesObj || {}), c = d.class, has = (x) => caps.includes(x);
   if (has('windowcoverings_set') || has('windowcoverings_state') || has('garagedoor_closed') || has('windowcoverings_closed')) return 'cover';
   if (has('locked')) return 'lock';
   if (has('homealarm_state')) return 'alarm_control_panel';
   if (has('vacuumcleaner_state') || c === 'vacuumcleaner') return 'vacuum';
   if (ROBOROCK_APP.test(appOf(d)) && (has('onoff') || caps.some((x) => /state|status|clean|dock/i.test(x)))) return 'vacuum'; // Fiks 70.21: Roborock-appen
-  if (has('speaker_playing') || ((c === 'speaker' || c === 'tv' || c === 'amplifier' || c === 'mediaplayer') && (has('onoff') || has('volume_set')))) return 'media_player';
+  // Fiks 70.57: Apple TV/HomePod fra Apple-appen er alltid mediaspillere (også uten speaker_playing), og settopbox/tv uten
+  // onoff/volum (f.eks. Apple TV med volum fra TV-en) blir mediaspiller i stedet for å falle bort
+  if (APPLE_APP.test(appOf(d)) && caps.some((x) => /^(speaker_|remote_|onoff$|volume_)/.test(x))) return 'media_player';
+  if (has('speaker_playing') || ((c === 'speaker' || c === 'tv' || c === 'settopbox' || c === 'amplifier' || c === 'mediaplayer') && (has('onoff') || has('volume_set') || caps.some((x) => /^(speaker_|remote_|volume_)/.test(x))))) return 'media_player';
   if (has('target_temperature')) return 'climate';
   if (c === 'light' && (has('onoff') || has('dim'))) return 'light';
   if (has('light_hue') || has('light_temperature')) return 'light';
@@ -689,7 +692,13 @@ export function buildModel(raw, ids, now) {
           supported_features: (has('speaker_playing') ? 1 | 4096 | 16384 : 0) | (has('volume_set') ? 4 : 0) | (has('volume_mute') ? 8 : 0) | (has('speaker_prev') ? 16 : 0)
             | (has('speaker_next') ? 32 : 0) | (has('onoff') ? 384 : 0) | (has('volume_up') ? 1024 : 0) | (has('speaker_position') && co.speaker_position.setable !== false ? 2 : 0) | (has('speaker_shuffle') ? 32768 : 0) | (has('speaker_repeat') ? 262144 : 0),
         });
-        if (d.images && d.images[0] && d.images[0].imageObj && d.images[0].imageObj.url) a.entity_picture = absImg(d.images[0].imageObj.url);
+        // Fiks 70.58: albumbilde fra Homey-bildet (Squeezebox/LMS, Sonos …) – imageObj.url eller bare imageId (som kameraene),
+        // og bildet beholder samme URL når låten bytter, så den får låt/tid som versjon (ellers viser webvisningen det gamle/ingenting)
+        {
+          const im = vals(d.images).map((x) => (x && !x.imageObj && x.imageId ? { ...x, imageObj: { url: '/api/image/' + x.imageId } } : x))
+            .filter((x) => x && x.imageObj && x.imageObj.url).sort((x, y) => (/media|album|art|cover/i.test(String(y.type || '') + String(y.id || '')) ? 1 : 0) - (/media|album|art|cover/i.test(String(x.type || '') + String(x.id || '')) ? 1 : 0))[0];
+          if (im) { const u = absImg(im.imageObj.url), ver = encodeURIComponent(String(im.imageObj.lastUpdated || '') + '|' + (v('speaker_track') || '') + '|' + (v('speaker_artist') || '')); a.entity_picture = u + (u.includes('?') ? '&' : '?') + 'v=' + ver; }
+        }
         if (v('artwork_url')) a.entity_picture = v('artwork_url'); // Apple-appen (com.basmilius.apple): albumbilde/plakat
         pcaps = ['onoff', 'speaker_playing', 'volume_set', 'volume_mute', 'speaker_track', 'speaker_artist', 'speaker_album', 'speaker_duration', 'speaker_position', 'speaker_shuffle', 'speaker_repeat'];
       } else if (dom === 'button') {
@@ -2554,6 +2563,7 @@ export async function connect(onChange, opts) {
       tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null) },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
       støvsuger: devs.filter((d) => primaryDomain(d) === 'vacuum').map((d) => ({ navn: d.name, app: appOf(d), caps: Object.keys(d.capabilitiesObj || {}).map((c) => { const x = d.capabilitiesObj[c] || {}; return { id: c, tittel: x.title || null, enhet: x.units || null, verdi: typeof x.value === 'string' ? x.value.slice(0, 40) : x.value }; }) })),
+      media: devs.filter((d) => APPLE_APP.test(appOf(d)) || /^(tv|settopbox|speaker|amplifier|mediaplayer)$/.test(d.class || '') || Object.keys(d.capabilitiesObj || {}).includes('speaker_playing')).map((d) => ({ navn: d.name, app: appOf(d), driver: d.driverId || d.driverUri || '', klasse: d.class, tilgjengelig: d.available !== false, domene: primaryDomain(d), entitet: Object.keys(st).find((e) => e.startsWith('media_player.') && (model.entities[e] || {}).device_id === d.id) || null, caps: Object.keys(d.capabilitiesObj || {}).length })),
       insights_form: INS_FORM,
       tillegg_mellomlager: TC_STAT,
       energi: (() => { try { const g = energyPrefs().energy_sources[0]; const gid = g && g.flow_from[0].stat_energy_from; return { strømnett: gid, statistikk: gid ? ISTAT[gid] || 'ikke hentet ennå' : null }; } catch (e) { return { feil: String(e) }; } })(),
