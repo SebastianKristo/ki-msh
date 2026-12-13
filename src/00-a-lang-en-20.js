@@ -89,4 +89,6 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'SSB-snitt': 'SSB average', 'egen pris': 'own price', 'hurtiglader § kr/kWh': 'fast charger § NOK/kWh',
   // Fiks 70.46: enhetsforbruk fra Homey-tillegg
   'Per rom': 'Per room', 'Øvrig': 'Other', 'Media': 'Media', 'Enhetsforbruk': 'Device consumption',
+  // Fiks 70.52: Tesla ladestrøm
+  'Ladestrøm': 'Charging current', 'Ladestrøm §': 'Charging current §',
 });

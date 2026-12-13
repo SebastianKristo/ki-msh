@@ -1950,7 +1950,7 @@
 .bubble-pop-up[data-ki-vaer="scene"][data-ki-vaer-lum="light"] .bubble-close-button svg{fill:#141414!important} /* ki-hex-ok */
 .bubble-pop-up[data-ki-vaer-full]:not(.editor){top:var(--ki-vaer-top,0px)!important;bottom:0!important;height:auto!important;max-height:none!important;min-height:0!important;inset-inline-start:var(--ki-vaer-left,0px)!important;left:var(--ki-vaer-left,0px)!important;right:auto!important;width:var(--ki-vaer-w,100%)!important;min-width:0!important;max-width:none!important;margin:0!important;border-radius:0!important;--bubble-pop-up-border-radius:0px;--bubble-pop-up-content-border-radius:0px}
 .bubble-pop-up[data-ki-vaer-full] .bubble-pop-up-background{border-radius:0!important}
-.bubble-pop-up[data-ki-vaer-full] > .bubble-header-container{padding-top:max(0px, calc(env(safe-area-inset-top, 0px) - var(--ki-vaer-top, 0px)))!important;background:transparent!important;box-shadow:none!important;position:relative;z-index:3}
+.bubble-pop-up[data-ki-vaer-full] > .bubble-header-container{padding-top:max(0px, calc(var(--ki-sat, env(safe-area-inset-top, 0px)) - var(--ki-vaer-top, 0px)))!important;background:transparent!important;box-shadow:none!important;position:relative;z-index:3}
 .bubble-pop-up[data-ki-vaer-full] > .bubble-pop-up-container{padding-left:0!important;padding-right:0!important;border-radius:0!important}
 ${VE}`;
   const vaerStyles = (prev) => {

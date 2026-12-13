@@ -29,6 +29,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Space Grotesk
 .sb svg{width:18px;height:12px;fill:currentColor}
 iframe{position:absolute;left:0;right:0;bottom:0;top:50px;width:100%;height:calc(100% - 50px);border:0;background:#232323}
 .android iframe{top:36px;height:calc(100% - 36px)}
+/* Fiks 70.51: fullskjerm-Vær går opp under statuslinja, som i iOS-appen (webview under statuslinja, kiBleed fra runtime) */
+#dev.bleed iframe{top:0;height:100%}
+#dev.bleed .sb{background:transparent!important}
 .home{position:absolute;left:50%;bottom:8px;width:134px;height:5px;border-radius:3px;background:rgba(255,255,255,.75);transform:translateX(-50%);z-index:3;pointer-events:none}
 .android .home{width:108px;height:4px;bottom:7px}
 .panel{display:flex;flex-direction:column;gap:22px;padding-top:8px}
@@ -109,7 +112,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
 
   const url = () => 'demo/ki/runtime.html' + ([st.src === 'homey' ? 'homeydemo' : '', st.dev === 'android' ? 'android' : '', st.view === 'fliser' ? 'fliser' : ''].filter(Boolean).join('&').replace(/^./, (c) => '?' + c));
   const clearView = () => { try { const all = JSON.parse(localStorage.getItem('ki-proto-userdata')) || {}; const C = (all.ki_dashboard || {}).cards || {}; Object.values(C).forEach((c) => { if (c && 'view' in c) delete c.view; }); localStorage.setItem('ki-proto-userdata', JSON.stringify(all)); } catch (e) { /* */ } };
-  const load = () => { pops = []; renderPops(); fr.src = url(); };
+  const load = () => { pops = []; renderPops(); $('dev').classList.remove('bleed'); fr.src = url(); };
   const texts = () => {
     const T = TX[st.lang];
     ['t1', 't2', 'lSrc', 'lDev', 'lLang', 'lTheme', 'bDark', 'bLight', 'lView', 'bStd', 'bFl', 'tHome', 'tTp', 'tNote'].forEach((k) => { $(k).textContent = T[k]; });
@@ -150,6 +153,7 @@ h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
       if (st.theme !== 'dark') send({ kiDark: false });
     }
     if (typeof d.kiTop === 'string') $('sb').style.background = d.kiTop;
+    if (typeof d.kiBleed === 'boolean') $('dev').classList.toggle('bleed', d.kiBleed);
     if (typeof d.kiAt === 'string') { at = d.kiAt; document.querySelectorAll('.go').forEach((b) => b.setAttribute('aria-current', String(b.dataset.h === at))); }
   });
 

@@ -475,6 +475,7 @@
     ['charge_cable', 'Ladekabel', 'lading', ['binary_sensor'], [/charge_cable|ladekabel|plugged|tilkoblet/], 'car', 'mdi:power-plug'],
     ['charger', 'Lader (start/stopp)', 'lading', ['switch'], [/elbillader.*charg|charger_?(enabled|switch)?$|_charg(e|ing)$|_lading$/], 'charger', 'mdi:ev-station'],
     ['charge_limit', 'Ladegrense', 'lading', ['input_number', 'number'], [/ladegrense|charge_limit|charging_limit/], 'car', 'mdi:battery-charging-80'],
+    ['charge_current', 'Ladestrøm', 'lading', ['number', 'input_number'], [/charge_current|charging_amps|charge_amps|ladestr(ø|o)m/], 'car', 'mdi:current-ac'], // Fiks 70.52
     ['time_left', 'Tid til grense', 'lading', ['sensor'], [/ladetid_gjenstaende|time_to_full|time_charge_complete/], 'car', 'mdi:timer-outline'],
     ['charge_cost', 'Pris for ladingen', 'lading', ['sensor'], [/ladepris_estimat|charge_cost_estimate/], 'car', 'mdi:cash'],
     ['last_charge', 'Sist lading', 'lading', ['sensor'], [/forrige_lading_kostnad|last_charge_cost/], 'car', 'mdi:cash-check'],
@@ -1157,9 +1158,15 @@
         ? `<div class="lrow"><span class="ll">Ladegrense <b class="lv num" data-key="lv">${cur != null ? Math.round(cur) + ' %' : '–'}</b></span>
             <div class="lb">${limitsOf(c).map((v) => `<button class="lchip ${cur != null && Math.round(cur) === v ? 'on' : ''}" data-act="limit" data-v="${v}" data-haptic="selection" aria-label="Ladegrense ${v} %">${v}</button>`).join('')}</div></div>`
         : `<div class="lrow"><span class="ll">Ladegrense</span>${this._miss('', 'ent-lading')}</div>`;
+      // Fiks 70.52: ladestrøm (A) med − / + (Tesla Fleet number.*_charge_current, Homey: Tesla-appens «Sett ladestrøm»)
+      const ampId = this._e('charge_current'), ampS = ampId ? this.s(ampId) : null;
+      const ampV = this.ui.ampDraft != null ? this.ui.ampDraft : ampS && !isNaN(parseFloat(ampS.state)) ? parseFloat(ampS.state) : null;
+      const ampMax = ampS && Number(ampS.attributes.max) > 0 ? Number(ampS.attributes.max) : 32, ampMin = ampS && ampS.attributes.min != null ? Number(ampS.attributes.min) : 0;
+      const ampRow = ampId ? `<div class="lrow"><span class="ll">Ladestrøm <b class="lv num" data-key="av">${ampV != null ? Math.round(ampV) + ' A' : '–'}</b></span>
+          <div class="lb"><button class="lchip" data-act="amp" data-v="-1" data-haptic="selection" aria-label="${esc(kiT('Mindre ladestrøm', 'Less charging current'))}" ${ampV != null && ampV <= ampMin ? 'disabled' : ''}>${M.icon('mdi:minus', 18)}</button><button class="lchip" data-act="amp" data-v="1" data-haptic="selection" aria-label="${esc(kiT('Mer ladestrøm', 'More charging current'))}" ${ampV != null && ampV >= ampMax ? 'disabled' : ''}>${M.icon('mdi:plus', 18)}</button></div></div>` : '';
       const main = `<div class="card lc">
         <div class="lhead"><div class="grow col lh2"><span class="lt2">${esc(stTxt)}</span><span class="big num">${S.eff != null ? M.nf(S.eff, 1) : '–'}<small>kW</small></span></div>${start}</div>
-        ${bar}${limRow}</div>`;
+        ${bar}${limRow}${ampRow}</div>`;
       // nøkkeltall: ett kort, 3 kolonner med skillelinjer (etikett over verdi, ingen ikoner)
       let tl = this._N('time_left');
       if (tl == null && S.lader && S.eff > 0.3 && lim != null && bat != null && lim > bat) tl = ((lim - bat) / 100) * (Number(c.capacity) || DEF.capacity) / S.eff * 60;
@@ -1288,11 +1295,26 @@
       if (name === 'btn') return this._btn(d.v);
       if (name === 'charge') { const id = this._e('charger'); if (id && h.states[id]) M.call(h, 'switch', h.states[id].state === 'on' ? 'turn_off' : 'turn_on', { entity_id: id }).catch(() => {}); return; }
       if (name === 'limit') return this._setLimit(Number(d.v));
+      if (name === 'amp') return this._setAmp(Number(d.v));
       if (name === 'smart') { const id = this._e('smart'); if (id && h.states[id]) M.toggle(h, id); return; }
       if (name === 'day') return this.setUI({ day: Number(d.v) });
       if (name === 'sp') return this.setUI({ sp: d.v, sd: null });
       if (name === 'fuel') { M.call(h, 'ki_drivstoff', 'hent_pris', {}).then(() => M.toast('Henter pumpepris …')).catch(() => {}); return; }
       return super.onAction(name, el, e);
+    }
+    _setAmp(step) {
+      const id = this._e('charge_current'), h = this.hass, st = id && h.states[id];
+      if (!st) return;
+      const max = Number(st.attributes.max) > 0 ? Number(st.attributes.max) : 32, min = st.attributes.min != null ? Number(st.attributes.min) : 0;
+      const base = this.ui.ampDraft != null ? this.ui.ampDraft : parseFloat(st.state);
+      const v = M.clamp(Math.round((isNaN(base) ? 16 : base) + step), min, max);
+      this.setUI({ ampDraft: v });
+      clearTimeout(this._ampT); clearTimeout(this._ampR);
+      // samle trykk i 700 ms før én kommando går til bilen
+      this._ampT = setTimeout(() => {
+        M.call(h, id.split('.')[0], 'set_value', { entity_id: id, value: v }).catch((e) => { this.setUI({ ampDraft: null }); M.toast && M.toast(kiT('Feil: ', 'Error: ') + ((e && e.message) || '')); });
+        this._ampR = setTimeout(() => this.setUI({ ampDraft: null }), 5000);
+      }, 700);
     }
     _setLimit(v) {
       const id = this._e('charge_limit'), h = this.hass;
@@ -1455,6 +1477,7 @@
         .lb{display:flex;gap:4px;flex:none}
         .lchip{min-width:38px;height:30px;padding:0 8px;border-radius:15px;background:var(--ki-surface-2, #404040);color:var(--ki-text, #fafafa);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
         .lchip.on{background:${ACC};color:var(--ki-on-accent, #3a3a3a)}
+        .lchip:disabled{opacity:.4}.lchip ha-icon{--mdc-icon-size:18px;display:block}
         /* nøkkeltall: ett kort (r24), 3 kolonner, celle padding 14/16, etikett 12 #979797, verdi 18/500 */
         .pane .card{box-shadow:none}
         .wrap>.trow{margin:4px 0}
