@@ -30,6 +30,20 @@ html::-webkit-scrollbar{display:none}
 #boot .bf svg{width:20px;height:22px;display:block}
 #boot i{width:22px;height:22px;border-radius:50%;background:conic-gradient(from 0deg,#b23a2a,#e8794a,#7a5ad6,#3fbf9a,#b23a2a);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),#000 calc(100% - 4px));animation:bootspin 1.4s linear infinite}
 @keyframes bootspin{to{transform:rotate(360deg)}}
+/* Fiks 70.58: oppstarten får litt sprett – merket «hopper» fra splash-bildet (samme plass/størrelse, så ingen hopp),
+   rutene i huset spretter etter hverandre, taket dumper ned, spinner og tekst glir inn. Bare transform/opacity (Fiks 67). */
+#boot .bl{animation:bootpop .95s cubic-bezier(.3,0,.2,1) .05s both;transform-origin:50% 60%}
+#boot .bl rect,#boot .bl path{transform-box:fill-box;transform-origin:50% 50%;animation:boottile .7s cubic-bezier(.34,1.56,.64,1) both}
+#boot .bl path{transform-origin:50% 100%;animation-name:bootroof;animation-delay:.18s}
+#boot .bl rect:nth-of-type(1){animation-delay:.28s}#boot .bl rect:nth-of-type(2){animation-delay:.36s}#boot .bl rect:nth-of-type(3){animation-delay:.44s}#boot .bl rect:nth-of-type(4){animation-delay:.52s}#boot .bl rect:nth-of-type(n+5){animation-delay:.6s}
+#boot>i,#boot>#bootT{animation:bootin .6s cubic-bezier(.34,1.56,.64,1) .55s both}
+#boot>#bootT{animation-delay:.65s}
+#boot.out{opacity:0}#boot.out .bl{transform:scale(1.12);opacity:0;transition:transform .45s cubic-bezier(.34,1.56,.64,1),opacity .35s ease;animation:none}
+@keyframes bootpop{0%{transform:scale(1)}25%{transform:scale(.9,.86)}55%{transform:scale(1.07,1.1) translateY(-6px)}75%{transform:scale(.98,.97) translateY(0)}100%{transform:scale(1)}}
+@keyframes boottile{0%{transform:scale(1)}40%{transform:scale(.82)}100%{transform:scale(1)}}
+@keyframes bootroof{0%{transform:translateY(0)}35%{transform:translateY(-14%)}100%{transform:translateY(0)}}
+@keyframes bootin{from{opacity:0;transform:translateY(10px) scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#boot .bl,#boot .bl rect,#boot .bl path{animation:none}#boot>i,#boot>#bootT{animation-duration:.01s}}
 #dash{opacity:0;transition:opacity .45s ease}#dash.on{opacity:1}
 </style>
 <script>
@@ -408,7 +422,7 @@ customElements.define('hui-card', class extends HTMLElement {
   };
   function push() { if (pend) return; pend = requestAnimationFrame(() => { pend = 0; hass = mk(); window.__H = hass; els.forEach((el) => { try { el.hass = hass; } catch (e) { console.error(e); } }); window.dispatchEvent(new Event('ki-hass')); const ns = popSig(hass); if (ns !== sig) { sig = ns; clearTimeout(regen); regen = setTimeout(addPops, 400); } }); }
   window.__kiPush = push;
-  const reveal = () => { root.classList.add('on'); boot.style.opacity = 0; setTimeout(() => boot.remove(), 460); };
+  const reveal = () => { root.classList.add('on'); boot.classList.add('out'); boot.style.opacity = 0; setTimeout(() => boot.remove(), 460); };
   (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise((q) => setTimeout(q, 1500))]) : Promise.resolve()).then(() => setTimeout(reveal, 350));
   window.parent && window.parent.postMessage({ kiReady: true, pops: stack.cards.filter((c) => c.card_type === 'pop-up').map((c) => ({ hash: c.hash, name: c.name })) }, '*');
   window.addEventListener('message', (e) => { if (e.data && typeof e.data.kiHash === 'string') location.hash = e.data.kiHash; });
