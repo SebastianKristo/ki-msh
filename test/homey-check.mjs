@@ -135,6 +135,13 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(S['sensor.sonarr_upcoming_media'] && S['sensor.sonarr_upcoming_media'].attributes.data[0].number === 'S01E02' && S['sensor.radarr_upcoming_media'].attributes.data[0].release_date === '2026-06-30',
     'Homey-tillegg: Sonarr/Radarr → sensor.*_upcoming_media med data (Kalender → Framover)', S['sensor.sonarr_upcoming_media']);
 }
+// Fiks 70.41 · iCal-kalendere fra Homey-tillegg → calendar.<navn>
+{
+  const R = RAW(), n = Date.now(), t = (h) => new Date(n + h * 36e5).toISOString();
+  R.tillegg = { opphold: [], kalender: { at: n, sonarr: null, radarr: null, ical: [{ id: 'k1', navn: 'Familie', farge: '#b5e28a', events: [{ uid: 'a', summary: 'Middag', start: t(-1), end: t(1), allDay: false }, { uid: 'b', summary: 'Ferie', start: '2026-07-01', end: '2026-07-08', allDay: true }] }] } };
+  const S = H.buildModel(R, {}).states, c = S['calendar.familie'];
+  ok(c && c.state === 'on' && c.attributes.message === 'Middag' && c.attributes.color === '#b5e28a' && c.attributes.homey_cal_id === 'k1', 'Homey-tillegg: iCal-kalender → calendar.familie (pågår nå = on)', c);
+}
 
 // Fiks 70.33 · UniFi Protect-ringeklokka: last_ring_at → binary_sensor.<kamera>_doorbell «on» i 30 s (ringebanneret)
 {
@@ -364,6 +371,12 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(await tab('framover'), 'Kalender → Framover-fanen finnes'); await page.waitForTimeout(900);
     const ft = await deep();
     ok(/The Last of Us/.test(ft) && /Dune/.test(ft), 'Kalender → Framover viser Sonarr/Radarr fra Homey-tillegg', ft.match(/.{0,80}Last of Us.{0,40}/));
+    const ev = await page.evaluate(() => window.__H.callApi('GET', 'calendars/calendar.familie?start=' + new Date(Date.now() - 864e5).toISOString() + '&end=' + new Date(Date.now() + 10 * 864e5).toISOString()).catch((e) => String(e)));
+    ok(Array.isArray(ev) && ev.length === 2 && ev[0].start.dateTime && ev[1].start.date, 'iCal: callApi calendars/calendar.familie gir hendelsene i HA-form', ev);
+    ok(await tab('kalender'), 'Kalender → Kalender-fanen finnes'); await page.waitForTimeout(1200);
+    const kt = await deep();
+    ok(/Familie/.test(kt) && /Fotballtrening|Julebord/.test(kt), 'Kalender → Kalender viser iCal-hendelser fra Homey-tillegg', kt.match(/.{0,60}(Fotball|Julebord).{0,40}/));
+    await page.screenshot({ path: join(root, 'docs', 'homey-kalender-ical.png') });
     await page.screenshot({ path: join(root, 'docs', 'homey-kalender-framover.png') });
     await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new Event('location-changed')); }); await page.waitForTimeout(600);
   }
@@ -478,6 +491,9 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     // Fiks 70.39: prosa – søppeltømming (og støvsuger/nedbør når de finnes) i standardsetningene
     const pr = await page.evaluate(() => (window.MSH.prosaDefault(window.__H, {}) || []).map((r) => r.id + ':' + r.src + ':' + r.pre + (r.post || '')));
     ok(pr.some((x) => /^p7:trash:Søppelet hentes om: Mat-, plast- og restavfall\.$/.test(x)), 'Prosa: søppeltømmingen med avfallstype', pr);
+    // Fiks 70.40: to setninger blir aldri én tekstnode («på. Det blir»), så engelsk oversettes
+    const ph = await page.evaluate(() => window.MSH.prosaHTML([{ pre: 'med', post: 'på.', hasChip: true }, { pre: 'Det blir', post: '.', hasChip: true }], () => '<b>x</b>'));
+    ok(!/på\.\s*Det blir/.test(ph) && /<span>Det blir<\/span>/.test(ph) && /<span>på\.?<\/span>|<span>på<\/span>/.test(ph), 'Prosa: hver setnings tekst i egen <span> (oversettes hver for seg)', ph);
     // Fiks 70.38: Zaptec-laderen og ladekostnad fra Homey-tillegg → Tesla-popupens felt
     const zl = await page.evaluate(() => {
       const S = window.__H.states, g = (id) => (S[id] || {}).state;
@@ -491,6 +507,22 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(zl.a.cost === 'sensor.ki_tesla_ladepris_estimat' && zl.a.last === 'sensor.ki_tesla_forrige_lading_kostnad' && zl.a.sm === 'sensor.ki_drivstoff_spart_denne_maneden' && zl.a.cev === 'sensor.ki_drivstoff_kostnad_per_mil_elbil' && zl.a.cd === 'sensor.ki_drivstoff_kostnad_per_mil_diesel' && zl.a.cp === 'sensor.ki_drivstoff_ladepris', 'Tesla-popupen finner ladepris og sparing', zl.a);
     const zsw = await page.evaluate(async () => { const r = []; const of = window.fetch; window.__puts = window.__puts || []; await window.__H.callService('switch', 'turn_off', { entity_id: 'switch.zaptec_go_charging' }).catch((e) => r.push(String(e))); return r; });
     ok(!zsw.length, 'Zaptec: stopp lading via evcharger_charging', zsw);
+    // Fiks 70.42 · Elbil mot dieselbil
+    const cmpS = await page.evaluate(() => { const s = window.__H.states['sensor.ki_drivstoff_sammenligning']; const a = window.MSH.teslaAuto ? window.MSH.teslaAuto(window.__H, {}) : {}; return s ? { st: s.state, bil: s.attributes.bil, r: s.attributes.rekkevidde, f: a.compare, dn: (window.__H.states['sensor.ki_drivstoff_kostnad_per_mil_diesel'] || { attributes: {} }).attributes.friendly_name } : null; });
+    ok(cmpS && cmpS.st === '15.51' && cmpS.bil === 'Audi A6 2.0 TDI (2011)' && cmpS.r.diesel_mil === 102 && cmpS.f === 'sensor.ki_drivstoff_sammenligning' && cmpS.dn === 'Audi A6 2.0 TDI (2011)', 'Elbil mot dieselbil: sensor.ki_drivstoff_sammenligning + Tesla-feltet compare', cmpS);
+    {
+      const tt = await page.evaluate(async () => {
+        const el = document.createElement('msh-tesla-card'); el.setConfig({ type: 'custom:msh-tesla-card' }); el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#282828;overflow:auto';
+        document.body.appendChild(el); el.hass = window.__H; await new Promise((r) => setTimeout(r, 600));
+        const b = el.shadowRoot && el.shadowRoot.querySelector('[data-act="tab"][data-v="sparing"]'); if (b) b.click(); await new Promise((r) => setTimeout(r, 900));
+        const c = el.shadowRoot && el.shadowRoot.querySelector('.cmp'); if (c) c.scrollIntoView(); window.__teslaEl = el;
+        return { hit: !!b, t: c ? c.textContent.replace(/\s+/g, ' ') : '' };
+      });
+      ok(tt.hit && /Elbil mot Audi A6/.test(tt.t) && /Rekkevidde/.test(tt.t) && /102 mil/.test(tt.t) && /Per mil hurtiglader/.test(tt.t) && /SSB/.test(tt.t), 'Tesla → Sparing viser «Elbil mot Audi A6» (rekkevidde, full, per mil, SSB)', tt);
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: join(root, 'docs', 'homey-tesla-diesel.png') });
+      await page.evaluate(() => { window.__teslaEl && window.__teslaEl.remove(); });
+    }
     const det = await page.evaluate(async () => {
       const lock = Object.keys(window.__H.states).find((id) => id.startsWith('light.'));
       const mi = window.__kiMore; if (!mi) return '';

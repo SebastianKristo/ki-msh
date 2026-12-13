@@ -223,7 +223,7 @@
     const L = Array.isArray(c.calendars) && c.calendars.length ? c.calendars.map((x) => (typeof x === 'string' ? { entity: x } : x)).filter((x) => x && x.entity)
       : M.all(h, 'calendar').filter((id) => !srcIds.has(id)).map((entity) => ({ entity }));
     const hid = new Set(c.calendars_hidden || []), col = c.calendar_colors || {};
-    return L.map((x, i) => ({ id: x.entity, name: x.name || M.name(h, x.entity), color: M.color(col[x.entity] || x.color, PAL[i % PAL.length]), hidden: hid.has(x.entity), exists: !!(h && h.states[x.entity]) }));
+    return L.map((x, i) => ({ id: x.entity, name: x.name || M.name(h, x.entity), color: M.color(col[x.entity] || x.color || (h && h.states[x.entity] && h.states[x.entity].attributes.color), PAL[i % PAL.length]), hidden: hid.has(x.entity), exists: !!(h && h.states[x.entity]) }));
   }
   M.kalenderCalendars = calsOf;
 
