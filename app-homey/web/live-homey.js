@@ -1664,7 +1664,7 @@ export async function connect(onChange, opts) {
   const loadTillegg = async () => {
     const alle = [{ ...auth, homeyId: auth.homeyId }, ...homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)];
     const opphold = [], fra = new Date(Date.now() - 40 * 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
-    let kal = null;
+    let kal = null, kFeil = null;
     await Promise.all(alle.map(async (h) => {
       if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000) return;
       try {
@@ -1677,9 +1677,11 @@ export async function connect(onChange, opts) {
       try {
         const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
         if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr) || (Array.isArray(k.ical) && k.ical.length))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
+        else if (k && typeof k === 'object' && !kFeil) kFeil = { feil: k.feil || null, homey: homeyLabel(h) }; // Sonarr/Radarr feilet – vises i diagnosen
       } catch (e) { /* neste Homey */ }
     }
     opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
+    raw.tilleggKalFeil = kal ? null : kFeil;
     const neste = opphold.length || kal ? { opphold, kalender: kal } : null;
     if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
   };
@@ -2295,7 +2297,7 @@ export async function connect(onChange, opts) {
         enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
         entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
       },
-      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
+      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
       feil: DLOG.slice(0, 40),
     };

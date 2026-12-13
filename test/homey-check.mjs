@@ -353,6 +353,10 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   ok(info.areas.includes('stue') && info.light === 'on', 'dashbordet kjører på Homey-data', info);
   console.log('    popups:', info.pops.join(' '));
   ok(['#stue', '#kjokken', '#soverom'].every((h) => info.pops.includes(h)), 'rom-popups genereres fra Homey-sonene', info.pops);
+  // Fiks 70.44: været (yr.no) og Homey-tillegg (hytta) kommer etter første bygging → popupene legges til etterpå
+  await page.waitForFunction(() => (window.__kiPops || []).includes('#vaer') && (window.__kiPops || []).includes('#kalender'), null, { timeout: 15000 }).catch(() => {});
+  const sene = await page.evaluate(() => ({ pops: window.__kiPops || [], vaerEl: !![...document.querySelectorAll('#dash > *')].find((el) => el.config && el.config.hash === '#vaer') }));
+  ok(sene.pops.includes('#vaer') && sene.pops.includes('#kalender') && sene.vaerEl, 'Vær- og Kalender-popupen legges til når yr.no og Homey-tillegg svarer etter oppstart', sene.pops);
   await page.evaluate(() => window.__H.callService('light', 'toggle', { entity_id: 'light.leselampe' }));
   await page.waitForTimeout(300);
   ok(puts.some((x) => x.p === 'manager/devices/device/d2/capability/onoff'), 'trykk i dashbordet → PUT capability mot Homey', puts);

@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+
+- **Fiks 70.44 · Vær- og Kalender-popupen på Homey:** dashbordet ble bygd én gang ved oppstart, før været fra yr.no og Homey-tillegg (hytta, Sonarr/Radarr, iCal) hadde svart – så popupene ble aldri laget. Runtime genererer nå strategien på nytt når nye domener/plattformer dukker opp og legger til popupene som mangler (uten ombygging). Feiler Sonarr/Radarr, vises feilen i diagnosen (`kalender_feil`).
+
 ## 1.13.15 · Vær på Homey 13
 
 - **Fiks 70.43 · Vær på Homey 13:** Homey 13 svarer 404 på `manager/geolocation/`, så appen fikk ingen posisjon og hentet aldri været fra yr.no (heller ikke sol opp/ned). Posisjonen hentes nå fra `manager/geolocation/option/location` (den gamle adressen som reserve), huskes per Homey, og `zone.home` fra HA-posisjon brukes hvis Homey ikke har noen. Diagnosen viser `vær: { posisjon, hentet }` og iCal-kalenderne fra Homey-tillegg.
