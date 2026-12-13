@@ -199,6 +199,7 @@ globalThis.fetch = async (url, init) => {
   if (p === 'manager/system/ping') return resp(200, null, { 'X-Homey-ID': 'abc123', 'X-Homey-Version': '12.4.0' });
   if (init.headers && init.headers.Authorization !== 'Bearer key-123') return resp(401, { error: 'unauthorized' });
   if ((init.method || 'GET') !== 'GET') return resp(200, {});
+  { const I = globalThis.__ins && globalThis.__ins(decodeURIComponent(p)); if (I) return resp(I.s, I.b); } // Fiks 70.53
   if (/^manager\/insights\/log\//.test(p)) return resp(200, { values: insightValues() });
   const f = API[u.pathname.replace(/^\/api\//, '')];
   return f ? resp(200, f()) : resp(404, { error: 'not found' });
@@ -282,6 +283,29 @@ const hh = hist['sensor.termostat_temperature'] || [];
 ok(hh.length >= 48 && hh[0].s && hh[0].lu > 1e9 && calls.some((c) => c.p.startsWith('manager/insights/log/homey:device:d3:measure_temperature/entry?resolution=last24Hours')), 'historikk fra Insights (komprimert HA-format)', { n: hh.length, ins: calls.filter((c) => /insights/.test(c.p)).map((c) => c.p) });
 const stat = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), statistic_ids: ['sensor.termostat_temperature'], period: 'hour' });
 ok((stat['sensor.termostat_temperature'] || []).length >= 20 && stat['sensor.termostat_temperature'][0].mean != null, 'statistikk per time fra Insights');
+{ // Fiks 70.53: strømmålerens energilogg finnes under en annen ID (Homeys loggliste), eller mangler → kWh fra effektloggen
+  const mEid = Object.keys(hass.entities).find((e) => hass.entities[e].device_id === 'han' && /imported/.test(e)) || Object.keys(hass.states).find((e) => /stromm.ler.*import/.test(e));
+  const steg = (n, f) => ({ values: Array.from({ length: n }, (_, i) => ({ t: new Date(Date.now() - (n - 1 - i) * 1800000).toISOString(), v: f(i) })) });
+  globalThis.__ins = (q) => {
+    if (q === 'manager/insights/log/') return { s: 200, b: { a: { id: 'homey:device:han:meter_power.imported:v2', ownerUri: 'homey:device:han', ownerId: 'meter_power.imported' } } };
+    if (q.startsWith('manager/insights/log/homey:device:han:meter_power.imported:v2/')) return { s: 200, b: steg(48, (i) => 45000 + i * 0.75) };
+    if (q.startsWith('manager/insights/log/homey:device:han:meter_power.imported/')) return { s: 404, b: { error: 'not found' } };
+    return null;
+  };
+  const s1 = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), statistic_ids: [mEid], period: 'hour', types: ['change'] });
+  const r1 = (s1[mEid] || []).filter((r) => r.change > 0);
+  ok(mEid && r1.length >= 20 && Math.abs(r1[5].change - 1.5) < 0.01, 'strømmåler: energiloggen slås opp i Homeys loggliste når «homey:device:<id>:<cap>» mangler (1,5 kWh/t)', { mEid, n: r1.length, r: r1[5] });
+  globalThis.__ins = (q) => {
+    if (q === 'manager/insights/log/') return { s: 200, b: {} };
+    if (q.startsWith('manager/insights/log/homey:device:han:meter_power')) return { s: 404, b: { error: 'not found' } };
+    if (q.startsWith('manager/insights/log/homey:device:han:measure_power/')) return { s: 200, b: steg(14, () => 2000) };
+    return null;
+  };
+  const s2 = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 6 * 36e5).toISOString(), statistic_ids: [mEid], period: 'hour', types: ['change'] });
+  const r2 = (s2[mEid] || []).filter((r) => r.change > 0);
+  ok(r2.length >= 4 && r2.slice(1, -1).every((r) => Math.abs(r.change - 2) < 0.05), 'strømmåler uten energilogg: kWh per time regnes fra effektloggen (2000 W → 2 kWh/t)', r2);
+  globalThis.__ins = null;
+}
 await hass.callWS({ type: 'frontend/set_user_data', key: 'ki_dashboard', value: { a: 1 } });
 const ud = await hass.callWS({ type: 'frontend/get_user_data', key: 'ki_dashboard' });
 let pushed = null; await hass.connection.subscribeMessage((x) => { pushed = x; }, { type: 'frontend/subscribe_user_data', key: 'ki_dashboard' });
@@ -327,6 +351,26 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   ok(lk.current().states['light.taklampe'] && au.token === 'key-123' && au.key === 'key-123' && !calls.some((c) => /delegation|users\/login/.test(c.p)) && calls.filter((c) => c.p !== 'manager/system/ping').every((c) => c.auth === 'Bearer key-123'), 'konto-Homey med API-nøkkel: nøkkelen er økta (apper kan endres), ingen konto-delegering', au);
   lk.close && lk.close();
   localStorage.setItem('ki-homey-auth', prev);
+}
+
+// Fiks 70.52 · Tesla: ladegrense og ladestrøm settes med Tesla-appens handlingskort (charge_limit / charge_current)
+{
+  const tc = (v) => ({ value: v, lastUpdated: new Date().toISOString() });
+  DEVICES.tbat = { id: 'tbat', name: 'Model Y Battery', zone: 'stue', class: 'other', driverId: 'homey:app:com.tesla.car:battery', available: true, ready: true,
+    capabilitiesObj: { measure_soc_level: tc(36), measure_charge_limit_soc: tc(80), measure_charge_current: tc(0), measure_charge_current_max: tc(16), charging_on: tc(false) } };
+  DEVICES.tbat.capabilities = Object.keys(DEVICES.tbat.capabilitiesObj);
+  try {
+    const lt = await H.connect(() => {}, { noSocket: true }), th = lt.current();
+    const cc = th.states['number.tesla_charge_current'];
+    ok(th.states['number.tesla_charge_limit'] && th.states['number.tesla_charge_limit'].state === '80' && cc && cc.attributes.max === 16 && cc.state === 'unknown', 'Tesla: number.tesla_charge_limit + number.tesla_charge_current (maks fra measure_charge_current_max)', cc);
+    reset(); await th.callService('number', 'set_value', { entity_id: 'number.tesla_charge_limit', value: 90 });
+    const fl = last().find((x) => /flowcardaction\/homey:app:com\.tesla\.car\/charge_limit\/run/.test(x.p));
+    ok(fl && fl.body.args.limit === 90 && fl.body.args.device.id === 'tbat', 'Tesla: ladegrense → handlingskortet charge_limit (limit 90, batteri-enheten)', last());
+    reset(); await th.callService('number', 'set_value', { entity_id: 'number.tesla_charge_current', value: 10 });
+    const fc = last().find((x) => /charge_current\/run/.test(x.p));
+    ok(fc && fc.body.args.current === 10 && lt.current().states['number.tesla_charge_current'].state === '10', 'Tesla: ladestrøm → handlingskortet charge_current (10 A), og verdien huskes', [last(), lt.current().states['number.tesla_charge_current']]);
+    lt.close && lt.close();
+  } finally { delete DEVICES.tbat; }
 }
 
 // Ende til ende: hele dashbordet (app-homey/www) mot den falske Homey-en
@@ -408,6 +452,20 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     console.log('    vær:', tapped, JSON.stringify(vs), await page.evaluate(() => { const o = []; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.matches && e.matches('[data-act="chip"]')) o.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return o.join(' | '); }));
     ok(tapped && vs.hash === '#vaer' && vs.card && vs.w > 300 && vs.h > 200 && vs.top < 844, 'værpillen i oppsummeringen åpner Vær-popupen med innhold', vs);
     await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); }); await page.waitForTimeout(800);
+  }
+  { // Fiks 70.50: prispillen åpner Strøm → Priser, wattpillen Strøm → Forbruk
+    const tapChip = (re) => page.evaluate((src) => { const R = new RegExp(src); let hit = null; const walk = (r) => { if (hit) return; r.querySelectorAll('*').forEach((e) => { if (hit) return; if (e.matches && e.matches('[data-act="chip"]') && R.test(e.textContent)) hit = e; else if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return hit ? hit.textContent.trim() : null; }, re);
+    const stromTab = () => page.evaluate(() => { let c = null; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-strom-card') c = e; if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return { hash: location.hash, tab: c && c._ui ? c._ui.tab : null, page: c && c._ui ? c._ui.page : null }; });
+    const close = () => page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    const pk = await tapChip('\\d\\s?kr\\b'); await page.waitForTimeout(1500); const ps = await stromTab();
+    ok(pk && ps.hash === '#strom' && ps.tab === 'Priser', 'prispillen i oppsummeringen åpner Strøm → Priser', { pk, ps });
+    await close(); await page.waitForTimeout(800);
+    const wk = await tapChip('\\d\\s?k?W\\b'); await page.waitForTimeout(1500); const ws = await stromTab();
+    ok(wk && ws.hash === '#strom' && ws.tab === 'Forbruk', 'wattpillen i oppsummeringen åpner Strøm → Forbruk', { wk, ws });
+    await close(); await page.waitForTimeout(800);
+    const pk2 = await tapChip('\\d\\s?kr\\b'); await page.waitForTimeout(1500); const ps2 = await stromTab();
+    ok(ps2.tab === 'Priser', 'prispillen etter wattpillen går tilbake til Priser', ps2);
+    await close(); await page.waitForTimeout(800);
   }
   await page.evaluate(() => window.__H.callService('light', 'toggle', { entity_id: 'light.leselampe' }));
   await page.waitForTimeout(300);

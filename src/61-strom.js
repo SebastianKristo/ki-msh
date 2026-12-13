@@ -67,6 +67,8 @@
   const ROLE_GROUPS = [['Toppkort', 'Trykk på delene i toppkortet åpner disse', ['effekt', 'spot', 'dag', 'norge', 'trinn', 'margin', 'bil']], ['Priser og forbruk', '', ['maned', 'spart', 'forbruk']], ['Inkludert i prisen', 'Brytere som styrer prisberegningen · hold inne for detaljer', ['tg_nettleie', 'tg_selskap', 'tg_stotte', 'tg_moms']]];
   const PAGES = { norgespris: ['Norgespris', 'mdi:piggy-bank-outline'], stromregning: ['Strømregning', 'mdi:receipt-text-outline'], innstillinger: ['Strøminnstillinger', 'mdi:tune'] };
   const PAGE_HASH = { '#norgespris': 'norgespris', '#stromregning': 'stromregning', '#strømregning': 'stromregning', '#strominnstillinger': 'innstillinger' };
+  // Fiks 70.50: fanene som hash (prosaens pris → Priser, effekt → Forbruk) – åpner #strom på den fanen
+  const TAB_HASH = { '#strom-priser': 'Priser', '#strom-forbruk': 'Forbruk', '#strom-kurser': 'Kurser' };
   // «Hva koster det nå»: [id, ikon, tekst, kWh] (typiske forbruk, ikke målinger)
   const EXALL = [['dusj', 'mdi:shower', 'Dusj, 10 min', 5], ['vask', 'mdi:washing-machine', 'Klesvask, 40 °C', 1], ['oppvask', 'mdi:dishwasher', 'Oppvaskmaskin', 1.2], ['bil', 'mdi:car-electric', 'Lade bil 0–100 %', 85.2], ['ovn', 'mdi:stove', 'Steke i ovn, 1 t', 2], ['tork', 'mdi:tumble-dryer', 'Tørketrommel', 3.5], ['tv', 'mdi:television', 'TV, 1 time', 0.1], ['pizza', 'mdi:pizza', 'Pizzaovn, 20 min', 0.44], ['laptop', 'mdi:laptop', 'Lade laptop, 1 t', 0.05], ['vvb', 'mdi:water-boiler', 'Varmtvannsbereder', 9.3], ['panel', 'mdi:radiator', 'Panelovn, 1 time', 1], ['stov', 'mdi:robot-vacuum', 'Støvsuger, 30 min', 0.3], ['2kwh', 'mdi:lightning-bolt', 'Kostnad for 2 kWh', 2]];
   const EXDEF = ['dusj', 'vask', 'oppvask', 'bil', 'ovn'];
@@ -157,7 +159,7 @@
   M.popupNeeds[HASH] = (hass) => M.stromHas(hass);
   // #norgespris / #stromregning / #strominnstillinger → undersidene i #strom (aldri egne popups)
   M.HASH_ALIAS = M.HASH_ALIAS || {};
-  Object.keys(PAGE_HASH).forEach((h) => { M.HASH_ALIAS[h] = HASH; });
+  Object.keys(PAGE_HASH).concat(Object.keys(TAB_HASH)).forEach((h) => { M.HASH_ALIAS[h] = HASH; });
 
   /* ------------------------------------------------------------ pris */
   function priceOf(card) {
@@ -436,7 +438,7 @@
     static get settleOnOpen() { return true; }
     onOpen() {
       const pg = M.__stromPage;
-      if (pg && Date.now() - pg.t < 8000) { M.__stromPage = null; this._ui.page = pg.page; }
+      if (pg && Date.now() - pg.t < 8000) { M.__stromPage = null; if (pg.page) this._ui.page = pg.page; if (pg.tab) { this._ui.page = null; this.setUI({ tab: pg.tab, selH: null }); } } // Fiks 70.50: etter startfanen
       this._wSnap = null;
       this._ent = false; clearTimeout(this._entT);
       if (!this._settling) { if (M.energiPrefs) M.energiPrefs(this.hass); this._load(); }
@@ -1213,10 +1215,10 @@
     return found;
   };
   M.stromRedirect = function () {
-    const hh = decodeURIComponent(location.hash || ''), page = PAGE_HASH[hh];
-    if (!page || popupAt(hh)) return false; // egen popup under den gamle hashen vinner
-    M.__stromPage = { page, t: Date.now() };
-    (M.liveCards ? [...M.liveCards.values()].flatMap((s) => [...s]) : []).forEach((card) => { if (card.localName === 'msh-strom-card' && card._ui) { card._ui.page = page; card.update(); } });
+    const hh = decodeURIComponent(location.hash || ''), page = PAGE_HASH[hh], tab = TAB_HASH[hh];
+    if ((!page && !tab) || popupAt(hh)) return false; // egen popup under den gamle hashen vinner
+    M.__stromPage = { page, tab, t: Date.now() };
+    (M.liveCards ? [...M.liveCards.values()].flatMap((s) => [...s]) : []).forEach((card) => { if (card.localName === 'msh-strom-card' && card._ui) { if (page) card._ui.page = page; if (tab) { card._ui.page = null; card._ui.tab = tab; } card.update(); } });
     try {
       const old = location.href;
       history.replaceState(history.state, '', location.pathname + location.search + HASH);

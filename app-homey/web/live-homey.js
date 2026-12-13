@@ -1085,7 +1085,14 @@ export function buildModel(raw, ids, now) {
       T('switch.tesla_charge_port', 'charging_port', onf('charging_port'), { n: 'ladeport', a: { icon: 'mdi:ev-plug-type2' } });
       T('binary_sensor.tesla_charge_cable', 'charging_port_cable', V('charging_port_cable') && !/^(<invalid>|none|null|)$/i.test(String(V('charging_port_cable'))) ? 'on' : 'off', { n: 'ladekabel', a: { device_class: 'plug', kabel: V('charging_port_cable') } });
       T('switch.tesla_charging', 'charging_on', onf('charging_on'), { n: 'lading', a: { icon: 'mdi:ev-station' } });
-      T('number.tesla_charge_limit', 'measure_charge_limit_soc', num('measure_charge_limit_soc'), { n: 'ladegrense', a: { unit_of_measurement: '%', min: 50, max: 100, step: 1, mode: 'slider' } });
+      T('number.tesla_charge_limit', 'measure_charge_limit_soc', num('measure_charge_limit_soc'), { n: 'ladegrense', a: { unit_of_measurement: '%', min: 50, max: 100, step: 1, mode: 'slider' } }, { flow: 'charge_limit', arg: 'limit' });
+      // Fiks 70.52: ladestrøm (A) – settes med Tesla-appens handlingskort «Sett ladestrøm» (charge_current, 0–32 A). Verdien er
+      // målt strøm mens den lader, ellers den du sist valgte her (appen har ingen capability for ønsket strøm).
+      if (capDev.measure_charge_current) {
+        const ma = Number(V('measure_charge_current')), mx = Number(V('measure_charge_current_max')), sv = (raw.teslaAmp || {})[capDev.measure_charge_current.id];
+        const av = ma > 0 ? ma : sv != null ? sv : null;
+        T('number.tesla_charge_current', 'measure_charge_current', av == null ? 'unknown' : String(Math.round(av)), { n: 'ladestrøm', a: { unit_of_measurement: 'A', device_class: 'current', min: 0, max: mx > 0 ? mx : 32, step: 1, mode: 'box', icon: 'mdi:current-ac' } }, { flow: 'charge_current', arg: 'current' });
+      }
       T('sensor.tesla_time_to_full', 'measure_charge_minutes_to_full_charge', num('measure_charge_minutes_to_full_charge'), { n: 'tid til full', a: { unit_of_measurement: 'min', device_class: 'duration' } });
       // Lås som bryter (på = ULÅST, som HA-Tesla-brua og Tesla-popupens lock_inverted) – ikke lock.*, så husets lås-fliser/-lister ikke tar bilen
       // Fiks 70.37: Homeys standard «locked» (true = låst) går foran car_doors_locked; verdien tolkes også som tekst/tall
@@ -1575,6 +1582,8 @@ export async function connect(onChange, opts) {
   }
   const ids = lsGet(IDS_KEY, {});
   const raw = { url, devices: {}, zones: {}, flows: {}, advflows: {}, folders: {}, users: {}, variables: {}, weather: null, geo: null };
+  // Fiks 70.52: sist valgte ladestrøm per Tesla (Tesla-appen har ingen capability for ønsket strøm, bare målt)
+  try { raw.teslaAmp = JSON.parse(localStorage.getItem('ki-tesla-amp') || '{}') || {}; } catch (e) { raw.teslaAmp = {}; }
   const forecast = { hourly: [], daily: [] };
   const opt = (p) => call('GET', p).catch((e) => { if (e instanceof InvalidAuth) throw e; return null; });
 
@@ -1661,14 +1670,42 @@ export async function connect(onChange, opts) {
   // Insights → HA-historikk
   const logFor = (eid) => { const ix = model.index[eid]; if (!ix || (ix.kind !== 'device' && ix.kind !== 'tesla') || !ix.cap) return null; return 'homey:device:' + ix.id + ':' + ix.cap; };
   const ICACHE = new Map();
+  // Fiks 70.53: finnes ikke loggen under «homey:device:<id>:<cap>» (eller gir ingen punkter), slås den opp i Homeys loggliste
+  // (id/ownerUri/ownerId varierer mellom Homey-versjoner og apper) – lista mellomlagres i 10 min
+  let LOGS = null, LOGS_T = 0;
+  const logList = async () => {
+    if (LOGS && Date.now() - LOGS_T < 6e5) return LOGS;
+    try { LOGS = vals(await call('GET', 'manager/insights/log/') || {}); } catch (e) { LOGS = LOGS || []; }
+    LOGS_T = Date.now(); return LOGS;
+  };
+  const ISTAT = {}; // diagnose: entitet → { logg, punkter, feil, oppslag }
   const insights = async (eid, start) => {
     const id = logFor(eid); if (!id) return [];
     const res = resolutionFor(start), key = id + '|' + res, c = ICACHE.get(key);
     if (c && Date.now() - c.t < 3e5) return c.v;
-    let v = [];
-    try { const r = await call('GET', 'manager/insights/log/' + encodeURIComponent(id) + '/entry?resolution=' + res); v = (r && r.values) || []; } catch (e) { v = []; }
+    const get = async (lid) => { const r = await call('GET', 'manager/insights/log/' + encodeURIComponent(lid) + '/entry?resolution=' + res); return ((r && r.values) || []).filter((p) => p && p.v != null); };
+    let v = [], feil = null, brukt = id;
+    try { v = await get(id); } catch (e) { feil = String((e && e.message) || e).slice(0, 80); }
+    if (!v.length) {
+      const ix = model.index[eid], uri = 'homey:device:' + ix.id;
+      const L = (await logList()).filter((l) => l && l.id !== id && (l.ownerUri === uri || l.uri === uri || String(l.id || '').startsWith(uri + ':')) && (l.ownerId === ix.cap || String(l.id || '').endsWith(':' + ix.cap)));
+      for (const l of L) { try { const w = await get(l.id); if (w.length) { v = w; brukt = l.id; break; } } catch (e) { feil = feil || String((e && e.message) || e).slice(0, 80); } }
+    }
+    ISTAT[eid] = { logg: brukt, oppløsning: res, punkter: v.length, feil: v.length ? null : feil };
     ICACHE.set(key, { t: Date.now(), v });
     return v;
+  };
+  // Fiks 70.53: målere uten egen energilogg (meter_power) → kWh regnet fra effektloggen (measure_power, W) på samme enhet
+  const powerAsMeter = async (eid, start) => {
+    const ix = model.index[eid]; if (!ix || ix.kind !== 'device' || !/^meter_power/.test(ix.cap || '')) return [];
+    const pe = Object.keys(model.index).find((e) => { const x = model.index[e]; return x && x.kind === 'device' && x.id === ix.id && x.cap === 'measure_power'; });
+    if (!pe) return [];
+    const P = (await insights(pe, start)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).sort((a, b) => a.t - b.t);
+    if (P.length < 2) return [];
+    let kwh = 0; const out = [{ t: P[0].t, v: 0 }];
+    for (let i = 1; i < P.length; i++) { const dt = (P[i].t - P[i - 1].t) / 36e5; if (dt > 0 && dt < 7) kwh += Math.max(0, (P[i].v + P[i - 1].v) / 2) * dt / 1000; out.push({ t: P[i].t, v: kwh }); }
+    ISTAT[eid] = { ...(ISTAT[eid] || {}), fra_effekt: pe, punkter_effekt: P.length };
+    return out;
   };
   const history = async (m) => {
     const start = new Date(m.start_time).valueOf(), end = m.end_time ? new Date(m.end_time).valueOf() : Date.now();
@@ -1700,10 +1737,12 @@ export async function connect(onChange, opts) {
     const start = new Date(m.start_time).valueOf(), end = m.end_time ? new Date(m.end_time).valueOf() : Date.now(), step = PERIOD[m.period] || PERIOD.hour;
     const out = {};
     await Promise.all((m.statistic_ids || []).map(async (eid) => {
-      const pts = (await insights(eid, start)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).filter((p) => p.t >= start && p.t <= end);
+      let pts = (await insights(eid, start)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).filter((p) => p.t >= start && p.t <= end);
+      let fraEffekt = false;
+      if (pts.length < 2) { const q = (await powerAsMeter(eid, start)).filter((p) => p.t >= start && p.t <= end); if (q.length >= 2) { pts = q; fraEffekt = true; } }
       if (!pts.length) return;
       const dly = !!(model.index[eid] && model.index[eid].daily); // Fiks 70.24: daglig kjøring = endring i kilometerstanden per periode
-      const meter = dly || (model.states[eid] && model.states[eid].attributes.state_class) === 'total_increasing';
+      const meter = fraEffekt || dly || (model.states[eid] && model.states[eid].attributes.state_class) === 'total_increasing';
       const B = new Map();
       pts.forEach((p) => { const k = Math.floor(p.t / step) * step; if (!B.has(k)) B.set(k, []); B.get(k).push(p.v); });
       let prevLast = null;
@@ -1734,6 +1773,17 @@ export async function connect(onChange, opts) {
     if (d && d.capabilitiesObj && d.capabilitiesObj[cap]) { d.capabilitiesObj[cap] = { ...d.capabilitiesObj[cap], value, lastUpdated: new Date().toISOString() }; changed(); }
     await R.call('PUT', 'manager/devices/device/' + devId + '/capability/' + cap, { value });
     setTimeout(loadTeslaRemote, 2500);
+  };
+  // Fiks 70.52: Tesla-appens handlingskort (flowkort uten flow) på batteri-enheten – lokalt eller på Homeyen bilen ligger på
+  const teslaFlow = async (ix, id, args) => {
+    const R = ix.remote && raw.teslaRemote && raw.teslaRemote.homeyId === ix.remote ? raw.teslaRemote : null;
+    const d = (R ? R.devices : raw.devices)[ix.id]; if (!d) return;
+    const uri = 'homey:app:' + (appOf(d) || 'com.tesla.car');
+    const all = { device: { id: d.id, name: d.name }, ...args }, C = R ? R.call : call;
+    try { await C('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(uri) + '/' + encodeURIComponent(id) + '/run', { args: all }); }
+    catch (e) { await C('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(uri) + '/' + encodeURIComponent(uri + ':' + id) + '/run', { args: all }); }
+    if (ix.cap && d.capabilitiesObj && d.capabilitiesObj[ix.cap] && ix.flow === 'charge_limit') { d.capabilitiesObj[ix.cap] = { ...d.capabilitiesObj[ix.cap], value: args.limit }; changed(); }
+    if (R) setTimeout(loadTeslaRemote, 2500);
   };
   // Fiks 70.35 · Homey-tillegg på alle lagrede Homeyer: opphold hvert 10. min, kalenderen fra den første som har
   // Sonarr/Radarr satt opp. Mangler appen (404) på en Homey, spørres den ikke igjen på 30 min.
@@ -1935,7 +1985,14 @@ export async function connect(onChange, opts) {
     }
     // Tesla (com.tesla.car): skrivbare capabilities direkte (lås, sentry, frunk/bagasje, ladeport, lading, defrost, vinduer, klima)
     if (ix.kind === 'tesla') {
-      if (dom === 'number') { const e = new Error(typeof window !== 'undefined' && window.kiT ? window.kiT('Ladegrensen endres i Tesla-appen', 'The charge limit is changed in the Tesla app') : 'Ladegrensen endres i Tesla-appen'); e.code = 'not_supported'; throw e; }
+      // Fiks 70.52: ladegrense/ladestrøm er ikke skrivbare capabilities – Tesla-appens handlingskort (charge_limit / charge_current)
+      if (dom === 'number') {
+        if (!ix.flow || svc !== 'set_value' || sd.value == null) return;
+        const v = Math.round(Number(sd.value));
+        await teslaFlow(ix, ix.flow, { [ix.arg]: v });
+        if (ix.flow === 'charge_current') { raw.teslaAmp = { ...(raw.teslaAmp || {}), [ix.id]: v }; try { localStorage.setItem('ki-tesla-amp', JSON.stringify(raw.teslaAmp)); } catch (e) {} rebuild(); onChange && onChange(); }
+        return;
+      }
       if (dom === 'climate') {
         const pool = ix.remote && raw.teslaRemote ? vals(raw.teslaRemote.devices) : Object.values(raw.devices);
         const ck = (x, k) => Object.keys((x && x.capabilitiesObj) || {}).find((c) => capKey(c) === k);
@@ -2425,6 +2482,7 @@ export async function connect(onChange, opts) {
       },
       tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null) },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
+      energi: (() => { try { const g = energyPrefs().energy_sources[0]; const gid = g && g.flow_from[0].stat_energy_from; return { strømnett: gid, statistikk: gid ? ISTAT[gid] || 'ikke hentet ennå' : null }; } catch (e) { return { feil: String(e) }; } })(),
       personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
     };

@@ -251,13 +251,15 @@
     const row = (id, pre, src, post, extra) => out.push({ id, pre, src, fmt: '{v}', post, icon: '', color: 'hvit', cop: 'alltid', ...(extra || {}) });
     if (S.weather) row('p1', 'Ute er det', 'weather', '.', nav('#vaer'));
     const P = secP || !!S.price, W = !!S.watt, L = !!S.lights;
-    const pr = (post) => { if (!secP) row('p2', 'Strømmen koster', 'price', post, { icon: 'dot' }); };
-    if (P && W && L) { pr(''); row('p3', 'og vi bruker', 'watt', ''); row('p4', 'med', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); }
-    else if (P && W) { pr(''); row('p3', 'og vi bruker', 'watt', '.'); }
+    // Fiks 70.50: prisen åpner Strøm → Priser, effekten Strøm → Forbruk (når Strøm-popupen finnes)
+    const navP = stromTab('#strom-priser') ? nav('#strom-priser') : {}, navW = stromTab('#strom-forbruk') ? nav('#strom-forbruk') : {};
+    const pr = (post) => { if (!secP) row('p2', 'Strømmen koster', 'price', post, { icon: 'dot', ...navP }); };
+    if (P && W && L) { pr(''); row('p3', 'og vi bruker', 'watt', '', navW); row('p4', 'med', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); }
+    else if (P && W) { pr(''); row('p3', 'og vi bruker', 'watt', '.', navW); }
     else if (P && L) { if (secP) row('p4', 'og vi har', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); else { pr('.'); row('p4', 'Vi har', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); } }
-    else if (W && L) { row('p3', 'Vi bruker', 'watt', ''); row('p4', 'med', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); }
+    else if (W && L) { row('p3', 'Vi bruker', 'watt', '', navW); row('p4', 'med', 'lights', 'på.', { icon: '✨', ...nav('#lys') }); }
     else if (P) pr('.');
-    else if (W) row('p3', 'Vi bruker', 'watt', '.');
+    else if (W) row('p3', 'Vi bruker', 'watt', '.', navW);
     else if (L) row('p4', 'Vi har', 'lights', 'på.', { icon: '✨', ...nav('#lys') });
     if (S.events) row('p5', 'Vi har', 'events', 'i dag.', { icon: '⏰', ...nav('#kalender') });
     // Fiks 70.39: nedbør, søppeltømming (hele uka) og støvsugeren
@@ -386,6 +388,8 @@
     return [x.slice(0, m.index), x.slice(m.index + m[0].length)];
   }
   const tapNav = (path) => (path ? { action: 'navigate', navigation_path: String(path) } : null);
+  // Fiks 70.50: Strøm-fanen som hash (#strom-priser/-forbruk/-kurser, 61-strom.js) – bare når Strøm-popupen lages
+  const stromTab = (hash) => { const h = M.lastHass; return h && M.popupNeeds && M.popupNeeds['#strom'] && M.popupNeeds['#strom'](h) ? hash : ''; };
 
   /* ---- KI Planter (v1.4.0): steder fra entitetsregisteret (platform ki_planter) eller attributtet integrasjon */
   function plantSteder(h) {
@@ -498,7 +502,7 @@
       active.pris = true;
       const st = rd(PR.entity), v = st && M.isNum(st.state) ? Number(st.state) : null;
       const lvl = v == null ? null : v > (Number(c.price_high) || 1.5) ? C.red : v > (Number(c.price_mid) || 1.1) ? C.yellow : C.green;
-      item('pris', 0, { ...PR, chip: v == null ? '–' : `${nb(v, PR.desimaler != null ? Number(PR.desimaler) : 2)} ${PR.enhet || 'kr'}`, dot: lvl, id: PR.entity, act: tapNav(PR.path) || { action: 'more-info', entity: PR.entity } });
+      item('pris', 0, { ...PR, chip: v == null ? '–' : `${nb(v, PR.desimaler != null ? Number(PR.desimaler) : 2)} ${PR.enhet || 'kr'}`, dot: lvl, id: PR.entity, act: tapNav(PR.path) || tapNav(stromTab('#strom-priser')) || { action: 'more-info', entity: PR.entity } });
     }
     // bursdag
     const BD = secOf(c, 'bursdag');
