@@ -403,6 +403,18 @@ export function vacVal(k, v, units) {
   const h = k.used ? Math.max(0, VAC_LIFE[k.part] - toH) : toH;
   return [Math.round(h * 10) / 10, 'h'];
 }
+// Fiks 70.59: Ajax Security (com.ajax.security) – huben er alarmpanelet; tilstand fra homealarm_state eller appens
+// sikkerhetsmodus-capability, styring via hubens flowkort (Arm i borte-modus / nattmodus / Deaktiver)
+const AJAX_APP = /^com\.ajax\.security$/i;
+const AJAX_MODE = /security_?mode|arm(ed|ing)?_?(state|mode|status)|alarm_?mode|night_?mode|sikkerhetsmodus/i;
+export const isAjaxHub = (d) => !!d && AJAX_APP.test(appOf(d)) && (Object.keys(d.capabilitiesObj || {}).includes('homealarm_state') || (d.capabilities || []).includes('homealarm_state')
+  || /hub/i.test(String(d.driverId || '') + ' ' + String(d.driverUri || '')) || Object.keys(d.capabilitiesObj || {}).some((c) => AJAX_MODE.test(c)));
+// Ajax-modus (tekst/enum fra appen) → HA-tilstand
+export const ajaxState = (x) => { const t = String(x == null ? '' : x).toLowerCase(); if (!t) return null;
+  if (/trigger|alarm(?![ _]?mode)|utl[øo]st/.test(t) && !/disarm|armed|night/.test(t)) return 'triggered';
+  if (/disarm|deaktiv|^av$|^off$|unarm|ikke/.test(t)) return 'disarmed';
+  if (/night|natt|partial|delvis|home|hjemme|perimeter|stay/.test(t)) return 'armed_night';
+  if (/\barm|away|borte|aktiv|^on$|^p[åa]$/.test(t)) return 'armed_away'; return null; };
 const APPLE_APP = /basmilius\.apple/i; // Apple TV & HomePod (com.basmilius.apple)
 const UNIFI_APP = /unifiprotect|ubnt/i; // UniFi Protect (com.ubnt.unifiprotect)
 // Kameraer i personvern-modus: { <enhets-id>: forrige opptaksmodus } (lokalt på enheten – appen har ingen slik tilstand)
@@ -428,6 +440,7 @@ export function primaryDomain(d) {
   if (has('windowcoverings_set') || has('windowcoverings_state') || has('garagedoor_closed') || has('windowcoverings_closed')) return 'cover';
   if (has('locked')) return 'lock';
   if (has('homealarm_state')) return 'alarm_control_panel';
+  if (isAjaxHub(d)) return 'alarm_control_panel'; // Fiks 70.59
   if (has('vacuumcleaner_state') || c === 'vacuumcleaner') return 'vacuum';
   if (ROBOROCK_APP.test(appOf(d)) && (has('onoff') || caps.some((x) => /state|status|clean|dock/i.test(x)))) return 'vacuum'; // Fiks 70.21: Roborock-appen
   // Fiks 70.57: Apple TV/HomePod fra Apple-appen er alltid mediaspillere (også uten speaker_playing), og settopbox/tv uten
@@ -667,9 +680,11 @@ export function buildModel(raw, ids, now) {
       } else if (dom === 'lock') {
         st = v('locked') ? 'locked' : 'unlocked'; a.supported_features = 0; pcaps = ['locked'];
       } else if (dom === 'alarm_control_panel') {
-        st = { armed: 'armed_away', partially_armed: 'armed_home', disarmed: 'disarmed' }[v('homealarm_state')] || 'disarmed';
+        const ajax = AJAX_APP.test(appOf(d)), amode = ajax && !has('homealarm_state') ? Object.keys(co).filter((k) => AJAX_MODE.test(k) && v(k) != null && typeof v(k) !== 'boolean').sort((x, y) => (/security|arm/i.test(y) ? 1 : 0) - (/security|arm/i.test(x) ? 1 : 0))[0] : null;
+        st = amode ? ajaxState(v(amode)) || 'unknown' : { armed: 'armed_away', partially_armed: ajax ? 'armed_night' : 'armed_home', disarmed: 'disarmed' }[v('homealarm_state')] || 'disarmed';
         if (v('alarm_generic') === true) st = 'triggered';
-        Object.assign(a, { code_arm_required: false, code_format: null, supported_features: 1 | 2 | 4 }); pcaps = ['homealarm_state'];
+        Object.assign(a, { code_arm_required: false, code_format: null, supported_features: ajax ? 2 | 4 : 1 | 2 | 4 }); pcaps = ['homealarm_state'].concat(amode ? [amode] : []);
+        if (ajax) Object.assign(a, { kilde: 'ajax', ...(amode ? { ajax_modus: v(amode) } : {}) });
       } else if (dom === 'vacuum') {
         // Fiks 70.21: Roborock-appen kan melde status i en egen capability (f.eks. «…_state»/«…_status») – les den når
         // vacuumcleaner_state mangler, og oversett vanlige ord (rengjør/lader/dokket/pause/feil) til HA-tilstander
@@ -1845,6 +1860,29 @@ export async function connect(onChange, opts) {
     setTimeout(loadTeslaRemote, 2500);
   };
   // Fiks 70.52: Tesla-appens handlingskort (flowkort uten flow) på batteri-enheten – lokalt eller på Homeyen bilen ligger på
+  // Fiks 70.59 · Ajax Security: hubens flowkort – «Arm in away mode», «Arm in night mode», «Disarm the alarm», «Disarm night
+  // mode» (ikke force/gruppe). Kortlista hentes én gang (10 min). Returnerer true når et kort ble kjørt.
+  let ajaxCards = null, ajaxT = 0;
+  const AJAX_RX = {
+    away: (t) => /\barm/.test(t) && /away|borte/.test(t) && !/force|tving|night|natt|group|gruppe|disarm|deaktiv/.test(t),
+    night: (t) => /\barm/.test(t) && /night|natt/.test(t) && !/force|tving|group|gruppe|disarm|deaktiv/.test(t),
+    disarm: (t) => /disarm|deaktiver/.test(t) && !/night|natt|group|gruppe/.test(t),
+    disarm_night: (t) => /disarm|deaktiver/.test(t) && /night|natt/.test(t) && !/group|gruppe/.test(t),
+  };
+  const ajaxFlow = async (d, kind) => {
+    try {
+      if (!ajaxCards || Date.now() - ajaxT > 10 * 60000) { ajaxCards = vals(await call('GET', 'manager/flow/flowcardaction/') || {}); ajaxT = Date.now(); }
+      const uri = 'homey:app:' + appOf(d), duri = 'homey:device:' + d.id;
+      const T = (c) => (String(c.id || '') + ' ' + txt(c.title) + ' ' + txt(c.titleFormatted)).toLowerCase().replace(/_/g, ' ');
+      const mine = ajaxCards.filter((c) => c && [c.ownerUri, c.uri].some((u) => u === uri || u === duri) && !(c.args || []).some((x) => x && x.type !== 'device' && x.required !== false));
+      const pick = (k) => mine.find((c) => AJAX_RX[k](T(c)));
+      const c = pick(kind) || (kind === 'disarm_night' ? pick('disarm') : null);
+      if (!c) { dlog('ajax', 'fant ikke flowkort for ' + kind); return false; }
+      const dv = (c.args || []).find((x) => x && x.type === 'device'), args = dv ? { [dv.name]: { id: d.id, name: d.name } } : {};
+      await call('POST', 'manager/flow/flowcardaction/' + encodeURIComponent(c.uri || uri) + '/' + encodeURIComponent(c.id) + '/run', { args });
+      return true;
+    } catch (e) { dlog('ajax', String((e && e.message) || e)); return false; }
+  };
   const teslaFlow = async (ix, id, args) => {
     const R = ix.remote && raw.teslaRemote && raw.teslaRemote.homeyId === ix.remote ? raw.teslaRemote : null;
     const d = (R ? R.devices : raw.devices)[ix.id]; if (!d) return;
@@ -2195,6 +2233,8 @@ export async function connect(onChange, opts) {
       if (svc === 'lock' || svc === 'unlock' || svc === 'open') W.push(['locked', svc === 'lock']);
     } else if (dom === 'alarm_control_panel') {
       const m = { alarm_arm_away: 'armed', alarm_arm_home: 'partially_armed', alarm_arm_night: 'partially_armed', alarm_arm_vacation: 'armed', alarm_arm_custom_bypass: 'partially_armed', alarm_disarm: 'disarmed' }[svc];
+      // Fiks 70.59: Ajax-huben styres med appens egne flowkort (homealarm_state kan være skrivebeskyttet der)
+      if (m && AJAX_APP.test(appOf(d)) && (await ajaxFlow(d, m === 'armed' ? 'away' : m === 'disarmed' ? (s.state === 'armed_night' ? 'disarm_night' : 'disarm') : 'night'))) return;
       if (m) W.push(['homealarm_state', m]);
     } else if (dom === 'vacuum') {
       const VR = raw.vacRooms && raw.vacRooms[ix.id];
@@ -2553,6 +2593,7 @@ export async function connect(onChange, opts) {
         status_hentet: !!raw.alarmStatus,
         modus: raw.alarmStatus ? raw.alarmStatus.mode : null,
         feil: raw.alarmErr || null,
+        ajax: devs.filter(isAjaxHub).map((d) => ({ navn: d.name, driver: d.driverId || d.driverUri || '', caps: Object.keys(d.capabilitiesObj || {}).map((c) => c + '=' + String((d.capabilitiesObj[c] || {}).value).slice(0, 30)) })), // Fiks 70.59
         panel: Object.keys(st).filter((e) => e.startsWith('alarm_control_panel.')).map((e) => ({ id: e, tilstand: st[e].state, kilde: st[e].attributes && st[e].attributes.kilde, mangler: st[e].attributes && st[e].attributes.mangler })),
       },
       kamera: {

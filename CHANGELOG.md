@@ -2,6 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.24 · Ajax Security som alarm
+- **Homey · Alarm (Ajax):** Ajax Security-appen (`com.ajax.security`) støttes – huben blir alarmpanelet (Av / Borte / Natt), tilstanden leses fra `homealarm_state` eller appens sikkerhetsmodus, og armering/deaktivering går via hubens egne flowkort («Arm in away mode», «Arm in night mode», «Disarm the alarm», «Disarm night mode» – ikke force/gruppe). Sikkerhet-kortet velger Ajax-huben etter Hjemmealarm-appen. Diagnosen viser Ajax-huben.
+
 ## 1.13.23 · Apple TV i Media, albumbilde og sprett i oppstarten
 - **Homey · Media (Apple TV):** enheter fra Apple-appen (`com.basmilius.apple`) blir alltid mediaspillere – også uten `speaker_playing`/`onoff` – og `settopbox`/`tv` med volum/fjernkontroll faller ikke lenger bort. Apple TV står først i TV-fanen. Diagnosen viser mediaenhetene (app, klasse, entitet).
 - **Homey · Media (albumbilde):** omslaget hentes fra enhetens Homey-bilde også når det bare har `imageId` (Squeezebox/LMS m.fl.), og URL-en får låten som versjon så bildet byttes når låten bytter.

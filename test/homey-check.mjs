@@ -401,6 +401,38 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   localStorage.removeItem('ki-tillegg-cache:abc123');
 }
 
+// Fiks 70.59 · Ajax Security (com.ajax.security): huben → alarm_control_panel, styres med hubens flowkort
+{
+  const tc = (v) => ({ value: v, lastUpdated: new Date().toISOString() });
+  DEVICES.ajax = { id: 'ajax', name: 'Ajax Hub 2', zone: 'gang', class: 'homealarm', driverId: 'homey:app:com.ajax.security:hub', available: true, ready: true,
+    capabilitiesObj: { security_mode: tc('Disarmed'), alarm_generic: tc(false) } };
+  DEVICES.ajax.capabilities = Object.keys(DEVICES.ajax.capabilitiesObj);
+  DEVICES.ajaxm = { id: 'ajaxm', name: 'Ajax MotionProtect', zone: 'gang', class: 'sensor', driverId: 'homey:app:com.ajax.security:motion', available: true, ready: true, capabilitiesObj: { alarm_motion: tc(false) } };
+  DEVICES.ajaxm.capabilities = ['alarm_motion'];
+  const old = API['manager/flow/flowcardaction/'];
+  const dev = [{ name: 'device', type: 'device' }], U = 'homey:app:com.ajax.security';
+  API['manager/flow/flowcardaction/'] = () => ({
+    a1: { id: 'arm_away', uri: U, title: { en: 'Arm in away mode' }, args: dev }, a2: { id: 'force_arm_away', uri: U, title: { en: 'Force arm in away mode' }, args: dev },
+    a3: { id: 'arm_night', uri: U, title: { en: 'Arm in night mode' }, args: dev }, a4: { id: 'disarm', uri: U, title: { en: 'Disarm the alarm' }, args: dev },
+    a5: { id: 'disarm_night', uri: U, title: { en: 'Disarm night mode' }, args: dev }, a6: { id: 'arm_group', uri: U, title: { en: 'Arm group' }, args: [...dev, { name: 'group', type: 'autocomplete' }] } });
+  try {
+    const la = await H.connect(() => {}, { noSocket: true }), ah = la.current();
+    const pid = Object.keys(ah.states).find((e) => e.startsWith('alarm_control_panel.') && (ah.states[e].attributes || {}).kilde === 'ajax');
+    const ps = pid && ah.states[pid];
+    ok(ps && ps.state === 'disarmed' && ps.attributes.supported_features === 6, 'Ajax: huben → alarm_control_panel (kilde ajax, Av, borte + natt)', ps);
+    ok(!Object.keys(ah.states).some((e) => e.startsWith('alarm_control_panel.') && ah.entities[e] && ah.entities[e].device_id === 'ajaxm'), 'Ajax: bevegelsessensoren blir ikke et alarmpanel');
+    reset(); await ah.callService('alarm_control_panel', 'alarm_arm_away', { entity_id: pid });
+    const r1 = last().find((x) => /flowcardaction\/homey(:|%3A)app(:|%3A)com\.ajax\.security\/arm_away\/run/.test(x.p));
+    ok(r1 && r1.body.args.device.id === 'ajax', 'Ajax: Borte → «Arm in away mode» (ikke force)', last());
+    reset(); await ah.callService('alarm_control_panel', 'alarm_arm_night', { entity_id: pid });
+    ok(last().some((x) => /\/arm_night\/run/.test(x.p)), 'Ajax: Natt → «Arm in night mode»', last());
+    reset(); await ah.callService('alarm_control_panel', 'alarm_disarm', { entity_id: pid });
+    ok(last().some((x) => /\/disarm\/run/.test(x.p)), 'Ajax: Av → «Disarm the alarm»', last());
+    ok(H.ajaxState('Night mode') === 'armed_night' && H.ajaxState('ARMED') === 'armed_away' && H.ajaxState('disarmed') === 'disarmed', 'Ajax: modus-tekst → HA-tilstand');
+    la.close && la.close();
+  } finally { delete DEVICES.ajax; delete DEVICES.ajaxm; API['manager/flow/flowcardaction/'] = old; }
+}
+
 // Fiks 70.52 · Tesla: ladegrense og ladestrøm settes med Tesla-appens handlingskort (charge_limit / charge_current)
 {
   const tc = (v) => ({ value: v, lastUpdated: new Date().toISOString() });
