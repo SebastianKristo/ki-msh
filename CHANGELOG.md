@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.21 · Historikk fra Homey Insights og raskere Kalender-pille
 - **Homey · historikk fra Insights virker:** appen spurte Homey om historikk på feil adresse (`/log/<logg-id>/entry`); Homey vil ha `/log/<enhet>/<logg-id>/entry` (eldre Homeyer: `/log/<enhet>/<capability>/entry`). Formen som virker huskes. Strøm-grafen og Norgespris-siden får timeforbruk, og grafer og historikk ellers i appen (Tesla daglig kjøring, rom) får data. Diagnosen viser formen (`insights_form`).
 - **Kalender-pillen kommer raskere:** Homey-tillegg hentes straks appen starter (før etter 3,5 s), kalenderen samtidig med oppholdene og først fra Homeyen som hadde den sist. Får ikke hele svaret plass i mellomlageret, lagres det uten lange felt (`tillegg_mellomlager` i diagnosen).
 
