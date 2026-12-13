@@ -1692,6 +1692,8 @@ export async function connect(onChange, opts) {
   // Fiks 70.35 · Homey-tillegg på alle lagrede Homeyer: opphold hvert 10. min, kalenderen fra den første som har
   // Sonarr/Radarr satt opp. Mangler appen (404) på en Homey, spørres den ikke igjen på 30 min.
   const TILLEGG = 'no.kristo.nattmodus', tMiss = {}, tSess = {};
+  // Fiks 70.47: 404 kan bety at Homey-tillegg starter på nytt (oppdatering) – prøv igjen om 2 min, ikke 30
+  const T_RETRY = 2 * 60000;
   const tCall = async (h, path) => {
     if (h.homeyId === auth.homeyId) return call('GET', path);
     let S = tSess[h.homeyId];
@@ -1730,14 +1732,14 @@ export async function connect(onChange, opts) {
     const opphold = [], fra = new Date(Date.now() - 40 * 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
     let kal = null, kFeil = null;
     await Promise.all(alle.map(async (h) => {
-      if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000) return;
+      if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < T_RETRY) return;
       try {
         const d = await tCall(h, 'app/' + TILLEGG + '/opphold');
         if (d && d.integrasjon) opphold.push({ homeyId: h.homeyId, navn: homeyLabel(h), egen: h.homeyId === auth.homeyId, data: d });
       } catch (e) { tMiss[h.homeyId] = Date.now(); }
     }));
     for (const h of alle) {
-      if (kal || (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000)) continue;
+      if (kal || (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < T_RETRY)) continue;
       try {
         const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
         if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr) || (Array.isArray(k.ical) && k.ical.length))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
@@ -1750,10 +1752,10 @@ export async function connect(onChange, opts) {
     if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
   };
 
-  // Fiks 70.46: enhetsforbruk fra denne Homeyens Homey-tillegg (1.5.0), hvert minutt. Eldre versjon (404) → prøv igjen om 30 min.
+  // Fiks 70.46: enhetsforbruk fra denne Homeyens Homey-tillegg (1.5.0), hvert minutt. 404 (eldre versjon/omstart) → prøv igjen om 2 min.
   let fMiss = 0;
   const loadForbruk = async () => {
-    if (fMiss && Date.now() - fMiss < 30 * 60000) return;
+    if (fMiss && Date.now() - fMiss < T_RETRY) return;
     try {
       const f = await call('GET', 'app/' + TILLEGG + '/forbruk');
       if (f && Array.isArray(f.enheter)) { raw.forbruk = f; changed(); }
@@ -1762,7 +1764,7 @@ export async function connect(onChange, opts) {
 
   // Fiks 70.37: status (nattmodus + privatmodus) fra denne Homeyens Homey-tillegg, hvert minutt
   const loadTilleggStatus = async () => {
-    if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < 30 * 60000 && !raw.tilleggStatus) return;
+    if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < T_RETRY && !raw.tilleggStatus) return;
     try {
       const d = await call('GET', 'app/' + TILLEGG + '/status');
       const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, lading: d.lading } : null;
@@ -2375,7 +2377,7 @@ export async function connect(onChange, opts) {
         enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
         entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
       },
-      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
+      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null) },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
       personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
@@ -2414,6 +2416,9 @@ export async function connect(onChange, opts) {
   setTimeout(loadForbruk, 3000); setInterval(() => { if (!document.hidden) loadForbruk(); }, 60000);
   setTimeout(loadTilleggStatus, 2000); setInterval(loadTilleggStatus, 60000); setTimeout(loadUtelysStatus, 2500); setInterval(loadUtelysStatus, 5 * 60000); setTimeout(loadVacRooms, 4000); setInterval(loadVacRooms, 30 * 60000);
   setInterval(() => { if (!document.hidden) loadTillegg(); }, 10 * 60000);
+  // Fiks 70.47: mangler noe fra Homey-tillegg → prøv hvert 2. min, og straks når appen kommer fram igjen
+  setInterval(() => { if (!document.hidden && (!raw.tillegg || !raw.tillegg.kalender || Object.keys(tMiss).some((id) => Date.now() - tMiss[id] >= T_RETRY))) loadTillegg(); }, T_RETRY);
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { setTimeout(loadTillegg, 1200); setTimeout(loadForbruk, 1500); } });
   setTimeout(loadTeslaDag, 4000);
   setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);
 

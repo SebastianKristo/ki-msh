@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+
+- **Fiks 70.47 · Homey-tillegg prøver igjen etter 2 min:** svarer Homey-tillegg 404 (f.eks. mens appen starter på nytt etter en oppdatering), prøver KI MSH igjen etter 2 min og når appen kommer fram igjen – ikke først etter 30 min. Gjelder opphold, kalender, status og enhetsforbruk. Diagnosen viser `forbruk`.
+
 ## 1.13.16 · Vær- og Kalender-popup, stedsprikk og enhetsforbruk på Homey
 
 - **Fiks 70.46 · Strøm-popupen på Homey fra Homey-tillegg 1.5.0 (enhetsforbruk):** live-homey henter `GET /forbruk` hvert minutt og lager de samme sensorene som ki_enhetsforbruk i HA (`sensor.<enhet>_energy_daily|_monthly|_yearly`, `sensor.um_daily_cost_<enhet>`/`um_monthly_cost_<enhet>` + `_norgespris`), husets måned/år (søsken til «Forbruk i dag») og Kurser-treet (`sensor.ki_enhetsforbruk_kurser`: Kategorier + Kurser, ellers Rom). Strøm → Kurser bruker treet når kortet ikke har egne kurser. `energy/get_prefs` svarer med hovedmåleren som strømnett og enhetene med måler som enhetsforbruk, så grafen og Energi-popupen virker.
