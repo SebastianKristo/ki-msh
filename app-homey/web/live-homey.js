@@ -377,6 +377,32 @@ const KI_SETT = [
 const kiT2 = (no, en) => (typeof window !== 'undefined' && window.kiT ? window.kiT(no, en) : no);
 const ZAPTEC_APP = /^com\.zaptec$/; // Fiks 70.38: Zaptec-laderen (Go, Go 2, Home, Pro)
 const ROBOROCK_APP = /roborock/i; // be.functor.roborock (og andre Roborock-apper)
+// Fiks 70.56: Info/vedlikehold for støvsugeren – appens egne capabilities (navn varierer mellom apper/versjoner) får
+// HA-Roborock-navnene som kortet finner selv: sensor.<robot>_total_cleaning_area/_time/_count og _<del>_time_left (timer).
+// «Brukt»-tellere (work time/used) blir «igjen» = levetid − brukt. Prosent lar kortet regne om med levetiden.
+export const VAC_LIFE = { main_brush: 300, side_brush: 200, filter: 150, sensor: 30 };
+export function vacKey(c, title) {
+  const t = (String(c) + ' ' + String(title || '')).toLowerCase().replace(/[^a-z0-9æøå²]+/g, ' ');
+  const used = /\b(work|used|brukt|worked)\b/.test(t);
+  const part = /main brush|mainbrush|hoved ?b[øo]rste|roller|rull/.test(t) ? 'main_brush' : /side brush|sidebrush|side ?b[øo]rste/.test(t) ? 'side_brush'
+    : /filter/.test(t) ? 'filter' : /sensor|dirty/.test(t) && !/battery|batteri/.test(t) ? 'sensor' : null;
+  if (part) return { key: part + '_time_left', part, used };
+  if (/area|areal|m2|m²/.test(t) && !/zone|sone|current|last|siste|naa|nå/.test(t)) return { key: 'total_cleaning_area' };
+  if (/count|antall|times|ganger|records/.test(t) && /clean|reng|vask|total/.test(t)) return { key: 'total_cleaning_count' };
+  if (/time|duration|tid|varighet/.test(t) && /total|clean|reng|vask/.test(t) && !/left|remain|igjen|current|last|siste/.test(t)) return { key: 'total_cleaning_time' };
+  return null;
+}
+// Verdi + enhet i kortets form. Uten enhet: store tall er sekunder (areal: mm²/cm²)
+export function vacVal(k, v, units) {
+  let u = String(units || '').trim();
+  if (k.key === 'total_cleaning_area') { if (!u || /mm/.test(u)) { if (v > 1e6) v = v / 1e6; else if (v > 1e5) v = v / 1e4; } return [Math.round(v * 10) / 10, 'm²']; }
+  if (k.key === 'total_cleaning_count') return [v, u || undefined];
+  if (/^%$/.test(u)) return [v, '%'];
+  const uu = u.toLowerCase(), toH = /^(s|sec|sek|seconds?)$/.test(uu) || (!uu && v > 2000) ? v / 3600 : /^(m|min|minutes?|minutter)$/.test(uu) ? v / 60 : /^(d|days?|dager)$/.test(uu) ? v * 24 : v;
+  if (k.key === 'total_cleaning_time') return [Math.round(toH * 60), 'min'];
+  const h = k.used ? Math.max(0, VAC_LIFE[k.part] - toH) : toH;
+  return [Math.round(h * 10) / 10, 'h'];
+}
 const APPLE_APP = /basmilius\.apple/i; // Apple TV & HomePod (com.basmilius.apple)
 const UNIFI_APP = /unifiprotect|ubnt/i; // UniFi Protect (com.ubnt.unifiprotect)
 // Kameraer i personvern-modus: { <enhets-id>: forrige opptaksmodus } (lokalt på enheten – appen har ingen slik tilstand)
@@ -594,7 +620,7 @@ export function buildModel(raw, ids, now) {
     const reg = { device_id: d.id, area_id: area };
     const dom = primaryDomain(d);
     const S = (state) => (unavail ? 'unavailable' : state);
-    let pcaps = [];
+    let pcaps = [], vobj = ds; // vobj: støvsugerens objekt-ID (Fiks 70.56)
     if (dom) {
       const a = { friendly_name: dn }; let st = 'unknown';
       if (dom === 'light') {
@@ -670,6 +696,7 @@ export function buildModel(raw, ids, now) {
         st = co.button && co.button.lastUpdated ? iso(co.button.lastUpdated) : 'unknown'; pcaps = ['button'];
       }
       const eid = A.get('d:' + d.id, dom + '.' + ds);
+      if (dom === 'vacuum') vobj = eid.split('.')[1];
       // 70.22: Apple TV/HomePod fra com.basmilius.apple → platform apple_tv (Media velger Apple TV som standard-TV og
       // Apple-fjernkontrollen), og Apple TV får remote.<navn> (send_command → appens remote_*-knapper)
       const apple = dom === 'media_player' && APPLE_APP.test(appOf(d));
@@ -724,6 +751,13 @@ export function buildModel(raw, ids, now) {
           else { a.device_class = 'enum'; a.options = cap.values.map((x) => String(lab(x.id))); }
           a.homey_values = cap.values.map((x) => x.id);
         } else { dom2 = 'sensor'; st = val == null ? 'unknown' : typeof val === 'object' ? JSON.stringify(val) : String(val); }
+        // Fiks 70.56: støvsugerens info/vedlikehold → HA-Roborock-navn (kortet finner dem uten oppsett)
+        const vk = dom === 'vacuum' && dom2 === 'sensor' && typeof val === 'number' ? vacKey(c, cap.title) : null;
+        if (vk && !states['sensor.' + vobj + '_' + vk.key]) {
+          const [vv, vu] = vacVal(vk, val, cap.units);
+          put(A.get('v:' + d.id + ':' + vk.key, 'sensor.' + vobj + '_' + vk.key), { state: S(String(vv)), attributes: { friendly_name: fname, ...(vu ? { unit_of_measurement: vu } : {}), state_class: vk.key === 'total_cleaning_area' || vk.key === 'total_cleaning_count' || vk.key === 'total_cleaning_time' ? 'total_increasing' : 'measurement', homey_cap: c, homey_units: cap.units || null, homey_value: val }, last_changed: when, last_updated: when }, { ...ent, entity_category: 'diagnostic' }, { kind: 'device', id: d.id, cap: c, dom: 'sensor', generic: true });
+          return;
+        }
         const eid = A.get('d:' + d.id + ':' + c, dom2 + '.' + (ki ? 'ki_energi_' + key : ds + '_' + slug(c)));
         put(eid, { state: S(st.length > 255 ? st.slice(0, 252) + '…' : st), attributes: a, last_changed: when, last_updated: when }, { ...ent, ...kreg }, { kind: 'device', id: d.id, cap: c, dom: dom2, generic: true });
       }
@@ -2519,6 +2553,7 @@ export async function connect(onChange, opts) {
       },
       tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null) },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
+      støvsuger: devs.filter((d) => primaryDomain(d) === 'vacuum').map((d) => ({ navn: d.name, app: appOf(d), caps: Object.keys(d.capabilitiesObj || {}).map((c) => { const x = d.capabilitiesObj[c] || {}; return { id: c, tittel: x.title || null, enhet: x.units || null, verdi: typeof x.value === 'string' ? x.value.slice(0, 40) : x.value }; }) })),
       insights_form: INS_FORM,
       tillegg_mellomlager: TC_STAT,
       energi: (() => { try { const g = energyPrefs().energy_sources[0]; const gid = g && g.flow_from[0].stat_energy_from; return { strømnett: gid, statistikk: gid ? ISTAT[gid] || 'ikke hentet ennå' : null }; } catch (e) { return { feil: String(e) }; } })(),

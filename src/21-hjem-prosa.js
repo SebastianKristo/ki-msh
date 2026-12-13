@@ -262,9 +262,9 @@
     else if (W) row('p3', 'Vi bruker', 'watt', '.', navW);
     else if (L) row('p4', 'Vi har', 'lights', 'på.', { icon: '✨', ...nav('#lys') });
     if (S.events) row('p5', 'Vi har', 'events', 'i dag.', { icon: '⏰', ...nav('#kalender') });
-    // Fiks 70.39: nedbør, søppeltømming (hele uka) og støvsugeren
+    // Fiks 70.39: nedbør og støvsugeren
     if (S.rain) row('p6', 'Det blir', 'rain', '.', { icon: '☔', ...nav('#vaer') });
-    if (S.trash && S.trash[1] != null && S.trash[1] >= 0 && S.trash[1] <= 7) row('p7', S.trash[1] >= 2 ? 'Søppelet hentes om' : 'Søppelet hentes', 'trash', S.trash_types ? ': ' + S.trash_types + '.' : '.', { icon: '🗑️', ...nav('#soppel') });
+    // Fiks 70.56: søppeltømming er fjernet fra den automatiske prosaen (kilden «Søppel» kan fortsatt legges til i editoren)
     if (S.vacuum) row('p8', 'Støvsugeren', 'vacuum', '.', { icon: '🧹', ...nav(M.hjemVac ? M.hjemVac.hash(S.vacuum[3]) : '#stovsuger') });
     return out;
   }
@@ -525,8 +525,8 @@
     const SX = sections(h, c, rd);
     // Fiks 18.1: lagrede setninger renses for vær/pris når seksjonen er aktiv (én kilde per type)
     // Fiks 70.39: lagret prosa får de nye automatiske setningene (nedbør, søppel, støvsuger) med mindre de er slått av (prose_ekstra: false)
-    const ekstra = (L) => (c.prose_ekstra === false ? L : [...L, ...defaultProse(h, c, SX.active).filter((r) => /^p[678]$/.test(r.id) && !L.some((x) => x && (x.id === r.id || x.src === r.src)))]);
-    const rows = Array.isArray(c.prose) ? ekstra(cleanProse(c.prose, SX.active)) : defaultProse(h, c, SX.active);
+    const ekstra = (L) => (c.prose_ekstra === false ? L : [...L, ...defaultProse(h, c, SX.active).filter((r) => /^p[68]$/.test(r.id) && !L.some((x) => x && (x.id === r.id || x.src === r.src)))]);
+    const rows = Array.isArray(c.prose) ? ekstra(cleanProse(c.prose, SX.active).filter((r) => !(r && r.id === 'p7' && r.src === 'trash'))) : defaultProse(h, c, SX.active); // Fiks 70.56: auto-søppelsetningen er fjernet
     // Verdi for en kilde. Faste kilder kan pekes til en annen entitet (ent_override / cent); «Egendefinert» bruker ent.
     const valFor = (src, ov) => {
       if (src === 'custom') return getS(ov) || null;
