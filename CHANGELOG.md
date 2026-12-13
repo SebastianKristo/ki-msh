@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.20 · Kalender straks, Kalender = Sonarr/Radarr og hytta, Vær-statuslinje og Tesla daglig kjøring
 - **Kalender-pillen er der med en gang:** Homey-appen husker siste svar fra Homey-tillegg (kalendere, Sonarr/Radarr, hyttebesøk) per Homey på enheten. Pillen og Kalender-popupen vises da straks appen starter, og oppdateres når Homey svarer. Mellomlageret er gyldig i ett døgn.
 - **Kalender på Homey = Sonarr/Radarr og hyttebesøk:** Kalender-popupen viser bare fanene Hytta og Framover. Kalender, Bursdager og Posten er skjult til de slås på i Tilpass → Faner.
 - **Vær i fullskjerm på iPhone:** statuslinja får himmelens øverste farge mens fullskjerm-Vær er åpen. Før ble den en mørk stripe over værbildet.
