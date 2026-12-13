@@ -90,6 +90,25 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(!Object.keys(SN).some((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id) && !/^(switch\.nattmodus|sensor\.(nattmodus_|homey_))/.test(e)), 'ingen generiske dubletter for app-enhetene', Object.keys(SN).filter((e) => mn.entities[e] && ['nm', 'ns'].includes(mn.entities[e].device_id)));
 }
 
+// Fiks 70.56 · Roborock-appen: info/vedlikehold → HA-Roborock-navn som støvsugerkortet finner selv
+{
+  const R = RAW(), cap = (value, units, title) => ({ value, units, title, lastUpdated: '2026-06-21T11:00:00Z' });
+  R.devices.rr = { id: 'rr', name: 'Sir Sweeps A Lot', zone: R.devices.d1.zone, class: 'vacuumcleaner', driverId: 'homey:app:be.functor.roborock:s7', available: true, ready: true,
+    capabilitiesObj: { onoff: { value: false, setable: true }, vacuumcleaner_state: cap('docked'), measure_battery: cap(100, '%'),
+      main_brush_life: cap(70, '%', 'Main brush'), side_brush_work_time: cap(180000, 's', 'Side brush work time'), filter_left: cap(42, 'h', 'Filter'), sensor_dirty_left: cap(12, 'h', 'Sensor dirty'),
+      total_clean_area: cap(2531400000, null, 'Total clean area'), total_clean_time: cap(675000, 's', 'Total clean time'), total_clean_count: cap(212, null, 'Total clean count') } };
+  Object.values(R.devices).forEach((d) => { if (!d.capabilities) d.capabilities = Object.keys(d.capabilitiesObj || {}); });
+  const SV = H.buildModel(R, {}, new Date('2026-06-21T12:00:00Z')).states, g = (k) => SV['sensor.sir_sweeps_a_lot_' + k] || {};
+  ok(SV['vacuum.sir_sweeps_a_lot'], 'Roborock → vacuum.sir_sweeps_a_lot', Object.keys(SV).filter((e) => /sweeps/.test(e)));
+  ok(g('total_cleaning_area').state === '2531.4' && g('total_cleaning_area').attributes.unit_of_measurement === 'm²', 'areal (mm²) → total_cleaning_area m²', g('total_cleaning_area'));
+  ok(g('total_cleaning_time').state === '11250' && g('total_cleaning_time').attributes.unit_of_measurement === 'min', 'tid (s) → total_cleaning_time min', g('total_cleaning_time'));
+  ok(g('total_cleaning_count').state === '212', 'antall → total_cleaning_count', g('total_cleaning_count'));
+  ok(g('main_brush_time_left').state === '70' && g('main_brush_time_left').attributes.unit_of_measurement === '%', 'hovedbørste % beholdes (kortet regner om)', g('main_brush_time_left'));
+  ok(g('side_brush_time_left').state === '150' && g('side_brush_time_left').attributes.unit_of_measurement === 'h', 'sidebørste brukt 50 t → 150 t igjen', g('side_brush_time_left'));
+  ok(g('filter_time_left').state === '42' && g('sensor_time_left').state === '12', 'filter/sensor timer igjen', [g('filter_time_left'), g('sensor_time_left')]);
+  ok(!Object.keys(SV).some((e) => /sweeps_a_lot_(main_brush_life|total_clean_area)$/.test(e)), 'ingen generiske dubletter', Object.keys(SV).filter((e) => /sweeps/.test(e)));
+}
+
 // Fiks 70.26 · KI Energi-appens varslingsvalg (husinnstillinger.varsler) → input_boolean.ki_varsel_* (Innstillinger → Strøm)
 {
   const R = RAW(); R.kiHusInnst = { varsler: { helg: false } };
@@ -633,9 +652,9 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(kb.res === 0.8 && kb.ig === 2.345, 'Klima: reservert_kw og budsjett.igjen fra /motor', kb);
     ok(Array.isArray(kb.pr) && kb.pr.length === 24 && kb.pr[new Date().getHours()] != null, 'Strømpris: 24 timer på plass (time = indeks)', kb.pr);
     ok(kb.sop === '2,Mat-, plast- og restavfall', 'Søppeltømming fra Homey-tillegg → sensor.neste_tomming', kb.sop);
-    // Fiks 70.39: prosa – søppeltømming (og støvsuger/nedbør når de finnes) i standardsetningene
+    // Fiks 70.56: prosa – søppeltømming er fjernet fra standardsetningene
     const pr = await page.evaluate(() => (window.MSH.prosaDefault(window.__H, {}) || []).map((r) => r.id + ':' + r.src + ':' + r.pre + (r.post || '')));
-    ok(pr.some((x) => /^p7:trash:Søppelet hentes om: Mat-, plast- og restavfall\.$/.test(x)), 'Prosa: søppeltømmingen med avfallstype', pr);
+    ok(!pr.some((x) => /^p7:|:trash:/.test(x)), 'Prosa: søppeltømmingen er ikke med i standardsetningene (Fiks 70.56)', pr);
     // Fiks 70.40: to setninger blir aldri én tekstnode («på. Det blir»), så engelsk oversettes
     const ph = await page.evaluate(() => window.MSH.prosaHTML([{ pre: 'med', post: 'på.', hasChip: true }, { pre: 'Det blir', post: '.', hasChip: true }], () => '<b>x</b>'));
     ok(!/på\.\s*Det blir/.test(ph) && /<span>Det blir<\/span>/.test(ph) && /<span>på\.?<\/span>|<span>på<\/span>/.test(ph), 'Prosa: hver setnings tekst i egen <span> (oversettes hver for seg)', ph);

@@ -214,7 +214,9 @@
   const partHidden = (c, t) => new Set(((c.section_hidden || {})[t]) || []);
 
   /* ------------------------------------------------------------ tolkning av verdier */
-  const hoursOf = (st) => { if (!st || M.unavailable(st)) return null; const v = Number(st.state); if (isNaN(v)) return null; const u = String(st.attributes.unit_of_measurement || 'h').toLowerCase(); return u === 's' ? v / 3600 : u === 'min' ? v / 60 : u === 'd' ? v * 24 : v; };
+  // Fiks 70.56: «%» igjen (Roborock-appen i Homey m.fl.) regnes om med delens levetid (Roborocks egne tall)
+  const LIFE_H = { main_brush: 300, side_brush: 200, filter: 150, sensor: 30 };
+  const hoursOf = (st, k) => { if (!st || M.unavailable(st)) return null; const v = Number(st.state); if (isNaN(v)) return null; const u = String(st.attributes.unit_of_measurement || 'h').toLowerCase(); if (u === '%') return LIFE_H[k] ? (v / 100) * LIFE_H[k] : null; return u === 's' ? v / 3600 : u === 'min' ? v / 60 : u === 'd' ? v * 24 : v; };
   // «HH:MM» / «H:MM:SS» / tall med enhet → minutter
   function minutesOf(st) {
     if (!st || M.unavailable(st)) return null;
@@ -781,7 +783,7 @@
       }
       if (P.includes('vedlikehold')) {
         const rows = PARTS_V.map(([k, label, icon]) => {
-          const id = m.E[k], hrs = hoursOf(this.s(id)), low = hrs != null && hrs <= LOW_H, rb = m.E['reset_' + k];
+          const id = m.E[k], hrs = hoursOf(this.s(id), k), low = hrs != null && hrs <= LOW_H, rb = m.E['reset_' + k];
           const pct = hrs != null ? M.clamp(hrs / 300, 0, 1) * 100 : 0;
           return `<div class="vrow ${low ? 'low' : ''}" ${id ? `data-ent="${esc(id)}"` : ''}><span class="vi">${M.icon(icon, 20)}</span><span class="grow"><b>${esc(label)}</b><span class="num">${hrs != null ? Math.round(hrs) + ' timer igjen' : '–'}</span><span class="vb"><i style="width:${pct.toFixed(1)}%"></i></span></span>
             ${low && rb && h.states[rb] ? `<button class="rs press" data-act="reset" data-id="${esc(rb)}">Nullstill</button>` : ''}</div>`;
