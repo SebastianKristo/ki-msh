@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.17 · Tesla-lås, Vær og Kalender i «Mer», Homey-tillegg prøver igjen
 
 - **Fiks 70.47 · Tesla-lås viste motsatt tilstand (Homey):** Tesla-appen setter `car_doors_locked` = ikke låst (true = ulåst). Låseknappen og tilstanden i Tesla-popupen følger nå det, begge veier.
 - **Fiks 70.47 · Vær og Kalender i «Mer»:** når popupene finnes, ligger de i navbarens «Mer» – før nådde man Kalender bare via pillen «hendelser i dag».
