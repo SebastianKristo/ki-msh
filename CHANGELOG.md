@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.18 · Kalender i oppsummeringen og søppel fra Min Renovasjon
+
+- **Fiks 70.49 · Søppel fra Min Renovasjon (Homey):** Tømmekalender-enheten i Norkart-appen (`no.norkart.renovasjon`) gir en dato per avfallstype. Den blir `sensor.avfall_<type>` med `days_to_pickup`/`raw_date` (Søppel-kortet og -popupen) og `sensor.neste_tomming` (Hjem og oppsummeringen). Går foran Homey-tilleggets egne intervaller.
+- **Fiks 70.48 · Kalender i oppsummeringen:** «Vi har … hendelser i dag» teller nå også Sonarr-episoder og Radarr-filmer som kommer i dag (f.eks. fra Homey-tillegg), og vises selv uten `calendar.*`. Kalendere som dukker opp etter oppstart (Homey) hentes straks i stedet for å vise «– hendelser» i 15 min.
+
 ## 1.13.17 · Tesla-lås, Vær og Kalender i «Mer», Homey-tillegg prøver igjen
 
 - **Fiks 70.47 · Tesla-lås viste motsatt tilstand (Homey):** Tesla-appen setter `car_doors_locked` = ikke låst (true = ulåst). Låseknappen og tilstanden i Tesla-popupen følger nå det, begge veier.
