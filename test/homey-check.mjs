@@ -272,6 +272,21 @@ let fc = null; await hass.connection.subscribeMessage((x) => { fc = x; }, { type
 await new Promise((r) => setTimeout(r, 50));
 ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'weather.home fra met.no + timesprognose via subscribe_forecast');
 
+// Fiks 70.46 · Enhetsforbruk fra Homey-tillegg 1.5.0 → sensorer, Kurser-treet, måned/år og Energi-oppsettet (grafen)
+{
+  for (let i = 0; i < 40 && !live.current().states['sensor.ki_enhetsforbruk_kurser']; i++) await new Promise((r) => setTimeout(r, 100));
+  const S = live.current().states, K = S['sensor.ki_enhetsforbruk_kurser'];
+  ok(S['sensor.stue_panelovn_energy_daily'] && S['sensor.stue_panelovn_energy_daily'].state === '6.2' && S['sensor.um_monthly_cost_stue_panelovn'].state === '270.1' && S['sensor.um_daily_cost_stue_panelovn_norgespris'].state === '6.8'
+    && live.current().entities['sensor.stue_panelovn_energy_daily'].platform === 'ki_enhetsforbruk', 'enhetsforbruk → sensor.<enhet>_energy_daily/_monthly + um_*_cost_* (+ _norgespris)', S['sensor.stue_panelovn_energy_daily']);
+  const g = K && K.attributes.kurs.groups;
+  ok(g && g[0].title === 'Kategorier' && g[0].items.some((x) => x.name === 'Oppvarming' && x.children.some((c) => c.name === 'Panelovner')) && g[1].title === 'Kurser' && g[1].items.map((x) => x.fuse).join(',') === 'K3,K4,K5', 'Kurser-treet: Kategorier (Oppvarming → Panelovner …) + Kurser K3/K4/K5', g);
+  const KB = S['sensor.ki_energi_forbruk_i_dag'] ? 'sensor.ki_energi_forbruk' : 'sensor.ki_forbruk_hus';
+  ok(S[KB + '_i_dag'] && S[KB + '_maned'] && S[KB + '_maned'].state === '612.4' && S[KB + '_aar'].state === '9120', 'Forbruk måned/år fra hovedmåleren (søsken til Forbruk i dag)', [KB, S[KB + '_maned'], S[KB + '_aar']]);
+  const pr = await hass.callWS({ type: 'energy/get_prefs' });
+  const gi = pr.energy_sources[0] && pr.energy_sources[0].flow_from[0].stat_energy_from;
+  ok(pr.energy_sources[0].type === 'grid' && gi && /^sensor\.strommaler_energy/.test(gi) && pr.device_consumption.some((x) => /^sensor\.kaffetrakter_energy/.test(x.stat_consumption)), 'energy/get_prefs: strømnett = hovedmåleren, enhetsforbruk = enhetene med måler', pr);
+}
+
 // Fiks 69.3 · uten tilgang til apper (403 på manager/apps): lista bygges fra enhetenes apper, merket noAccess
 {
   const f0 = globalThis.fetch;
@@ -353,6 +368,10 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   ok(info.areas.includes('stue') && info.light === 'on', 'dashbordet kjører på Homey-data', info);
   console.log('    popups:', info.pops.join(' '));
   ok(['#stue', '#kjokken', '#soverom'].every((h) => info.pops.includes(h)), 'rom-popups genereres fra Homey-sonene', info.pops);
+  // Fiks 70.44: været (yr.no) og Homey-tillegg (hytta) kommer etter første bygging → popupene legges til etterpå
+  await page.waitForFunction(() => (window.__kiPops || []).includes('#vaer') && (window.__kiPops || []).includes('#kalender'), null, { timeout: 15000 }).catch(() => {});
+  const sene = await page.evaluate(() => ({ pops: window.__kiPops || [], vaerEl: !![...document.querySelectorAll('#dash > *')].find((el) => el.config && el.config.hash === '#vaer') }));
+  ok(sene.pops.includes('#vaer') && sene.pops.includes('#kalender') && sene.vaerEl, 'Vær- og Kalender-popupen legges til når yr.no og Homey-tillegg svarer etter oppstart', sene.pops);
   await page.evaluate(() => window.__H.callService('light', 'toggle', { entity_id: 'light.leselampe' }));
   await page.waitForTimeout(300);
   ok(puts.some((x) => x.p === 'manager/devices/device/d2/capability/onoff'), 'trykk i dashbordet → PUT capability mot Homey', puts);
@@ -363,6 +382,20 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   {
     const deep = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
     const tab = (v) => page.evaluate((v) => { let hit = null; const walk = (r) => { if (hit) return; const x = r.querySelector(`msh-kalender-card`); if (x && x.shadowRoot) { hit = x.shadowRoot.querySelector(`[data-act="tab"][data-v="${v}"]`); } r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot && !hit) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return !!hit; }, v);
+    // Fiks 70.46: Strøm → Forbruk (måned/år) og Kurser (treet fra Homey-tillegg) med ekte tall
+    {
+      const stab = (v) => page.evaluate((v) => { let hit = null; const walk = (r) => { if (hit) return; const x = r.querySelector('msh-strom-card'); if (x && x.shadowRoot) hit = x.shadowRoot.querySelector(`[data-act="tab"][data-v="${v}"]`); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return !!hit; }, v);
+      await page.evaluate(() => { location.hash = '#strom'; }); await page.waitForTimeout(1500);
+      ok(await stab('Forbruk'), 'Strøm → Forbruk-fanen finnes'); await page.waitForTimeout(1500);
+      const ftx = await deep();
+      ok(/612/.test(ftx) && /9\s?120/.test(ftx) && !/mangler strømnett/.test(ftx), 'Strøm → Forbruk: måned og år fra Homey-tillegg, og grafen har strømnett', ftx.match(/.{0,40}Måned.{0,60}/));
+      await page.screenshot({ path: join(root, 'docs', 'homey-strom-forbruk.png') });
+      ok(await stab('Kurser'), 'Strøm → Kurser-fanen finnes'); await page.waitForTimeout(1200);
+      const ktx = await deep();
+      ok(/Oppvarming/.test(ktx) && /Hvitvarer/.test(ktx) && /K3/.test(ktx) && !/Venter på sensordata/.test(ktx), 'Strøm → Kurser: kategorier og kurser fra Homey-tillegg (ikke HA-oppsettet)', ktx.match(/.{0,60}Oppvarming.{0,80}/));
+      await page.screenshot({ path: join(root, 'docs', 'homey-strom-kurser.png') });
+      await page.evaluate(() => { history.replaceState(null, '', location.pathname); window.dispatchEvent(new HashChangeEvent('hashchange')); }); await page.waitForTimeout(600);
+    }
     await page.evaluate(() => { location.hash = '#kalender'; }); await page.waitForTimeout(1500);
     ok(await tab('hytta'), 'Kalender → Hytta-fanen finnes'); await page.waitForTimeout(900);
     const ht = await deep();

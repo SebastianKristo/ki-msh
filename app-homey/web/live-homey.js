@@ -1400,6 +1400,59 @@ export function buildModel(raw, ids, now) {
         { device_id: null, area_id: null, platform: 'ical', unique_id: 'ki_tillegg_ical_' + k.id }, { kind: 'ro' });
     });
   }
+  // Fiks 70.46 · Enhetsforbruk fra Homey-tillegg 1.5.0 (GET /forbruk) → samme sensorer som ki_enhetsforbruk i HA:
+  // sensor.<enhet>_energy_daily|_monthly|_yearly (kWh) og sensor.um_daily_cost_<enhet>|um_monthly_cost_<enhet> (kr, spot)
+  // + _norgespris. Huset → sensor.ki_energi_forbruk_maned/_aar (søsken til «Forbruk i dag», som Strøm-kortet finner).
+  // Kurser-treet (Kategorier + Kurser/Rom) ligger på sensor.ki_enhetsforbruk_kurser (attributtet kurs).
+  const F = raw.forbruk;
+  if (F && Array.isArray(F.enheter)) {
+    const t0 = F.oppdatert || iso(), fr = { device_id: null, area_id: null, platform: 'ki_enhetsforbruk' }, sl = {};
+    const r3 = (x) => (x == null ? null : Math.round(x * 1000) / 1000), r2 = (x) => (x == null ? null : Math.round(x * 100) / 100);
+    const eKwh = (eid, v, nm, per, extra) => put(eid, { state: String(r3(v) ?? 0), attributes: { friendly_name: nm, unit_of_measurement: 'kWh', device_class: 'energy', state_class: 'total', integrasjon: 'ki_enhetsforbruk', periode: per, ...(extra || {}) }, last_changed: t0, last_updated: t0 }, fr, { kind: 'ro' });
+    const eKr = (eid, v, nm, per, extra) => put(eid, { state: String(r2(v) ?? 0), attributes: { friendly_name: nm, unit_of_measurement: 'kr', device_class: 'monetary', state_class: 'total', integrasjon: 'ki_enhetsforbruk', periode: per, ...(extra || {}) }, last_changed: t0, last_updated: t0 }, fr, { kind: 'ro' });
+    F.enheter.forEach((e) => {
+      let k = slug(e.navn) || 'enhet';
+      if (Object.values(sl).includes(k) || states['sensor.' + k + '_energy_daily']) k = slug(e.navn + '_' + String(e.id).slice(0, 4));
+      sl[e.id] = k;
+      const ex = { homey_device: e.id, kategori: e.kategori, kurs: e.kurs || undefined, rom: e.sone || undefined, kilde: e.kilde };
+      eKwh('sensor.' + k + '_energy_daily', e.dag.kwh, e.navn + ' energi i dag', 'dag', { ...ex, forrige: e.forrige_dag ? e.forrige_dag.kwh : null });
+      eKwh('sensor.' + k + '_energy_monthly', e.maaned.kwh, e.navn + ' energi denne måneden', 'maaned', { ...ex, forrige: e.forrige_maaned ? e.forrige_maaned.kwh : null });
+      eKwh('sensor.' + k + '_energy_yearly', e.aar.kwh, e.navn + ' energi i år', 'aar', ex);
+      eKr('sensor.um_daily_cost_' + k, e.dag.spot, e.navn + ' kostnad i dag', 'dag', ex);
+      eKr('sensor.um_monthly_cost_' + k, e.maaned.spot, e.navn + ' kostnad denne måneden', 'maaned', ex);
+      eKr('sensor.um_daily_cost_' + k + '_norgespris', e.dag.np, e.navn + ' kostnad i dag (Norgespris)', 'dag', ex);
+      eKr('sensor.um_monthly_cost_' + k + '_norgespris', e.maaned.np, e.navn + ' kostnad denne måneden (Norgespris)', 'maaned', ex);
+    });
+    const H = F.hus || {};
+    const KB = states['sensor.ki_energi_forbruk_i_dag'] ? 'sensor.ki_energi_forbruk' : 'sensor.ki_forbruk_hus';
+    if (H.dag && !states[KB + '_i_dag']) eKwh(KB + '_i_dag', H.dag.kwh, 'Forbruk i dag', 'dag');
+    if (H.maaned && !states[KB + '_maned']) eKwh(KB + '_maned', H.maaned.kwh, 'Forbruk denne måneden', 'maaned', { forrige: H.forrige_maaned ? H.forrige_maaned.kwh : null });
+    if (H.aar && !states[KB + '_aar']) eKwh(KB + '_aar', H.aar.kwh, 'Forbruk i år', 'aar');
+    const tot = { energy_daily: 'sensor.ki_forbruk_hus_energy_daily', energy_monthly: 'sensor.ki_forbruk_hus_energy_monthly', cost_daily: 'sensor.um_daily_cost_ki_forbruk_hus', cost_monthly: 'sensor.um_monthly_cost_ki_forbruk_hus' };
+    if (H.dag) { eKwh(tot.energy_daily, H.dag.kwh, 'Hele huset energi i dag', 'dag'); eKr(tot.cost_daily, H.dag.spot, 'Hele huset kostnad i dag', 'dag'); eKr(tot.cost_daily + '_norgespris', H.dag.np, 'Hele huset kostnad i dag (Norgespris)', 'dag'); }
+    if (H.aar) eKwh('sensor.ki_forbruk_hus_energy_yearly', H.aar.kwh, 'Hele huset energi i år', 'aar');
+    if (H.maaned) { eKwh(tot.energy_monthly, H.maaned.kwh, 'Hele huset energi denne måneden', 'maaned'); eKr(tot.cost_monthly, H.maaned.spot, 'Hele huset kostnad denne måneden', 'maaned'); eKr(tot.cost_monthly + '_norgespris', H.maaned.np, 'Hele huset kostnad denne måneden (Norgespris)', 'maaned'); }
+    // Kurser-treet (samme skjema som ki-energi-card-strom / Strøm → Kurser)
+    const byId = Object.fromEntries(F.enheter.map((e) => [e.id, e]));
+    const leaf = (id) => { const e = byId[id], k = sl[id]; return e && k && !e.skjul ? { name: e.navn, cost_daily: 'sensor.um_daily_cost_' + k, cost_monthly: 'sensor.um_monthly_cost_' + k, energy_daily: 'sensor.' + k + '_energy_daily', energy_monthly: 'sensor.' + k + '_energy_monthly' } : null; };
+    const leaves = (ids) => (ids || []).map(leaf).filter(Boolean);
+    const KAT = F.kategorier || [], topp = KAT.filter((k) => !k.under);
+    const node = (k) => {
+      const subs = KAT.filter((x) => x.under === k.id);
+      const children = subs.length ? subs.map((x) => ({ name: x.navn, icon: x.ikon, color: x.farge, children: leaves(x.enheter) })).filter((x) => x.children.length) : leaves(k.enheter);
+      return { name: k.navn, icon: k.ikon, color: k.farge, children };
+    };
+    const kursG = (F.kurser || []).length
+      ? { title: 'Kurser', subtitle: 'Per sikringskurs', items: F.kurser.map((k) => ({ name: k.navn, icon: 'mdi:fuse', fuse: k.id, amp: k.amp || 16, children: leaves(k.enheter) })).filter((x) => x.children.length) }
+      : { title: 'Rom', subtitle: 'Per rom', items: (F.rom || []).map((r) => ({ name: r.navn, icon: 'mdi:door', children: leaves(r.enheter) })).filter((x) => x.children.length) };
+    const kurs = {
+      title: 'Energi', price_entity: states['sensor.ki_energi_strompris'] ? 'sensor.ki_energi_strompris' : undefined, alt_suffix: '_norgespris',
+      default_period: 'day', default_unit: 'kr', default_price: 'spot', default_view: 'enkel', remember_view: true,
+      totals: { cost_daily: tot.cost_daily, cost_monthly: tot.cost_monthly, energy_daily: tot.energy_daily, energy_monthly: tot.energy_monthly },
+      groups: [{ title: 'Kategorier', subtitle: 'På tvers av rom', items: topp.map(node).filter((x) => x.children.length) }, kursG].filter((g) => g.items.length),
+    };
+    put('sensor.ki_enhetsforbruk_kurser', { state: String(F.enheter.filter((e) => !e.skjul).length), attributes: { friendly_name: 'Enhetsforbruk', icon: 'mdi:fuse', integrasjon: 'ki_enhetsforbruk', type: 'kurser', kurs, hovedmaaler: F.hovedmaaler ? F.hovedmaaler.navn : null, kilde: F.kilde }, last_changed: t0, last_updated: t0 }, fr, { kind: 'ro' });
+  }
   const sun = raw.geo ? sunState(now, raw.geo.latitude, raw.geo.longitude) : null;
   if (sun) put('sun.sun', sun, { device_id: null, area_id: null }, { kind: 'sun' });
   return { states, entities, devices, areas, floors, index };
@@ -1586,6 +1639,17 @@ export async function connect(onChange, opts) {
     }));
     return out;
   };
+  const meterEid = (devId) => {
+    const L = Object.keys(model.index).filter((e) => { const ix = model.index[e]; return ix && ix.kind === 'device' && ix.id === devId && /^meter_power(\.imported)?$/.test(ix.cap || ''); });
+    return L.find((e) => /imported/.test(model.index[e].cap)) || L[0] || null;
+  };
+  const energyPrefs = () => {
+    const F = raw.forbruk;
+    const hId = (F && F.hovedmaaler && F.hovedmaaler.id) || (vals(raw.devices).find((d) => d && d.energyObj && d.energyObj.cumulative && d.capabilitiesObj && (d.capabilitiesObj['meter_power.imported'] || d.capabilitiesObj.meter_power)) || {}).id;
+    const grid = hId ? meterEid(hId) : null;
+    const dc = ((F && F.enheter) || []).filter((e) => e.kilde === 'maaler' && !e.skjul).map((e) => { const x = meterEid(e.id); return x ? { stat_consumption: x, name: e.navn } : null; }).filter(Boolean);
+    return { energy_sources: grid ? [{ type: 'grid', flow_from: [{ stat_energy_from: grid, stat_cost: null, entity_energy_price: null, number_energy_price: null }], flow_to: [], cost_adjustment_day: 0 }] : [], device_consumption: dc };
+  };
   const statistics = async (m) => {
     const start = new Date(m.start_time).valueOf(), end = m.end_time ? new Date(m.end_time).valueOf() : Date.now(), step = PERIOD[m.period] || PERIOD.hour;
     const out = {};
@@ -1664,7 +1728,7 @@ export async function connect(onChange, opts) {
   const loadTillegg = async () => {
     const alle = [{ ...auth, homeyId: auth.homeyId }, ...homeys().filter((h) => h.homeyId && h.homeyId !== auth.homeyId)];
     const opphold = [], fra = new Date(Date.now() - 40 * 86400000).toISOString(), til = new Date(Date.now() + 62 * 86400000).toISOString();
-    let kal = null;
+    let kal = null, kFeil = null;
     await Promise.all(alle.map(async (h) => {
       if (tMiss[h.homeyId] && Date.now() - tMiss[h.homeyId] < 30 * 60000) return;
       try {
@@ -1677,11 +1741,23 @@ export async function connect(onChange, opts) {
       try {
         const k = await tCall(h, 'app/' + TILLEGG + '/kalender?start=' + encodeURIComponent(fra) + '&end=' + encodeURIComponent(til));
         if (k && (Array.isArray(k.sonarr) || Array.isArray(k.radarr) || (Array.isArray(k.ical) && k.ical.length))) kal = { ...k, at: Date.now(), homeyId: h.homeyId };
+        else if (k && typeof k === 'object' && !kFeil) kFeil = { feil: k.feil || null, homey: homeyLabel(h) }; // Sonarr/Radarr feilet – vises i diagnosen
       } catch (e) { /* neste Homey */ }
     }
     opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
+    raw.tilleggKalFeil = kal ? null : kFeil;
     const neste = opphold.length || kal ? { opphold, kalender: kal } : null;
     if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
+  };
+
+  // Fiks 70.46: enhetsforbruk fra denne Homeyens Homey-tillegg (1.5.0), hvert minutt. Eldre versjon (404) → prøv igjen om 30 min.
+  let fMiss = 0;
+  const loadForbruk = async () => {
+    if (fMiss && Date.now() - fMiss < 30 * 60000) return;
+    try {
+      const f = await call('GET', 'app/' + TILLEGG + '/forbruk');
+      if (f && Array.isArray(f.enheter)) { raw.forbruk = f; changed(); }
+    } catch (e) { fMiss = Date.now(); }
   };
 
   // Fiks 70.37: status (nattmodus + privatmodus) fra denne Homeyens Homey-tillegg, hvert minutt
@@ -2074,6 +2150,10 @@ export async function connect(onChange, opts) {
       case 'frontend/set_user_data': udSet(m.key, m.value); return null;
       case 'history/history_during_period': return history(m);
       case 'recorder/statistics_during_period': return statistics(m);
+      // Fiks 70.46: Energi-oppsett fra Homey – hovedmåleren (Homeys kumulative måler / Homey-tillegg) = strømnett,
+      // enhetene med energimåler = enhetsforbruk. Statistikken kommer fra Insights (statistics over).
+      case 'energy/get_prefs': return energyPrefs();
+      case 'energy/info': return { cost_sensors: {}, solar_forecast_domains: [] };
       case 'config/entity_registry/list': case 'config/entity_registry/list_for_display': return Object.values(model.entities);
       case 'config/device_registry/list': return Object.values(model.devices);
       case 'config/area_registry/list': return Object.values(model.areas);
@@ -2295,8 +2375,9 @@ export async function connect(onChange, opts) {
         enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
         entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
       },
-      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
+      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
+      personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
     };
   };
@@ -2330,6 +2411,7 @@ export async function connect(onChange, opts) {
   setTimeout(loadTeslaRemote, 2500);
   setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
   setTimeout(loadTillegg, 3500);
+  setTimeout(loadForbruk, 3000); setInterval(() => { if (!document.hidden) loadForbruk(); }, 60000);
   setTimeout(loadTilleggStatus, 2000); setInterval(loadTilleggStatus, 60000); setTimeout(loadUtelysStatus, 2500); setInterval(loadUtelysStatus, 5 * 60000); setTimeout(loadVacRooms, 4000); setInterval(loadVacRooms, 30 * 60000);
   setInterval(() => { if (!document.hidden) loadTillegg(); }, 10 * 60000);
   setTimeout(loadTeslaDag, 4000);
