@@ -4,6 +4,7 @@
 
 ## Neste
 
+- **Fiks 70.45 · Stedsprikk på alle i headeren:** hilsen-headeren viste merke bare for borte/sone/sover – den som var hjemme fikk ingen prikk. Nå får hjemme et grønt hus, og ukjent sted en grå kartnål. Diagnosen viser personene (Homey hjemme/borte og hvilken HA-person de er koblet til).
 - **Fiks 70.44 · Vær- og Kalender-popupen på Homey:** dashbordet ble bygd én gang ved oppstart, før været fra yr.no og Homey-tillegg (hytta, Sonarr/Radarr, iCal) hadde svart – så popupene ble aldri laget. Runtime genererer nå strategien på nytt når nye domener/plattformer dukker opp og legger til popupene som mangler (uten ombygging). Feiler Sonarr/Radarr, vises feilen i diagnosen (`kalender_feil`).
 
 ## 1.13.15 · Vær på Homey 13

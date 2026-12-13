@@ -149,7 +149,7 @@ for (const w of [360, 393, 412, 430]) {
   ok(r.round.every((x) => x === '50%'), `26.22 ikke runde: ${r.round}`);
   ok(r.ttl.icon === 'mdi:menu-down' && r.ttl.oneLine && r.ttl.fw === '500', `26.22 hilsen + menu-down på én linje: ${JSON.stringify(r.ttl)}`);
   const M = r.map, is = (x, icon, col) => !!x && x.icon === icon && String(x.color).includes(col);
-  ok(M.home === null && M.unknown === null, `26.22 hjemme/ukjent har merke: ${JSON.stringify([M.home, M.unknown])}`);
+  ok(M.home && M.home.icon === 'mdi:home' && M.unknown === null, `70.45 hjemme har stedsprikk (grønt hus), ukjent uten status-merke ingen: ${JSON.stringify([M.home, M.unknown])}`);
   ok(is(M.sleep, 'mdi:weather-night', '--purple') && is(M.away, 'mdi:map-marker', '--blue') && is(M.annen, 'mdi:map-marker', '--blue'), `26.22 sover/borte: ${JSON.stringify([M.sleep, M.away, M.annen])}`);
   ok(is(M.jobb, 'mdi:office-building', '--blue') && is(M.skole, 'mdi:office-building', '--blue'), `26.22 jobb/skole: ${JSON.stringify([M.jobb, M.skole])}`);
   ok(is(M.fly, 'mdi:airplane', '--purple') && is(M.travel, 'mdi:airplane', '--purple'), `26.22 reise: ${JSON.stringify([M.fly, M.travel])}`);

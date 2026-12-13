@@ -2299,6 +2299,7 @@ export async function connect(onChange, opts) {
       },
       tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < 30 * 60000).length },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
+      personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
     };
   };

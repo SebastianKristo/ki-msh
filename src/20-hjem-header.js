@@ -1040,7 +1040,8 @@
       return { icon: 'mdi:map-marker', color: HB_BLUE };
     }
     if (st.kind === 'away') return M.hjemStatusStyle(c, 'away').own ? { icon: st.icon, color: st.color } : { icon: 'mdi:map-marker', color: HB_BLUE };
-    if (st.kind === 'home' && M.hjemStatusStyle(c, 'home').own) return { icon: st.icon, color: st.color }; // eget Hjemme-ikon (20.5) vises
+    if (st.kind === 'home') return { icon: st.icon || 'mdi:home', color: st.color || 'var(--green, #73d999)' }; // Fiks 70.45: alle får stedsprikk – også hjemme
+    if (st.kind === 'unknown' && st.badge) return { icon: st.icon, color: st.color };
     return null;
   };
   /* Status for én person (ren funksjon – testbar). p = 'person.x' eller en people-rad. rd = state-leser (valgfri).
@@ -1084,7 +1085,7 @@
     const away = { kind: 'away', icon: A.icon, color: A.color, place: 'Borte', zone: null, badge: A.badge, dim: true, switchId: swId };
     if (swOk && sw.state === 'on') return { ...home, src: 'switch' };
     const pOk = !!s && !M.unavailable(s);
-    if (!pOk) return swOk ? { ...away, src: 'switch' } : { kind: 'unknown', src: 'none', icon: null, color: null, place: '–', zone: null, badge: false, dim: false, switchId: swId };
+    if (!pOk) return swOk ? { ...away, src: 'switch' } : { kind: 'unknown', src: 'none', icon: 'mdi:map-marker-question', color: 'var(--gray600, #7f7f7f)', place: '–', zone: null, badge: true, dim: false, switchId: swId } /* Fiks 70.45: ukjent sted får også stedsprikk */;
     if (s.state === 'home') return swOk && row.use_gps_when_off !== true ? { ...away, src: 'switch' } : { ...home, src: 'gps' };
     if (s.state === 'not_home' || row.zone === false) return { ...away, src: swOk ? 'switch' : 'gps' };
     const all = hass && hass.states ? Object.keys(hass.states) : [];
