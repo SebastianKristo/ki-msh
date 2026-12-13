@@ -179,7 +179,7 @@
     }
     // Fiks 70.48: Sonarr/Radarr (sensor.*upcoming_media, f.eks. fra Homey-tillegg) teller med – episoder og filmer som kommer i dag
     const arr = arrToday(h);
-    if (E.calendars.length || arr) { const n = E.calendars.length ? (EV.n == null ? null : EV.n + arr.n) : arr.n; S.events = [n == null ? '– hendelser' : n === 0 ? 'ingen hendelser' : `${n} ${n === 1 ? 'hendelse' : 'hendelser'}`, n, C.blue, E.calendars[0] || arr.id]; }
+    if (E.calendars.length || arr) { const n = E.calendars.length ? (EV.n == null ? null : EV.n + (arr ? arr.n : 0)) : arr.n; S.events = [n == null ? '– hendelser' : n === 0 ? 'ingen hendelser' : `${n} ${n === 1 ? 'hendelse' : 'hendelser'}`, n, C.blue, E.calendars[0] || arr.id]; }
     if (E.persons.length) { const n = E.persons.filter((id) => { const s = rd(id); return s && s.state === 'home'; }).length; S.home = [`${n} hjemme`, n, C.green, E.persons[0]]; }
     const lk = E.lock && rd(E.lock);
     if (lk) { const L = lk.state === 'locked'; S.lock = [L ? 'låst' : lk.state === 'jammed' ? 'fastlåst' : M.unavailable(lk) ? '–' : 'ulåst', L ? 1 : 0, L ? C.green : C.orange, E.lock]; }

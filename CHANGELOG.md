@@ -2,6 +2,13 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.20 · Kalender straks, Kalender = Sonarr/Radarr og hytta, Vær-statuslinje og Tesla daglig kjøring
+- **Kalender-pillen er der med en gang:** Homey-appen husker siste svar fra Homey-tillegg (kalendere, Sonarr/Radarr, hyttebesøk) per Homey på enheten. Pillen og Kalender-popupen vises da straks appen starter, og oppdateres når Homey svarer. Mellomlageret er gyldig i ett døgn.
+- **Kalender på Homey = Sonarr/Radarr og hyttebesøk:** Kalender-popupen viser bare fanene Hytta og Framover. Kalender, Bursdager og Posten er skjult til de slås på i Tilpass → Faner.
+- **Vær i fullskjerm på iPhone:** statuslinja får himmelens øverste farge mens fullskjerm-Vær er åpen. Før ble den en mørk stripe over værbildet.
+- **Tesla · daglig kjøring:** virker nå også når bilen ligger på en annen Homey (Insights hentes derfra). Mangler historikken, teller den fra første kilometerstand appen så i dag.
+- Oppsummeringen krasjer ikke når det finnes kalendere uten Sonarr/Radarr.
+
 ## 1.13.19 · Strømpiller til riktig fane, Tesla ladestrøm og timeforbruk fra Homey
 - **Hjem · strømpillene åpner riktig fane:** prispillen («1,58 kr») åpner Strøm → Priser og wattpillen («3180 W») Strøm → Forbruk. Strøm-popupen kan åpnes rett på en fane med `#strom-priser`, `#strom-forbruk` og `#strom-kurser`.
 - **Vær i fullskjerm i modellen:** fullskjerm-Vær går opp under statuslinja i telefonrammen, som i iOS-appen. Headeren holdes under statuslinja (`--ki-sat`).

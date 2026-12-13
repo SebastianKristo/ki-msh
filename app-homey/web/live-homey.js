@@ -1584,6 +1584,10 @@ export async function connect(onChange, opts) {
   const raw = { url, devices: {}, zones: {}, flows: {}, advflows: {}, folders: {}, users: {}, variables: {}, weather: null, geo: null };
   // Fiks 70.52: sist valgte ladestrøm per Tesla (Tesla-appen har ingen capability for ønsket strøm, bare målt)
   try { raw.teslaAmp = JSON.parse(localStorage.getItem('ki-tesla-amp') || '{}') || {}; } catch (e) { raw.teslaAmp = {}; }
+  // Fiks 70.54: siste svar fra Homey-tillegg (kalendere, Sonarr/Radarr, opphold) per Homey, så Kalender-pillen og -popupen er der
+  // med en gang appen starter – nettverkshentingen oppdaterer etterpå. Eldre enn ett døgn brukes ikke.
+  const TC_KEY = 'ki-tillegg-cache:' + (auth.homeyId || '');
+  try { const c = JSON.parse(localStorage.getItem(TC_KEY) || 'null'); if (c && c.t && Date.now() - c.t < 864e5 && c.v) raw.tillegg = c.v; } catch (e) { /* */ }
   const forecast = { hourly: [], daily: [] };
   const opt = (p) => call('GET', p).catch((e) => { if (e instanceof InvalidAuth) throw e; return null; });
 
@@ -1683,10 +1687,12 @@ export async function connect(onChange, opts) {
     const id = logFor(eid); if (!id) return [];
     const res = resolutionFor(start), key = id + '|' + res, c = ICACHE.get(key);
     if (c && Date.now() - c.t < 3e5) return c.v;
-    const get = async (lid) => { const r = await call('GET', 'manager/insights/log/' + encodeURIComponent(lid) + '/entry?resolution=' + res); return ((r && r.values) || []).filter((p) => p && p.v != null); };
+    // Fiks 70.54: Tesla på en annen Homey (raw.teslaRemote) → Insights derfra
+    const ix0 = model.index[eid], RT = ix0 && ix0.remote && raw.teslaRemote && raw.teslaRemote.homeyId === ix0.remote && raw.teslaRemote.call ? raw.teslaRemote : null, C = RT ? RT.call : call;
+    const get = async (lid) => { const r = await C('GET', 'manager/insights/log/' + encodeURIComponent(lid) + '/entry?resolution=' + res); return ((r && r.values) || []).filter((p) => p && p.v != null); };
     let v = [], feil = null, brukt = id;
     try { v = await get(id); } catch (e) { feil = String((e && e.message) || e).slice(0, 80); }
-    if (!v.length) {
+    if (!v.length && !RT) {
       const ix = model.index[eid], uri = 'homey:device:' + ix.id;
       const L = (await logList()).filter((l) => l && l.id !== id && (l.ownerUri === uri || l.uri === uri || String(l.id || '').startsWith(uri + ':')) && (l.ownerId === ix.cap || String(l.id || '').endsWith(':' + ix.cap)));
       for (const l of L) { try { const w = await get(l.id); if (w.length) { v = w; brukt = l.id; break; } } catch (e) { feil = feil || String((e && e.message) || e).slice(0, 80); } }
@@ -1845,7 +1851,10 @@ export async function connect(onChange, opts) {
     opphold.sort((a, b) => (b.egen ? 1 : 0) - (a.egen ? 1 : 0) || String(a.navn).localeCompare(String(b.navn)));
     raw.tilleggKalFeil = kal ? null : kFeil;
     const neste = opphold.length || kal ? { opphold, kalender: kal } : null;
+    // Fiks 70.54: et tomt svar (alle Homeyer feilet) visker ikke ut det mellomlagrede
+    if (!neste && raw.tillegg && Object.values(tMiss).length) return;
     if (JSON.stringify(neste) !== JSON.stringify(raw.tillegg || null)) { raw.tillegg = neste; changed(); }
+    try { localStorage.setItem(TC_KEY, JSON.stringify({ t: Date.now(), v: neste })); } catch (e) { /* full lagring – hopper over */ }
   };
 
   // Fiks 70.46: enhetsforbruk fra denne Homeyens Homey-tillegg (1.5.0), hvert minutt. 404 (eldre versjon/omstart) → prøv igjen om 2 min.
@@ -2506,13 +2515,23 @@ export async function connect(onChange, opts) {
 
   // Fiks 70.24: Teslaens kilometerstand ved midnatt (for daglig kjøring) – fra Insights, ved oppstart og hver time
   const loadTeslaDag = async () => {
-    const eid = 'sensor.tesla_odometer'; if (!model || !model.index[eid] || model.index[eid].remote) return; // Tesla fra en annen Homey: ingen Insights her
+    // Fiks 70.54: også når bilen ligger på en annen Homey (Insights hentes derfra). Mangler historikken, brukes første
+    // kilometerstand appen så i dag (lagret på enheten), så daglig kjøring ikke blir stående som «ukjent».
+    const eid = 'sensor.tesla_odometer'; if (!model || !model.index[eid]) return;
     const d0 = new Date(); d0.setHours(0, 0, 0, 0); const t0 = d0.valueOf();
-    if (raw.teslaDag && raw.teslaDag.dato === t0 && raw.teslaDag.start != null) return;
-    const pts = (await insights(eid, t0 - 864e5)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v }));
-    const før = pts.filter((p) => p.t <= t0), etter = pts.filter((p) => p.t > t0);
-    const start = før.length ? før[før.length - 1].v : etter.length ? etter[0].v : null;
-    raw.teslaDag = { dato: t0, start }; rebuild(); onChange && onChange();
+    if (raw.teslaDag && raw.teslaDag.dato === t0 && raw.teslaDag.start > 0) return;
+    let start = null;
+    try {
+      const pts = (await insights(eid, t0 - 864e5)).filter((p) => typeof p.v === 'number' && p.v > 0).map((p) => ({ t: new Date(p.t).valueOf(), v: p.v }));
+      const før = pts.filter((p) => p.t <= t0), etter = pts.filter((p) => p.t > t0);
+      start = før.length ? før[før.length - 1].v : etter.length ? etter[0].v : null;
+    } catch (e) { /* */ }
+    const nå = model.states[eid] ? Number(model.states[eid].state) : NaN;
+    let L = null; try { L = JSON.parse(localStorage.getItem('ki-tesla-dag') || 'null'); } catch (e) { /* */ }
+    if (start == null && L && L.dato === t0 && L.start > 0) start = L.start;
+    if (start == null && nå > 0) start = nå;
+    if (start > 0) { try { localStorage.setItem('ki-tesla-dag', JSON.stringify({ dato: t0, start })); } catch (e) { /* */ } }
+    raw.teslaDag = { dato: t0, start, kilde: L && L.start === start ? 'enhet' : 'insights' }; rebuild(); onChange && onChange();
   };
   setTimeout(loadTeslaRemote, 2500);
   setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
@@ -2523,7 +2542,7 @@ export async function connect(onChange, opts) {
   // Fiks 70.47: mangler noe fra Homey-tillegg → prøv hvert 2. min, og straks når appen kommer fram igjen
   setInterval(() => { if (!document.hidden && (!raw.tillegg || !raw.tillegg.kalender || Object.keys(tMiss).some((id) => Date.now() - tMiss[id] >= T_RETRY))) loadTillegg(); }, T_RETRY);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { setTimeout(loadTillegg, 1200); setTimeout(loadForbruk, 1500); } });
-  setTimeout(loadTeslaDag, 4000);
+  setTimeout(loadTeslaDag, 4000); setTimeout(loadTeslaDag, 15000); // Fiks 70.54: bil fra en annen Homey kommer etter første bygging
   setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);
 
   poll();
