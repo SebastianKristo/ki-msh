@@ -200,7 +200,9 @@ globalThis.fetch = async (url, init) => {
   if (init.headers && init.headers.Authorization !== 'Bearer key-123') return resp(401, { error: 'unauthorized' });
   if ((init.method || 'GET') !== 'GET') return resp(200, {});
   { const I = globalThis.__ins && globalThis.__ins(decodeURIComponent(p)); if (I) return resp(I.s, I.b); } // Fiks 70.53
-  if (/^manager\/insights\/log\//.test(p)) return resp(200, { values: insightValues() });
+  // Fiks 70.55: som ekte Homey (homey-api v3): /log/:uri/:id/entry med uri = «homey:device:<id>» og id = hele logg-ID-en
+  if (/^manager\/insights\/log\/?$/.test(p)) return resp(200, {});
+  if (/^manager\/insights\/log\//.test(p)) { const m = /^manager\/insights\/log\/([^/]+)\/([^/]+)\/entry/.exec(p); const u = m && decodeURIComponent(m[1]), i = m && decodeURIComponent(m[2]); return u && /^homey:device:[^:]+$/.test(u) && i.startsWith(u + ':') ? resp(200, { values: insightValues() }) : resp(404, { error: 'not found' }); }
   const f = API[u.pathname.replace(/^\/api\//, '')];
   return f ? resp(200, f()) : resp(404, { error: 'not found' });
 };
@@ -280,7 +282,7 @@ ok(changes > 0, 'onChange kalles ved endringer');
 
 const hist = await hass.callWS({ type: 'history/history_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), entity_ids: ['sensor.termostat_temperature'], minimal_response: true, no_attributes: true });
 const hh = hist['sensor.termostat_temperature'] || [];
-ok(hh.length >= 48 && hh[0].s && hh[0].lu > 1e9 && calls.some((c) => c.p.startsWith('manager/insights/log/homey:device:d3:measure_temperature/entry?resolution=last24Hours')), 'historikk fra Insights (komprimert HA-format)', { n: hh.length, ins: calls.filter((c) => /insights/.test(c.p)).map((c) => c.p) });
+ok(hh.length >= 48 && hh[0].s && hh[0].lu > 1e9 && calls.some((c) => c.p.startsWith('manager/insights/log/homey:device:d3/homey:device:d3:measure_temperature/entry?resolution=last24Hours')), 'historikk fra Insights (komprimert HA-format)', { n: hh.length, ins: calls.filter((c) => /insights/.test(c.p)).map((c) => c.p) });
 const stat = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), statistic_ids: ['sensor.termostat_temperature'], period: 'hour' });
 ok((stat['sensor.termostat_temperature'] || []).length >= 20 && stat['sensor.termostat_temperature'][0].mean != null, 'statistikk per time fra Insights');
 { // Fiks 70.53: strømmålerens energilogg finnes under en annen ID (Homeys loggliste), eller mangler → kWh fra effektloggen
@@ -288,8 +290,8 @@ ok((stat['sensor.termostat_temperature'] || []).length >= 20 && stat['sensor.ter
   const steg = (n, f) => ({ values: Array.from({ length: n }, (_, i) => ({ t: new Date(Date.now() - (n - 1 - i) * 1800000).toISOString(), v: f(i) })) });
   globalThis.__ins = (q) => {
     if (q === 'manager/insights/log/') return { s: 200, b: { a: { id: 'homey:device:han:meter_power.imported:v2', ownerUri: 'homey:device:han', ownerId: 'meter_power.imported' } } };
-    if (q.startsWith('manager/insights/log/homey:device:han:meter_power.imported:v2/')) return { s: 200, b: steg(48, (i) => 45000 + i * 0.75) };
-    if (q.startsWith('manager/insights/log/homey:device:han:meter_power.imported/')) return { s: 404, b: { error: 'not found' } };
+    if (q.startsWith('manager/insights/log/homey:device:han/homey:device:han:meter_power.imported:v2/')) return { s: 200, b: steg(48, (i) => 45000 + i * 0.75) };
+    if (q.includes('homey:device:han:meter_power.imported/')) return { s: 404, b: { error: 'not found' } };
     return null;
   };
   const s1 = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 24 * 36e5).toISOString(), statistic_ids: [mEid], period: 'hour', types: ['change'] });
@@ -297,8 +299,8 @@ ok((stat['sensor.termostat_temperature'] || []).length >= 20 && stat['sensor.ter
   ok(mEid && r1.length >= 20 && Math.abs(r1[5].change - 1.5) < 0.01, 'strømmåler: energiloggen slås opp i Homeys loggliste når «homey:device:<id>:<cap>» mangler (1,5 kWh/t)', { mEid, n: r1.length, r: r1[5] });
   globalThis.__ins = (q) => {
     if (q === 'manager/insights/log/') return { s: 200, b: {} };
-    if (q.startsWith('manager/insights/log/homey:device:han:meter_power')) return { s: 404, b: { error: 'not found' } };
-    if (q.startsWith('manager/insights/log/homey:device:han:measure_power/')) return { s: 200, b: steg(14, () => 2000) };
+    if (q.includes(':meter_power')) return { s: 404, b: { error: 'not found' } };
+    if (q.startsWith('manager/insights/log/homey:device:han/homey:device:han:measure_power/')) return { s: 200, b: steg(14, () => 2000) };
     return null;
   };
   const s2 = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: new Date(Date.now() - 6 * 36e5).toISOString(), statistic_ids: [mEid], period: 'hour', types: ['change'] });
@@ -411,7 +413,8 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     if (req.headers().authorization !== 'Bearer key-123' && p !== 'manager/system/ping') return route.fulfill({ status: 401, body: '{}' });
     if (req.method() !== 'GET') { puts.push({ m: req.method(), p, body: req.postData() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
     if (p === 'manager/system/ping') return route.fulfill({ status: 200, headers: { 'X-Homey-ID': 'abc123' }, body: '' });
-    if (/^manager\/insights\//.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ values: insightValues() }) });
+    if (/^manager\/insights\/log\/?$/.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    if (/^manager\/insights\//.test(p)) { const m = /^manager\/insights\/log\/([^/]+)\/([^/]+)\/entry/.exec(p); const u = m && decodeURIComponent(m[1]), i = m && decodeURIComponent(m[2]); const ok3 = u && /^homey:device:[^:]+$/.test(u) && i.startsWith(u + ':'); return route.fulfill({ status: ok3 ? 200 : 404, contentType: 'application/json', body: JSON.stringify(ok3 ? { values: insightValues() } : { error: 'not found' }) }); } // Fiks 70.55: bare v3-formen
     const f = API[p];
     return f ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(f()) }) : route.fulfill({ status: 404, body: '{}' });
   });
@@ -497,6 +500,9 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
       const ftx = await deep();
       ok(/612/.test(ftx) && /9\s?120/.test(ftx) && !/mangler strømnett/.test(ftx), 'Strøm → Forbruk: måned og år fra Homey-tillegg, og grafen har strømnett', ftx.match(/.{0,40}Måned.{0,60}/));
       await page.screenshot({ path: join(root, 'docs', 'homey-strom-forbruk.png') });
+      // Fiks 70.55: dag-grafen får timeforbruk fra Insights (/log/:uri/:id/entry), ikke bare forklaringen
+      const dg = await page.evaluate(() => { let c = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-strom-card') c = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document); const D = c && c._st && c._st.day && c._st.day.get(0); return D ? D.imp.filter((v) => v > 0).length : -1; });
+      ok(dg >= 3, 'Strøm → Forbruk: dag-grafen har kWh per time fra strømmålerens Insights', dg);
       ok(await stab('Kurser'), 'Strøm → Kurser-fanen finnes'); await page.waitForTimeout(1200);
       const ktx = await deep();
       ok(/Oppvarming/.test(ktx) && /Hvitvarer/.test(ktx) && /K3/.test(ktx) && !/Venter på sensordata/.test(ktx), 'Strøm → Kurser: kategorier og kurser fra Homey-tillegg (ikke HA-oppsettet)', ktx.match(/.{0,60}Oppvarming.{0,80}/));
