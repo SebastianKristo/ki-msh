@@ -104,7 +104,8 @@
   M.autoAlarm = (hass) => {
     if (!hass) return null;
     const L = M.all(hass, 'alarm_control_panel'), up = (e) => !['unavailable', 'unknown'].includes((hass.states[e] || {}).state);
-    return L.find((e) => (hass.states[e].attributes || {}).kilde === 'hjemmealarm') || L.find(up) || L[0] || null;
+    // Fiks 70.59: Ajax-huben (com.ajax.security) etter Hjemmealarm-appen
+    return L.find((e) => (hass.states[e].attributes || {}).kilde === 'hjemmealarm') || L.find((e) => (hass.states[e].attributes || {}).kilde === 'ajax' && up(e)) || L.find(up) || L[0] || null;
   };
   const liveId = (hass, id) => (id && (!hass || hass.states[id]) ? id : null);
   M.sikStateEntity = (hass, cfg) => liveId(hass, cfg && cfg.state_entity) || liveId(hass, M.pick(cfg, 'alarm', null)) || M.autoAlarm(hass);
