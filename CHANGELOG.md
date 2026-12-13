@@ -4,6 +4,7 @@
 
 ## Neste
 
+- **Fiks 70.46 · Strøm-popupen på Homey fra Homey-tillegg 1.5.0 (enhetsforbruk):** live-homey henter `GET /forbruk` hvert minutt og lager de samme sensorene som ki_enhetsforbruk i HA (`sensor.<enhet>_energy_daily|_monthly|_yearly`, `sensor.um_daily_cost_<enhet>`/`um_monthly_cost_<enhet>` + `_norgespris`), husets måned/år (søsken til «Forbruk i dag») og Kurser-treet (`sensor.ki_enhetsforbruk_kurser`: Kategorier + Kurser, ellers Rom). Strøm → Kurser bruker treet når kortet ikke har egne kurser. `energy/get_prefs` svarer med hovedmåleren som strømnett og enhetene med måler som enhetsforbruk, så grafen og Energi-popupen virker.
 - **Fiks 70.45 · Stedsprikk på alle i headeren:** hilsen-headeren viste merke bare for borte/sone/sover – den som var hjemme fikk ingen prikk. Nå får hjemme et grønt hus, og ukjent sted en grå kartnål. Diagnosen viser personene (Homey hjemme/borte og hvilken HA-person de er koblet til).
 - **Fiks 70.44 · Vær- og Kalender-popupen på Homey:** dashbordet ble bygd én gang ved oppstart, før været fra yr.no og Homey-tillegg (hytta, Sonarr/Radarr, iCal) hadde svart – så popupene ble aldri laget. Runtime genererer nå strategien på nytt når nye domener/plattformer dukker opp og legger til popupene som mangler (uten ombygging). Feiler Sonarr/Radarr, vises feilen i diagnosen (`kalender_feil`).
 

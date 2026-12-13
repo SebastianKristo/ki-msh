@@ -87,4 +87,6 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Per mil hjemme': 'Per 10 km at home', 'Per mil hurtiglader': 'Per 10 km fast charger', 'Ladet denne måneden': 'Charged this month',
   'Hjemme § %': 'Home § %', 'Hurtiglader § %': 'Fast charger § %', 'Annen lader § %': 'Other charger § %', 'Diesel § kr/L': 'Diesel § NOK/l',
   'SSB-snitt': 'SSB average', 'egen pris': 'own price', 'hurtiglader § kr/kWh': 'fast charger § NOK/kWh',
+  // Fiks 70.46: enhetsforbruk fra Homey-tillegg
+  'Per rom': 'Per room', 'Øvrig': 'Other', 'Media': 'Media', 'Enhetsforbruk': 'Device consumption',
 });

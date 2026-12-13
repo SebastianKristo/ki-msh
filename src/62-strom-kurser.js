@@ -87,6 +87,15 @@
   const INK = 'var(--ki-on-accent, rgba(50,38,44,.95))';
 
   /* ------------------------------------------------------------ norm */
+  // Fiks 70.46: uten egne kurser i config brukes treet fra enhetsforbruket (Homey-tillegg → sensor.ki_enhetsforbruk_kurser,
+  // eller en HA-sensor med samme markør integrasjon: ki_enhetsforbruk + type: kurser). Ellers KDEF.
+  function autoKurs(hass) {
+    const st = hass && hass.states;
+    if (!st) return null;
+    const id = st['sensor.ki_enhetsforbruk_kurser'] ? 'sensor.ki_enhetsforbruk_kurser' : Object.keys(st).find((x) => { const a = st[x] && st[x].attributes; return a && a.integrasjon === 'ki_enhetsforbruk' && a.type === 'kurser'; });
+    const k = id && st[id].attributes.kurs;
+    return k && Array.isArray(k.groups) && k.groups.length ? k : null;
+  }
   function norm(k) {
     if (k && typeof k === 'object' && !Array.isArray(k) && !Array.isArray(k.groups) && k.kurs !== undefined && !('groups' in k)) k = k.kurs; // config med kurs
     if (!k || typeof k !== 'object' || !Array.isArray(k.groups)) return clone(KDEF);
@@ -138,7 +147,7 @@
   const hp = (host, t) => { try { if (typeof host.haptic === 'function') host.haptic(t); else if (M.haptic) M.haptic(t); } catch (e) { /* */ } };
   const harAlt = (K) => !!K.alt_suffix || !!K.price_entity_alt || (K.groups || []).some((g) => (g.items || []).some((i) => i.cost_daily_alt || i.cost_monthly_alt));
   function view(host) {
-    const cfg = host.config || {}, K = norm(cfg.kurs), ui = uiOf(host), S = st(host);
+    const cfg = host.config || {}, K = norm(cfg.kurs || autoKurs(host.hass)), ui = uiOf(host), S = st(host);
     const mem = K.remember_view === false ? S.mem : ui;
     const unit = mem.kursUnit === 'kwh' || mem.kursUnit === 'kr' ? mem.kursUnit : K.default_unit === 'kwh' ? 'kwh' : 'kr';
     const per = mem.kursPer === 'month' || mem.kursPer === 'day' ? mem.kursPer : K.default_period === 'month' ? 'month' : 'day';
@@ -474,7 +483,7 @@
     return Object.keys(hass.states).filter((id) => { if (!/^(sensor|input_number)\./.test(id)) return false; const u = (hass.states[id].attributes || {}).unit_of_measurement; return /kwh|wh|kr|nok|øre/i.test(String(u || '')) || /cost|energy|pris|price|kostnad/.test(id); }).sort().slice(0, 2000);
   };
   function edInner(host, draft) {
-    const T0 = norm(draftKurs(draft)), E = edSt(host);
+    const T0 = norm(draftKurs(draft) || autoKurs(host.hass)), E = edSt(host);
     const inp = (cls, path, label, v, ph, list) => `<label class="sk-kfl"><span class="sk-klb">${esc(label)}</span><input class="${cls}" data-sk-f="${esc(path)}" value="${esc(v || '')}" spellcheck="false"${ph ? ` placeholder="${esc(ph)}"` : ''}${list ? ' list="sk-kents"' : ''}></label>`;
     const fld = ([path, label]) => inp('sk-kin', path.join('.'), label, getP(T0, path), '', /entity|totals|status|laster|logg|tau|bereder/.test(path.join('.')));
     const segs = SEGS.map(([key, title, opts]) => { const cur = T0[key] == null ? opts[0][0] : T0[key];

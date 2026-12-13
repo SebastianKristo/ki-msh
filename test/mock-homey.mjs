@@ -27,6 +27,8 @@ export const DEVICES = {
   d4: dev('d4', 'Gardin', 'stue', 'curtain', { windowcoverings_set: cap(0.8), windowcoverings_state: cap('idle') }),
   d5: dev('d5', 'Sonos', 'stue', 'speaker', { speaker_playing: cap(true), volume_set: cap(0.25), volume_mute: cap(false), speaker_track: cap('So What'), speaker_artist: cap('Miles Davis'), speaker_next: cap(null), speaker_prev: cap(null), speaker_duration: cap(300, { setable: false }), speaker_position: cap(84) }),
   d6: dev('d6', 'Kaffetrakter', 'kjokken', 'socket', { onoff: cap(false), measure_power: cap(0, { units: 'W', title: 'Effekt' }), meter_power: cap(12.4, { units: 'kWh', title: 'Energi' }) }),
+  // Fiks 70.46: hovedmåleren (Homeys kumulative måler, f.eks. Tibber Pulse)
+  han: dev('han', 'Strømmåler', 'gang', 'sensor', { measure_power: cap(3500, { units: 'W', title: 'Effekt' }), 'meter_power.imported': cap(45210.5, { units: 'kWh', title: 'Importert' }) }, { energyObj: { cumulative: true } }),
   d7: dev('d7', 'Bevegelse', 'gang', 'sensor', { alarm_motion: cap(false, { title: 'Bevegelse' }), measure_luminance: cap(120, { units: 'lx', title: 'Lys' }), measure_battery: cap(88, { units: '%', title: 'Batteri' }), measure_temperature: cap(19.8, { units: '°C', title: 'Temperatur' }) }),
   d8: dev('d8', 'Ytterdør', 'gang', 'lock', { locked: cap(true), alarm_contact: cap(false, { title: 'Kontakt' }) }),
   d9: dev('d9', 'Sensor', 'sov', 'sensor', { measure_temperature: cap(18.2, { units: '°C', title: 'Temperatur' }), measure_humidity: cap(48, { units: '%', title: 'Luftfuktighet' }), measure_co2: cap(720, { units: 'ppm', title: 'CO2' }) }),
@@ -165,6 +167,20 @@ export const API = {
   'manager/flow/flowcardaction/': () => ({ c1: { id: 'clean_room', ownerUri: 'homey:app:no.test', args: [{ name: 'device', type: 'device' }, { name: 'room', type: 'autocomplete', title: 'Rom' }] } }),
   'manager/flow/flowcardaction/homey%3Aapp%3Ano.test/clean_room/autocomplete': () => [{ id: '16', name: 'trappegang' }, { id: '17', name: 'cybele soverom' }, { id: '18', name: 'sebastian soverom' }],
   // Fiks 70.37 · Homey-tillegg GET /status: nattmodus (uten Nattmodus-enheten) og privatmodus
+  // Fiks 70.46: Homey-tillegg 1.5.0 – enhetsforbruk (samme form som Forbruk.status())
+  'app/no.kristo.nattmodus/forbruk': () => {
+    const now = new Date(), d = now.toISOString().slice(0, 10), m = d.slice(0, 7), a = d.slice(0, 4), P = (id, kwh, spot, np) => ({ id, kwh, spot, np });
+    const E = (id, navn, sone, kategori, kurs, kilde, dag, mnd, aar) => ({ id, navn, sone, klasse: 'socket', kategori, kurs, amp: null, skjul: false, kilde, effekt_w: 120, dag: P(d, ...dag), maaned: P(m, ...mnd), aar: P(a, ...aar), forrige_dag: null, forrige_maaned: null });
+    const enheter = [E('x1', 'Stue panelovn', 'Stue', 'panelovn', 'K3', 'effekt', [6.2, 11.8, 6.8], [140.5, 270.1, 154.6], [1400, 2600, 1540]), E('x2', 'Bad gulvvarme', 'Bad', 'gulvvarme', 'K5', 'effekt', [4.1, 7.8, 4.5], [98.2, 188.4, 108], [900, 1700, 990]),
+      E('d6', 'Kaffetrakter', 'Kjøkken', 'hvitvarer', 'K4', 'maaler', [0.4, 0.76, 0.44], [9.1, 17.3, 10], [80, 150, 88]), E('x3', 'Taklampe', 'Stue', 'belysning', null, 'effekt', [0.3, 0.57, 0.33], [7.4, 14, 8.1], [60, 110, 66])];
+    return { integrasjon: 'ki_enhetsforbruk', oppdatert: now.toISOString(), kilde: 'hovedmaaler', hovedmaaler: { id: 'han', navn: 'Strømmåler' }, effekt_w: 3500, pris: { spot: 1.9, np: 1.02 }, norgespris_energi: 0.5,
+      hus: { dag: P(d, 35.3, 67.1, 36), maaned: P(m, 612.4, 1163.6, 624.6), aar: P(a, 9120, 17300, 9300), forrige_dag: null, forrige_maaned: P('2026-11', 980, 1860, 999) }, enheter,
+      kategorier: [{ id: 'gulvvarme', navn: 'Gulvvarme', ikon: 'mdi:heating-coil', farge: 'var(--orange)', under: 'oppvarming', enheter: ['x2'] }, { id: 'panelovn', navn: 'Panelovner', ikon: 'mdi:radiator', farge: 'var(--red)', under: 'oppvarming', enheter: ['x1'] },
+        { id: 'hvitvarer', navn: 'Hvitvarer', ikon: 'mdi:fridge', farge: 'var(--blue)', under: null, enheter: ['d6'] }, { id: 'belysning', navn: 'Belysning', ikon: 'mdi:lamp', farge: 'var(--yellow)', under: null, enheter: ['x3'] },
+        { id: 'oppvarming', navn: 'Oppvarming', ikon: 'mdi:heating-coil', farge: 'var(--red)', under: null, enheter: ['x1', 'x2'] }],
+      kurser: [{ id: 'K3', navn: 'K3', amp: 16, enheter: ['x1'] }, { id: 'K4', navn: 'K4', amp: 16, enheter: ['d6'] }, { id: 'K5', navn: 'K5', amp: 16, enheter: ['x2'] }],
+      rom: [{ navn: 'Bad', enheter: ['x2'] }, { navn: 'Kjøkken', enheter: ['d6'] }, { navn: 'Stue', enheter: ['x1', 'x3'] }], dager: [], maneder: [], umaalt: { dag: 24.3 } };
+  },
   'app/no.kristo.nattmodus/status': () => ({ on: false, since: null, text: 'Av · på kl. 23:30', wake: { time: '06:30', day: 'tomorrow' }, privat: { on: false, siden: null, kameraer: [] },
     lading: { lader: true, kw: 7.4, ladere: [{ id: 'dz1', navn: 'Zaptec Go', app: 'com.zaptec' }], bil: null, pris_na: 1.2, okt: { start: new Date().toISOString(), kwh: 12.4, kr: 14.9 }, forrige: { kwh: 31.2, kr: 36.5, snitt: 1.17 }, estimat: { kwh: 33.3, kr: 30, snitt: 0.9, timer: [] }, maaned: { id: '2026-12', kwh: 180, kr: 210, spart: 1050, liter: 60, co2: 158, diesel_kr: 1260 }, aar: { id: '2026', kwh: 2100, kr: 2500, spart: 11000, liter: 700, co2: 1848, diesel_kr: 13500 }, kost_per_mil_el: 2.1, kost_per_mil_diesel: 17.61, dieselpris: 27.52, ladepris: 1.17,
       sammenligning: { bil: 'Audi A6 2.0 TDI (2011)', bil_id: 'a6_2011_20tdi', liter_per_mil: 0.64, tank: 65, dieselpris: 27.52, dieselpris_kilde: 'ssb', dieselpris_periode: '2026M10', dieselpris_feil: '', hurtigpris: 4.5, hjemmepris: 1.2,
