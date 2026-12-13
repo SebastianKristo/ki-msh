@@ -377,6 +377,11 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   ok(sene.pops.includes('#vaer') && sene.pops.includes('#kalender') && sene.vaerEl, 'Vær- og Kalender-popupen legges til når yr.no og Homey-tillegg svarer etter oppstart', sene.pops);
   { const mer = await page.evaluate(() => { const N = window.MSH.navNorm({}); return [...N.bar, ...N.more]; });
     ok(mer.includes('vaer') && mer.includes('kalender'), 'Vær og Kalender finnes i navbaren/«Mer» når popupene er laget (Fiks 70.47)', mer); }
+  { // Fiks 70.48: oppsummeringen teller Sonarr-episoden som kommer i dag, og henter iCal straks kalenderne dukker opp
+    const chips = () => page.evaluate(() => { const o = []; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.matches && e.matches('[data-act="chip"]')) o.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return o.join(' | '); });
+    let tx = ''; for (let i = 0; i < 20 && !/1 hendelse\b/.test(tx); i++) { await page.waitForTimeout(500); tx = await chips(); }
+    ok(/1 hendelse\b/.test(tx), 'oppsummeringen: «1 hendelse» i dag (Sonarr fra Homey-tillegg + iCal), ikke «– hendelser»', tx);
+  }
   { // Fiks 70.47: trykk på værpillen i oppsummeringen åpner Vær-popupen med innhold
     const tapped = await page.evaluate(() => { let hit = null; const walk = (r) => { if (hit) return; r.querySelectorAll('*').forEach((e) => { if (hit) return; if (e.matches && e.matches('[data-act="chip"]') && /°|regn|snø/.test(e.textContent) && !/kr/.test(e.textContent)) hit = e; else if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return hit ? hit.outerHTML.slice(0, 120) : null; });
     await page.waitForTimeout(1800);

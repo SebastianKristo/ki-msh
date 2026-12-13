@@ -205,7 +205,8 @@ export const API = {
   },
   'app/no.kristo.nattmodus/kalender': () => {
     const t = (n) => new Date(Date.now() + n * 864e5).toISOString();
-    return { sonarr: [{ title: 'The Last of Us', number: 'S02E03', episode: 'The Path', airdate: t(2), studio: 'HBO', poster: '', fanart: '', summary: '' }],
+    const idag = new Date(); idag.setHours(12, 0, 0, 0);
+    return { sonarr: [{ title: 'The Last of Us', number: 'S02E03', episode: 'The Path', airdate: t(2), studio: 'HBO', poster: '', fanart: '', summary: '' }, { title: 'Slow Horses', number: 'S05E02', episode: 'Idag', airdate: idag.toISOString(), studio: 'Apple TV+', poster: '', fanart: '', summary: '' }],
       radarr: [{ title: 'Dune: Part Three', release_date: t(6).slice(0, 10), release: 'Digital', studio: 'Legendary', poster: '', fanart: '' }], feil: {},
       ical: [{ id: 'kfam', navn: 'Familie', farge: '#b5e28a', events: [{ uid: 'f1', summary: 'Fotballtrening', start: t(1), end: t(1.06), allDay: false, location: 'Banen', description: '' }, { uid: 'f2', summary: 'Julebord', start: t(3).slice(0, 10), end: t(4).slice(0, 10), allDay: true, location: '', description: '' }] }] };
   },

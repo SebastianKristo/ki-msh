@@ -136,6 +136,17 @@
     return o;
   };
   M.hjemProseEnts = ents;
+  // Fiks 70.48: Sonarr/Radarr-kalenderen (upcoming_media-sensorer med «data») → { n: antall i dag, id } eller null uten slike sensorer
+  const arrToday = (h) => {
+    if (!h || !h.states) return null;
+    const ids = Object.keys(h.states).filter((id) => /^sensor\..*(upcoming_media|(sonarr|radarr).*upcoming)/.test(id) && !/plex|recent/.test(id) && Array.isArray(h.states[id].attributes.data));
+    if (!ids.length) return null;
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const d1 = d0.getTime() + 864e5;
+    const dag = (v) => { if (!v) return false; const t = /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? new Date(v + 'T00:00:00').getTime() : Date.parse(v); return t >= d0.getTime() && t < d1; };
+    let n = 0;
+    ids.forEach((id) => h.states[id].attributes.data.forEach((x) => { if (x && !x.title_default && dag(x.airdate || x.release_date || x.release_date_digital || x.date)) n++; }));
+    return { n, id: ids[0] };
+  };
 
   // Kildeverdier: key → [tekst, tall, farge, entity_id]
   function sources(h, c, rd) {
@@ -166,7 +177,9 @@
       const all = M.all(h, 'light');
       if (all.length) { const v = all.filter((id) => { const s = rd(id); return s && s.state === 'on'; }).length; S.lights = [`${v} lys`, v, C.orange, null]; }
     }
-    if (E.calendars.length) { const n = EV.n; S.events = [n == null ? '– hendelser' : n === 0 ? 'ingen hendelser' : `${n} ${n === 1 ? 'hendelse' : 'hendelser'}`, n, C.blue, E.calendars[0]]; }
+    // Fiks 70.48: Sonarr/Radarr (sensor.*upcoming_media, f.eks. fra Homey-tillegg) teller med – episoder og filmer som kommer i dag
+    const arr = arrToday(h);
+    if (E.calendars.length || arr) { const n = E.calendars.length ? (EV.n == null ? null : EV.n + arr.n) : arr.n; S.events = [n == null ? '– hendelser' : n === 0 ? 'ingen hendelser' : `${n} ${n === 1 ? 'hendelse' : 'hendelser'}`, n, C.blue, E.calendars[0] || arr.id]; }
     if (E.persons.length) { const n = E.persons.filter((id) => { const s = rd(id); return s && s.state === 'home'; }).length; S.home = [`${n} hjemme`, n, C.green, E.persons[0]]; }
     const lk = E.lock && rd(E.lock);
     if (lk) { const L = lk.state === 'locked'; S.lock = [L ? 'låst' : lk.state === 'jammed' ? 'fastlåst' : M.unavailable(lk) ? '–' : 'ulåst', L ? 1 : 0, L ? C.green : C.orange, E.lock]; }
@@ -892,6 +905,7 @@
     _events() { if (!this.hass) return; const E = ents(this.hass, this.config); loadEvents(this.hass, E.calendars, () => this.update()); loadRain(this.hass, E.weather, () => this.update()); }
     render() {
       if (!this._evOnce) { this._evOnce = true; setTimeout(() => this._events(), 0); }
+      else if (this.hass && !EV.busy) { const k = ents(this.hass, this.config).calendars.join(','); if (k && k !== EV.key) setTimeout(() => this._events(), 0); } // Fiks 70.48: kalendere som dukker opp senere (Homey) hentes straks
       if (M.powerPriceWatch) M.powerPriceWatch(this); // power_price i ki-store endret → tegn på nytt
       const R = compute(this.hass, this.config, (id) => this.s(id));
       this._R = R;
