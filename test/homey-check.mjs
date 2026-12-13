@@ -109,13 +109,16 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   delete R.devices.tl.capabilitiesObj.measure_soc_level;
   Object.values(R.devices).forEach((d) => { d.capabilities = Object.keys(d.capabilitiesObj || {}); });
   const ml = H.buildModel(R, {}), SL = ml.states;
-  ok(SL['switch.tesla_doors_lock'] && SL['switch.tesla_doors_lock'].state === 'off' && SL['sensor.tesla_battery_level'].state === '64' && ml.index['switch.tesla_doors_lock'].cap === 'homey:app:com.tesla.car:car_doors_locked',
+  ok(SL['switch.tesla_doors_lock'] && SL['switch.tesla_doors_lock'].state === 'on' && SL['sensor.tesla_battery_level'].state === '64' && ml.index['switch.tesla_doors_lock'].cap === 'homey:app:com.tesla.car:car_doors_locked',
     'Tesla via Homey Link (prefiksede capabilities) → tesla_*-entitetene, skriving til ekte nøkkel', [SL['switch.tesla_doors_lock'], ml.index['switch.tesla_doors_lock']]);
   const R2 = RAW(); Object.keys(R2.devices).forEach((k) => { if (isTeslaRaw(R2.devices[k])) delete R2.devices[k]; });
   R2.teslaRemote = { homeyId: 'oslo', devices: { tc: { id: 'tc', name: 'Model Y', zone: 'x', driverId: 'homey:app:com.tesla.car:car', available: true, capabilitiesObj: { car_doors_locked: cap(false), measure_soc_level: cap(80) } } } };
   const mr = H.buildModel(R2, {}), SR = mr.states;
-  ok(SR['switch.tesla_doors_lock'] && SR['switch.tesla_doors_lock'].state === 'on' && SR['sensor.tesla_battery_level'].state === '80' && mr.index['sensor.tesla_battery_level'].remote === 'oslo',
+  ok(SR['switch.tesla_doors_lock'] && SR['switch.tesla_doors_lock'].state === 'off' && SR['sensor.tesla_battery_level'].state === '80' && mr.index['sensor.tesla_battery_level'].remote === 'oslo',
     'ingen Tesla på denne Homeyen → bilen fra Oslo-Homeyen (raw.teslaRemote), handlinger merket remote', mr.index['sensor.tesla_battery_level']);
+  // Fiks 70.47: Tesla-appen setter car_doors_locked = !locked (true = ULÅST) – bryteren (på = ulåst) følger det, uten invertering ved skriving
+  ok(!ml.index['switch.tesla_doors_lock'].inv && SL['switch.tesla_doors_lock'].attributes.icon === 'mdi:lock-open-variant' && SR['switch.tesla_doors_lock'].attributes.icon === 'mdi:car-key',
+    'Tesla-lås: car_doors_locked true = ulåst (som Tesla-appen), false = låst; ingen invertering ved skriving', [SL['switch.tesla_doors_lock'].state, SR['switch.tesla_doors_lock'].state]);
 }
 
 // Fiks 70.35 · Homey-tillegg: opphold fra flere Homeyer → sensor.<sted>_oversikt (ki_hyttebesok), Sonarr/Radarr → *_upcoming_media
@@ -372,6 +375,17 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.waitForFunction(() => (window.__kiPops || []).includes('#vaer') && (window.__kiPops || []).includes('#kalender'), null, { timeout: 15000 }).catch(() => {});
   const sene = await page.evaluate(() => ({ pops: window.__kiPops || [], vaerEl: !![...document.querySelectorAll('#dash > *')].find((el) => el.config && el.config.hash === '#vaer') }));
   ok(sene.pops.includes('#vaer') && sene.pops.includes('#kalender') && sene.vaerEl, 'Vær- og Kalender-popupen legges til når yr.no og Homey-tillegg svarer etter oppstart', sene.pops);
+  { const mer = await page.evaluate(() => { const N = window.MSH.navNorm({}); return [...N.bar, ...N.more]; });
+    ok(mer.includes('vaer') && mer.includes('kalender'), 'Vær og Kalender finnes i navbaren/«Mer» når popupene er laget (Fiks 70.47)', mer); }
+  { // Fiks 70.47: trykk på værpillen i oppsummeringen åpner Vær-popupen med innhold
+    const tapped = await page.evaluate(() => { let hit = null; const walk = (r) => { if (hit) return; r.querySelectorAll('*').forEach((e) => { if (hit) return; if (e.matches && e.matches('[data-act="chip"]') && /°|regn|snø/.test(e.textContent) && !/kr/.test(e.textContent)) hit = e; else if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) hit.click(); return hit ? hit.outerHTML.slice(0, 120) : null; });
+    await page.waitForTimeout(1800);
+    const vs = await page.evaluate(() => { let card = null; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-vaer-card') card = e; if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); const b = card && card.getBoundingClientRect(); return { hash: location.hash, card: !!card, w: b ? Math.round(b.width) : 0, h: b ? Math.round(b.height) : 0, top: b ? Math.round(b.top) : 0, txt: card && card.shadowRoot ? card.shadowRoot.textContent.replace(/\s+/g, ' ').slice(0, 160) : '' }; });
+    await page.screenshot({ path: join(root, 'docs', 'homey-vaer-pille.png') });
+    console.log('    vær:', tapped, JSON.stringify(vs), await page.evaluate(() => { const o = []; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.matches && e.matches('[data-act="chip"]')) o.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return o.join(' | '); }));
+    ok(tapped && vs.hash === '#vaer' && vs.card && vs.w > 300 && vs.h > 200 && vs.top < 844, 'værpillen i oppsummeringen åpner Vær-popupen med innhold', vs);
+    await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); }); await page.waitForTimeout(800);
+  }
   await page.evaluate(() => window.__H.callService('light', 'toggle', { entity_id: 'light.leselampe' }));
   await page.waitForTimeout(300);
   ok(puts.some((x) => x.p === 'manager/devices/device/d2/capability/onoff'), 'trykk i dashbordet → PUT capability mot Homey', puts);

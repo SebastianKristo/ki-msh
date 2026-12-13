@@ -4,6 +4,8 @@
 
 ## Neste
 
+- **Fiks 70.47 · Tesla-lås viste motsatt tilstand (Homey):** Tesla-appen setter `car_doors_locked` = ikke låst (true = ulåst). Låseknappen og tilstanden i Tesla-popupen følger nå det, begge veier.
+- **Fiks 70.47 · Vær og Kalender i «Mer»:** når popupene finnes, ligger de i navbarens «Mer» – før nådde man Kalender bare via pillen «hendelser i dag».
 - **Fiks 70.47 · Homey-tillegg prøver igjen etter 2 min:** svarer Homey-tillegg 404 (f.eks. mens appen starter på nytt etter en oppdatering), prøver KI MSH igjen etter 2 min og når appen kommer fram igjen – ikke først etter 30 min. Gjelder opphold, kalender, status og enhetsforbruk. Diagnosen viser `forbruk`.
 
 ## 1.13.16 · Vær- og Kalender-popup, stedsprikk og enhetsforbruk på Homey

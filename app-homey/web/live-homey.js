@@ -1078,8 +1078,10 @@ export function buildModel(raw, ids, now) {
       T('sensor.tesla_time_to_full', 'measure_charge_minutes_to_full_charge', num('measure_charge_minutes_to_full_charge'), { n: 'tid til full', a: { unit_of_measurement: 'min', device_class: 'duration' } });
       // Lås som bryter (på = ULÅST, som HA-Tesla-brua og Tesla-popupens lock_inverted) – ikke lock.*, så husets lås-fliser/-lister ikke tar bilen
       // Fiks 70.37: Homeys standard «locked» (true = låst) går foran car_doors_locked; verdien tolkes også som tekst/tall
-      const LK = capDev.locked ? 'locked' : 'car_doors_locked', lv = V(LK), lk = lv == null ? null : lv === true || lv === 1 || /^(true|1|locked|låst)$/i.test(String(lv));
-      T('switch.tesla_doors_lock', LK, lk == null ? 'unknown' : lk ? 'off' : 'on', { n: 'dører ulåst', a: { icon: lk ? 'mdi:car-key' : 'mdi:lock-open-variant', kilde: LK } }, { inv: true });
+      // Fiks 70.47: Tesla-appen (RonnyWinkler/homey.tesla) setter car_doors_locked = !locked – true betyr ULÅST, motsatt av navnet.
+      const LK = capDev.locked ? 'locked' : 'car_doors_locked', lv = V(LK), sann = lv === true || lv === 1 || /^(true|1|locked|låst)$/i.test(String(lv));
+      const lk = lv == null ? null : LK === 'car_doors_locked' && typeof lv !== 'string' ? !sann : LK === 'car_doors_locked' && /^(unlocked|ulåst)$/i.test(String(lv)) ? false : sann;
+      T('switch.tesla_doors_lock', LK, lk == null ? 'unknown' : lk ? 'off' : 'on', { n: 'dører ulåst', a: { icon: lk ? 'mdi:car-key' : 'mdi:lock-open-variant', kilde: LK } }, { inv: LK === 'locked' });
       T('switch.tesla_sentry_mode', 'car_sentry_mode', onf('car_sentry_mode'), { n: 'Sentry', a: { icon: 'mdi:cctv' } });
       T('switch.tesla_trunk_front', 'car_trunk_front', onf('car_trunk_front'), { n: 'frunk', a: { icon: 'mdi:car-select' } });
       T('switch.tesla_trunk_rear', 'car_trunk_rear', onf('car_trunk_rear'), { n: 'bagasjerom', a: { icon: 'mdi:bag-suitcase' } });
