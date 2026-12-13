@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.19 · Strømpiller til riktig fane, Tesla ladestrøm og timeforbruk fra Homey
 - **Hjem · strømpillene åpner riktig fane:** prispillen («1,58 kr») åpner Strøm → Priser og wattpillen («3180 W») Strøm → Forbruk. Strøm-popupen kan åpnes rett på en fane med `#strom-priser`, `#strom-forbruk` og `#strom-kurser`.
 - **Vær i fullskjerm i modellen:** fullskjerm-Vær går opp under statuslinja i telefonrammen, som i iOS-appen. Headeren holdes under statuslinja (`--ki-sat`).
 - **Tesla · ladegrense og ladestrøm fra Homey:** ladegrensen (50–100 %) og en ny ladestrøm-rad (− / + i ampere) i Lading-fanen settes via Tesla-appens handlingskort («Set charge limit SoC» / «Set charge current»), også når bilen ligger på en annen Homey. Før ga ladegrensen «Ladegrensen endres i Tesla-appen». I HA brukes `number.*_charge_current`.
