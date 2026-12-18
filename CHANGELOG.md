@@ -2,6 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## Neste
+- **Homey · fjerntilgang hvor som helst:** adressen velges ikke lenger bare ved oppstart. Går du hjemmefra med appen åpen, byttes det til skyen (`https://<homeyId>.connect.athom.com`) ved første nettverksfeil – handlingen (f.eks. armering av alarmen) gjentas der – og også når sanntidskoblingen faller, appen kommer fram igjen eller nettet bytter (wifi ↔ mobil). Hjemme igjen → tilbake til den lokale adressen. Sanntidskoblingen og bilde-URL-ene følger med.
+
 ## 1.13.24 · Ajax Security som alarm
 - **Homey · Alarm (Ajax):** Ajax Security-appen (`com.ajax.security`) støttes – huben blir alarmpanelet (Av / Borte / Natt), tilstanden leses fra `homealarm_state` eller appens sikkerhetsmodus, og armering/deaktivering går via hubens egne flowkort («Arm in away mode», «Arm in night mode», «Disarm the alarm», «Disarm night mode» – ikke force/gruppe). Sikkerhet-kortet velger Ajax-huben etter Hjemmealarm-appen. Diagnosen viser Ajax-huben.
 

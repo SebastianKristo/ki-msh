@@ -389,6 +389,31 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   localStorage.setItem('ki-homey-auth', prev);
 }
 
+// Fiks 70.60 · fjerntilgang hvor som helst: går du hjemmefra med appen åpen, byttes det til skyen ved første nettverksfeil
+// (handlingen gjentas der), og oppstart borte velger skyen med en gang
+{
+  const prev = localStorage.getItem('ki-homey-auth'), f0 = globalThis.fetch, R = 'https://abc123.connect.athom.com';
+  let away = false; const hosts = [];
+  globalThis.fetch = async (url, init) => { const h = new URL(url).hostname; if (h !== 'api.met.no') hosts.push(h + ' ' + (init && init.method || 'GET')); if (away && h === 'homey.test') throw new TypeError('Load failed'); return f0(url, init); };
+  try {
+    localStorage.setItem('ki-homey-auth', JSON.stringify({ kind: 'key', homeyId: 'abc123', name: 'Homey Pro', url: 'http://homey.test', local: 'http://homey.test', remote: R, token: 'key-123' }));
+    const lr = await H.connect(() => {}, { noSocket: true }), rh = lr.current();
+    ok(JSON.parse(localStorage.getItem('ki-homey-auth')).url === 'http://homey.test', 'hjemme: lokal adresse');
+    away = true; hosts.length = 0; reset();
+    await rh.callService('light', 'turn_on', { entity_id: 'light.leselampe' });
+    const au = JSON.parse(localStorage.getItem('ki-homey-auth'));
+    ok(au.url === R && hosts.some((x) => x === 'abc123.connect.athom.com PUT') && capPut('d2', 'onoff'), 'borte: nettverksfeil → skyen, og handlingen gjentas der', { url: au.url, hosts });
+    await new Promise((r) => setTimeout(r, 60));
+    ok(String(lr.current().hassUrl('/api/image/x')).startsWith(R), 'borte: bilder og lenker bruker skyadressen', lr.current().hassUrl('/api/image/x'));
+    lr.close && lr.close();
+    localStorage.setItem('ki-homey-auth', JSON.stringify({ kind: 'key', homeyId: 'abc123', name: 'Homey Pro', url: 'http://homey.test', local: 'http://homey.test', remote: R, token: 'key-123' }));
+    hosts.length = 0;
+    const lb = await H.connect(() => {}, { noSocket: true });
+    ok(JSON.parse(localStorage.getItem('ki-homey-auth')).url === R && lb.current().states['light.taklampe'], 'oppstart borte → skyen', hosts.slice(0, 4));
+    lb.close && lb.close();
+  } finally { globalThis.fetch = f0; localStorage.setItem('ki-homey-auth', prev); }
+}
+
 // Fiks 70.54 · Homey-tillegg mellomlagres: kalenderen (Sonarr/Radarr, iCal) er der med en gang appen starter
 {
   const tc = { opphold: [], kalender: { at: Date.now(), homeyId: 'abc123', sonarr: [{ title: 'Mellomlagret serie', number: 'S01E01', airdate: new Date().toISOString() }], radarr: [], ical: [] } };

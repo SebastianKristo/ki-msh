@@ -1600,9 +1600,33 @@ export async function connect(onChange, opts) {
   else if (auth.kind === 'cloud' && !auth.token) auth = await cloudSession(auth);
   else if (!opts.fixedUrl) { const u = await pickUrl(auth); if (u !== auth.url) { auth = { ...auth, url: u }; lsSet(AUTH_KEY, auth); } }
   let url = auth.url, token = auth.token;
+  /* Fiks 70.60 · Fjerntilgang hvor som helst: adressen velges ikke bare ved oppstart. Nettverksfeil (ikke svar fra
+   * den lokale adressen når du har gått hjemmefra, eller fra skyen uten nett), appen kommer fram igjen og nettet
+   * bytter (wifi ↔ mobil) → lokal adresse testes på nytt (2,5 s), ellers skyen (https://<homeyId>.connect.athom.com).
+   * Sanntidskoblingen kobles på nytt mot den nye adressen. Hjemme igjen → tilbake til den lokale. */
+  let liveSock = null, switching = null, restartLive = () => {};
+  const netErr = (e) => !!e && !(e instanceof InvalidAuth) && !e.code && !/^HTTP |^Mangler tilgang/.test(String(e.message || ''));
+  const otherUrl = () => [auth.local || '', auth.remote || remoteUrl(auth.homeyId) || ''].find((u) => u && u !== url) || null;
+  const switchUrl = (why) => {
+    if (opts.fixedUrl) return Promise.resolve(false);
+    if (switching) return switching;
+    switching = (async () => {
+      let nu = null;
+      try { nu = await pickUrl({ ...auth, url }); } catch (e) { nu = null; }
+      if (!nu || nu === url) nu = why === 'feil' ? otherUrl() : null;
+      if (!nu || nu === url) return false;
+      dlog('nett', 'bytter til ' + (nu === (auth.remote || remoteUrl(auth.homeyId)) ? 'skyen' : 'lokal adresse') + ' (' + why + ')');
+      url = nu; auth = { ...auth, url: nu }; lsSet(AUTH_KEY, auth); remember(auth);
+      try { raw.url = nu; changed(); } catch (e) { /* bilder (kamera, albumbilde, avatarer) peker til den nye adressen */ }
+      try { restartLive(); } catch (e) { /* */ }
+      return true;
+    })().finally(() => { switching = null; });
+    return switching;
+  };
   const call = async (m, p, b) => {
     try { return await api(url, token, m, p, b); }
     catch (e) {
+      if (netErr(e) && (await switchUrl('feil'))) return api(url, token, m, p, b);
       // Utløpt sky-økt: hent en ny én gang og prøv igjen
       if (!(e instanceof InvalidAuth) || auth.kind !== 'cloud' || auth.key) throw e;
       auth = await cloudSession({ ...auth, token: '' }); url = auth.url; token = auth.token;
@@ -2485,10 +2509,12 @@ export async function connect(onChange, opts) {
           ns.on('reconnect', () => { live = true; refreshDevices(); });
         });
       });
-      sock.on('disconnect', () => { live = false; poll(); });
+      sock.on('disconnect', () => { live = false; poll(); if (sock === liveSock) setTimeout(() => switchUrl('frakoblet').catch(() => {}), 1500); }); // Fiks 70.60
     });
-    for (const h of hosts) { try { await tryHost(h); return; } catch (e) { /* neste */ } }
+    for (const h of hosts) { try { liveSock = await tryHost(h); return; } catch (e) { /* neste */ } }
   };
+  // Fiks 70.60: ny adresse → ny sanntidskobling (den gamle lukkes), og alt hentes på nytt med en gang
+  restartLive = () => { const o = liveSock; liveSock = null; live = false; try { if (o) { o.removeAllListeners && o.removeAllListeners(); o.close(); } } catch (e) { /* */ } realtime(); refreshDevices(); refreshRest().catch(() => {}); poll(); };
 
   // Fiks 70.13: KI Energi-appens hus/bereder (appens eget Web API) – hvert minutt når appen er synlig, og rett etter handlinger
   const kiAppId = () => { const ids0 = raw.apps ? Object.keys(raw.apps) : []; const a0 = ids0.find((i) => KI_ENERGI_APP.test(i)); if (a0) return a0; const d0 = vals(raw.devices).find((d) => KI_ENERGI_APP.test(appOf(d))); return d0 ? appOf(d0) : ''; };
@@ -2672,7 +2698,10 @@ export async function connect(onChange, opts) {
   loadWeather();
   setInterval(loadWeather, 30 * 60000);
   setInterval(() => { if (!document.hidden) { refreshRest(); changed(); } }, 5 * 60000); // soner/flows/brukere + solen
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshDevices(); loadHaPos(); } });
+  // Fiks 70.60: appen fram igjen / nettet bytter → sjekk adressen først (hjemme = lokal, ute = skyen), så hent
+  const recheck = (why) => switchUrl(why).catch(() => false).then((sw) => { if (!sw) { refreshDevices(); loadHaPos(); } else loadHaPos(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck('synlig'); });
+  if (typeof window !== 'undefined') { window.addEventListener('online', () => recheck('nett')); try { const cn = navigator.connection; if (cn && cn.addEventListener) cn.addEventListener('change', () => recheck('nett')); } catch (e) { /* */ } }
 
   const formatEntityState = (s) => { const u = s.attributes && s.attributes.unit_of_measurement; return s.state + (u ? ' ' + u : ''); };
   const lang = (navigator.language || 'nb').slice(0, 2) === 'en' ? 'en' : 'nb';
