@@ -613,6 +613,14 @@
       // Fiks 70.69 · UniFi Protect (Homey-tillegg): hendelser med miniatyrbilde og klipp
       const KP = () => (window.kiHomeyProtect && window.kiHomeyProtect.finnes() ? window.kiHomeyProtect : null);
       const PT = { person: ['mdi:account', 'Person'], vehicle: ['mdi:car', 'Bil'], animal: ['mdi:paw', 'Dyr'], package: ['mdi:package-variant-closed', 'Pakke'], licensePlate: ['mdi:card-text-outline', 'Bilskilt'], face: ['mdi:face-recognition', 'Ansikt'], ring: ['mdi:bell-ring', 'Ringeklokke'], lyd: ['mdi:waveform', 'Lyd'], motion: ['mdi:run', 'Bevegelse'] };
+      const eventLabel = (e) => {
+        const names = Array.isArray(e.navn) ? e.navn.filter((v) => typeof v === 'string' && v.trim()).join(', ') : '';
+        if (names) return [PT.face[0], names, true];
+        if (e.ansikt || e.type === 'face' || (Array.isArray(e.typer) && e.typer.includes('face'))) {
+          return [PT.face[0], kiT('Ukjent ansikt', 'Unknown face')];
+        }
+        return PT[e.type] || PT.motion;
+      };
       this._fsProt = this._fsProt || {}; this._fsThumb = this._fsThumb || new Map();
       const pKey = (id) => { const s = this.hass.states[id]; return (s && s.attributes.protect_id) || (s && s.attributes.friendly_name) || ''; };
       const prot = (id) => {
@@ -627,11 +635,15 @@
       // Miniatyrbilder: de 24 nyeste, to om gangen (mellomlagres for økten)
       const thumbs = async (id) => {
         const K = KP(), L = ((this._fsProt[id] || {}).list || []).filter((e) => e.miniatyr && !this._fsThumb.has(e.id)).slice(0, 24);
-        if (!K || this._fsTb) return;
+        if (!K || !L.length) return;
+        if (this._fsTb) { this._fsPending = () => thumbs(st.cur); return; }
         this._fsTb = true;
         const next = async () => { for (;;) { const e = L.shift(); if (!e || !ov.host.isConnected) return; try { const r = await K.miniatyr(e.id); this._fsThumb.set(e.id, (r && r.bilde) || ''); } catch (er) { this._fsThumb.set(e.id, ''); } draw(); } };
         await Promise.all([next(), next()]);
         this._fsTb = false;
+        const pending = this._fsPending;
+        this._fsPending = null;
+        if (pending) pending();
       };
       const stopClip = () => { if (st.clip && st.clip.url) { try { URL.revokeObjectURL(st.clip.url); } catch (e) { /* */ } } st.clip = null; };
       const play = async (eid) => {
@@ -641,6 +653,7 @@
           const r = await K.klipp(eid);
           if (!st.clip || st.clip.id !== eid) return;
           const b = await (await fetch(r.video)).blob();
+          if (!st.clip || st.clip.id !== eid) return;
           st.clip = { id: eid, url: URL.createObjectURL(b) };
         } catch (e) { if (st.clip && st.clip.id === eid) st.clip = { id: eid, err: String((e && e.message) || e) }; }
         draw();
@@ -683,7 +696,7 @@
         const hl = this._fsHist && this._fsHist[id];
         return `<div class="fx ${one ? 'one' : 'grid'}" data-ki-island>
           <div class="fxt"><button class="fxb" data-x="close" title="Lukk" aria-label="Lukk">${M.icon('mdi:close', 22)}</button>
-            <span class="fxn"><b class="ell" ${one ? 'data-noi18n' : ''}>${one ? esc(camName(h, cfg, id)) : 'Alle kameraer'}</b><i class="ell">${one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
+            <span class="fxn"><b class="ell" ${one ? 'data-noi18n' : ''}>${one ? esc(camName(h, cfg, id)) : 'Alle kameraer'}</b><i class="ell">${one && st.clip ? kiT('Avspilling', 'Playback') : one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
             <div class="fxg">${GR.map(([k, ic, t]) => `<button class="${st.grid === k ? 'on' : ''}" data-x="grid" data-v="${k}" title="${t}" aria-label="${t}">${M.icon(ic, 20)}</button>`).join('')}</div></div>
           <div class="fxm">
             <div class="fxs ${st.grid}" data-stage>${one ? (st.clip ? `<div class="fxv big" data-key="clip-${esc(st.clip.id)}">
@@ -696,9 +709,9 @@
           ${one ? (() => {
             const K = KP(), pr = this._fsProt[id], pl = K && K.klar() && pr && pr.list;
             if (pl) return `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
-              ${pr.list.length ? pr.list.map((e) => { const T = PT[e.type] || PT.motion, th = this._fsThumb.get(e.id), d = dur(e); return `<button class="fxer pe ${st.clip && st.clip.id === e.id ? 'on' : ''}" data-x="clip" data-v="${esc(e.id)}" data-key="p-${esc(e.id)}">
+              ${pr.list.length ? pr.list.map((e) => { const T = eventLabel(e), th = this._fsThumb.get(e.id), d = dur(e); return `<button class="fxer pe ${st.clip && st.clip.id === e.id ? 'on' : ''}" data-x="clip" data-v="${esc(e.id)}" data-key="p-${esc(e.id)}">
                 <span class="fxth">${th ? `<img src="${esc(th)}" alt="" draggable="false">` : M.icon(T[0], 20)}</span>
-                <span class="fxtx"><span class="fxel ell">${M.icon(T[0], 16)}<span>${T[1]}</span></span><span class="fxet">${dayTxt(e.start)}${hhmm(e.start)}${d ? ' · ' + d : ''}${e.score ? ' · ' + e.score + ' %' : ''}</span></span>
+                <span class="fxtx"><span class="fxel ell">${M.icon(T[0], 16)}<span class="ell" ${T[2] ? 'data-noi18n' : ''}>${esc(T[1])}</span></span><span class="fxet">${dayTxt(e.start)}${hhmm(e.start)}${d ? ' · ' + d : ''}${Number.isFinite(e.score) ? ' · ' + e.score + ' %' : ''}</span></span>
                 ${M.icon('mdi:play-circle-outline', 24, 'color:rgb(255 255 255/.6);flex:none')}</button>`; }).join('') : '<div class="fxno">Ingen hendelser siste døgn</div>'}</div>`;
             return `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
               ${ev.length ? ev.map((e) => `<div class="fxer" data-key="e-${esc(e.id)}-${e.ts}"><span class="fxei">${M.icon(e.icon, 20)}</span><span class="fxel ell">${esc(e.label)}</span><span class="fxet">${e.now ? 'nå' : dayTxt(e.ts) + hhmm(e.ts)}</span></div>`).join('') : `<div class="fxno">${(hl && hl.busy) || (pr && pr.busy) ? 'Henter hendelser …' : 'Ingen hendelser siste døgn'}</div>`}
@@ -708,7 +721,7 @@
         </div>`;
       };
       const css = `.bg{background:#0b0b0b!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok: kameravisning (mørk øy) */
-        .sh{left:var(--ki-rail-x,0px)!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:none!important;height:auto!important;margin:0!important;padding:0!important;border-radius:0!important;background:#0b0b0b!important;box-shadow:none!important;transform:none!important;overflow:hidden!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok */
+        .sh{left:0!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:none!important;height:auto!important;margin:0!important;padding:0!important;border-radius:0!important;background:#0b0b0b!important;box-shadow:none!important;transform:none!important;overflow:hidden!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok */
         .body{height:100%;display:block!important}
         .fx{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;color:#fafafa;padding:calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px)} /* ki-hex-ok */
         .fxt{display:flex;align-items:center;gap:10px;flex:none}
@@ -718,7 +731,7 @@
         .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .fxg{display:flex;gap:2px;padding:3px;border-radius:22px;background:rgb(255 255 255/.1);flex:none}
         .fxg button{width:38px;height:38px;border-radius:19px;border:0;background:none;color:rgb(255 255 255/.6);display:grid;place-items:center;cursor:pointer}
-        .fxg button.on{background:linear-gradient(145deg, ${PINK} -10%, rgb(245 205 198) 100%);color:#2a1720} /* ki-hex-ok: tekst på aksent */
+        .fxg button.on{background:linear-gradient(145deg, rgb(242 133 201) -10%, rgb(245 205 198) 100%);color:#2a1720} /* ki-hex-ok: tekst på aksent */
         .fxm{display:flex;flex-direction:column;gap:10px;min-height:0;flex:none}
         .fx.grid .fxm{flex:1}
         .fxs{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none}
@@ -737,11 +750,18 @@
         .fxc{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none} .fxc::-webkit-scrollbar{display:none}
         .fxc button{height:36px;padding:0 14px;border-radius:18px;border:0;background:rgb(255 255 255/.1);color:rgb(255 255 255/.75);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;flex:none;cursor:pointer}
         .fxc button.on{background:#fafafa;color:#1c1c1c} /* ki-hex-ok */
-        .fxk{display:grid;gap:8px;flex:none}
-        .fxk button{height:68px;border-radius:22px;border:0;background:rgb(255 255 255/.1);color:#fafafa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:transform .12s} /* ki-hex-ok */
-        .fxk button:active{transform:scale(.95)} .fxk button:disabled{color:rgb(255 255 255/.3);cursor:default}
-        .fxe{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-radius:20px;background:rgb(255 255 255/.06);padding:6px 14px}
-        .fxh{display:block;font-size:13px;font-weight:600;color:rgb(255 255 255/.6);padding:10px 0 6px}
+        .fxk{display:grid;gap:2px;flex:none;padding:5px;border-radius:32px;background:rgb(255 255 255/.09);box-shadow:inset 0 1px 0 rgb(255 255 255/.09),0 6px 16px rgb(0 0 0/.18)}
+        .fxk button{height:56px;border-radius:27px;border:0;background:none;color:#fafafa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:transform .12s} /* ki-hex-ok */
+        .fxk button:active{transform:scale(.95);background:rgb(255 255 255/.12)}
+        .fxk button{min-width:0;padding:0;font-size:clamp(10px,3vw,12px)}
+        .fxg,.fxa,.fxlive,.fxb{box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 3px 12px rgb(0 0 0/.15);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+        .fx.one .fxm{position:relative}
+        .fxs.one{border-radius:24px;overflow:hidden}
+        .fxc{padding:2px 0}
+        .fxc button.on{font-weight:600}
+        .fxk button:disabled{color:rgb(255 255 255/.3);cursor:default}
+        .fxe{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-radius:24px;background:rgb(255 255 255/.065);padding:6px 14px}
+        .fxh{display:block;font-size:13px;font-weight:600;color:rgb(255 255 255/.8);padding:10px 0 8px}
         .fxer{display:flex;align-items:center;gap:12px;min-height:46px;box-shadow:inset 0 1px 0 rgb(255 255 255/.07)}
         .fxh + .fxer{box-shadow:none}
         .fxei{width:32px;height:32px;border-radius:16px;background:rgb(255 255 255/.1);display:grid;place-items:center;flex:none}
@@ -756,10 +776,25 @@
         .fxlive{position:absolute;left:10px;top:10px;height:32px;padding:0 12px;border-radius:16px;border:0;background:rgb(0 0 0/.6);color:#fafafa;display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:600;cursor:pointer} /* ki-hex-ok */
         @keyframes fxspin{to{transform:rotate(360deg)}}
         .fxno{font-size:13px;color:rgb(255 255 255/.5);padding:8px 0 14px}
-        @media (orientation:landscape) and (min-width:760px){
-          .fx.one{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr);column-gap:12px}
+        @media (min-width:744px),(orientation:landscape) and (max-height:500px){
+          .fx{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+          .fx.one .fxs{flex:1;min-height:145px;background:black}
+          .fx.one .fxv.big{height:100%;padding:0;box-sizing:border-box}
+          .fx.one .fxc{margin:auto;max-width:100%}
+          .fx.one .fxk{width:100%;max-width:540px;align-self:center;box-sizing:border-box}
+          .fx.one{display:grid;grid-template-columns:minmax(0,1fr) clamp(254px,34vw,360px);grid-template-rows:auto minmax(0,1fr);column-gap:12px}
           .fx.one .fxt{grid-column:1/-1} .fx.one .fxm{min-height:0;overflow-y:auto} .fx.one .fxe{min-height:0}
           .fxs.g2{grid-template-columns:repeat(3,minmax(0,1fr))} .fxs.g3{grid-template-columns:repeat(4,minmax(0,1fr))} .fxs.g1{grid-template-columns:repeat(2,minmax(0,1fr))}
+        }
+        @media (max-height:500px){
+          .fx{gap:6px;padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+          .fx.one .fxm{gap:5px}
+          .fxk button{height:42px}
+          .fxk button > span:last-child{position:absolute;width:1px;height:1px;overflow:hidden}
+          .fxe{padding:4px 10px}
+          .fxer{gap:7px}
+          .fxth{width:56px;height:36px}
+          .fxet{font-size:11px}
         }`;
       st.grid = GR.some((g) => g[0] === lsG()) && ids().length > 1 ? lsG() : 'one';
       if (st.grid !== 'one' && id0) st.grid = 'one'; // åpnet fra ett kamera → vis det; rutenettet velges i toppen
@@ -794,7 +829,7 @@
         if (x === 'close') { M.haptic('light'); return ov.close(); }
         if (x === 'prev') return go(-1);
         if (x === 'next') return go(1);
-        if (x === 'grid') { st.grid = b.dataset.v; try { localStorage.setItem('ki-kam-fs', st.grid); } catch (er) { /* */ } M.haptic('selection'); return draw(); }
+        if (x === 'grid') { stopClip(); st.grid = b.dataset.v; try { localStorage.setItem('ki-kam-fs', st.grid); } catch (er) { /* */ } M.haptic('selection'); return draw(); }
         if (x === 'cam' || x === 'pick') { st.cur = b.dataset.v || b.dataset.cam; st.grid = 'one'; st.tick = Date.now(); M.haptic('selection'); stopClip(); hist(st.cur); prot(st.cur); return draw(); }
         if (x === 'clip') { M.haptic('light'); return play(b.dataset.v); }
         if (x === 'live') { M.haptic('light'); stopClip(); return draw(); }

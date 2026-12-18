@@ -861,7 +861,7 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(fs.led.length >= 2 && fs.ledState === 'off' && puts.some((x) => /ufv_set_device_(camera|doorbell)_status_led/.test(x.p)), 'Kamera: status-LED som bryter (handlingskortet «Set camera status LED»)', { led: fs.led, st: fs.ledState, p: puts.map((x) => x.p) });
     ok(fs.r1.big && fs.r1.grid === 4 && fs.r1.ev && fs.r1.acts.includes('snap') && fs.r1.acts.includes('privacy') && fs.r1.acts.includes('led') && fs.r1.chips >= 2 && fs.r1.w >= fs.r1.vw - 2, 'Kamera fullskjerm: bilde, handlinger (bilde, privat, LED), kameravelger, hendelser – hele flaten', fs.r1);
     ok(fs.r2.tiles >= 2 && /g2/.test(fs.r2.cls) && fs.r3, 'Kamera fullskjerm: rutenett med alle kameraene, trykk åpner kameraet', fs);
-    ok(fs.r4.n === 2 && /Person/.test(fs.r4.t[0]) && fs.r4.th === 2, 'UniFi Protect: hendelser med type og miniatyrbilde fra Homey-tillegg', fs.r4);
+    ok(fs.r4.n === 4 && fs.r4.t[0].includes('Ada & Bo, <Kim>') && fs.r4.t[1].includes('Ukjent ansikt') && /Person/.test(fs.r4.t[2]) && fs.r4.th === 4, 'UniFi Protect: hendelser med type og miniatyrbilde fra Homey-tillegg', fs.r4);
     ok(fs.r5.vid && fs.r5.live && fs.r6, 'UniFi Protect: trykk på en hendelse spiller klippet, «Direkte» går tilbake', { r5: fs.r5, r6: fs.r6 });
     puts.length = 0;
     await page.evaluate((vac) => window.__H.callService('vacuum', 'send_command', { entity_id: vac, command: 'app_segment_clean', params: ['17', '18'] }), r.vac);
