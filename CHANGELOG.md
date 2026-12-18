@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.31 · Klipp og miniatyrbilder fra UniFi Protect, Norgespris rettet
+
+- **UniFi Protect (Homey):** kamera i fullskjerm viser hendelsene rett fra Protect – type (person, bil, dyr, pakke, ringeklokke, bevegelse), varighet, treffprosent og miniatyrbilde. Trykk på en hendelse spiller klippet; «Direkte» går tilbake til kameraet. Krever Homey-tillegg 1.7.0 og en lokal Protect-bruker lagt inn i innstillingene der (passordet blir på Homey). Virker også borte fra hjemmet (Fiks 70.69).
+- **Norgespris i Strømregning (Homey):** måneden viste «Norgespris har kostet deg … mer» selv om den sparte deg penger. KI Energi sin strømkostnad er allerede med Norgespris, og kompensasjonen ble lest med feil fortegn og lagt oppå. Nå vises Strøm som spotkostnaden og Norgespris som fratrekk, og summen stemmer (Fiks 70.70).
+
 ## 1.13.30 · Ny dørlås, kamera i fullskjerm og status-LED
 
 - **Dørlås:** låsen er nå en stor loddrett skyvebryter – knotten nede = låst, oppe = ulåst. Dra opp for å låse opp (eller hold/trykk etter valget i Tilpass), dra ned eller trykk for å låse. Samme bryter vises når du åpner selve låse-entiteten (Fiks 70.67).

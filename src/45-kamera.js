@@ -610,6 +610,42 @@
       const st = { cur: id0, grid: 'one', tick: Date.now() };
       const ids = () => { const L = [...(this._cams ? this._cams.keys() : [])].filter((x) => this.hass.states[x]); if (!L.includes(st.cur)) L.unshift(st.cur); return L; };
       const camOf = (id) => (this._cams && this._cams.get(id)) || { id };
+      // Fiks 70.69 · UniFi Protect (Homey-tillegg): hendelser med miniatyrbilde og klipp
+      const KP = () => (window.kiHomeyProtect && window.kiHomeyProtect.finnes() ? window.kiHomeyProtect : null);
+      const PT = { person: ['mdi:account', 'Person'], vehicle: ['mdi:car', 'Bil'], animal: ['mdi:paw', 'Dyr'], package: ['mdi:package-variant-closed', 'Pakke'], licensePlate: ['mdi:card-text-outline', 'Bilskilt'], face: ['mdi:face-recognition', 'Ansikt'], ring: ['mdi:bell-ring', 'Ringeklokke'], lyd: ['mdi:waveform', 'Lyd'], motion: ['mdi:run', 'Bevegelse'] };
+      this._fsProt = this._fsProt || {}; this._fsThumb = this._fsThumb || new Map();
+      const pKey = (id) => { const s = this.hass.states[id]; return (s && s.attributes.protect_id) || (s && s.attributes.friendly_name) || ''; };
+      const prot = (id) => {
+        const K = KP(); if (!K || !K.klar() || !pKey(id)) return;
+        const c = this._fsProt[id];
+        if (c && (c.busy || Date.now() - c.t < 120000)) return;
+        this._fsProt[id] = { t: Date.now(), list: (c && c.list) || null, busy: true };
+        K.hendelser(pKey(id), 24).then((r) => { this._fsProt[id] = { t: Date.now(), list: (r && r.hendelser) || [] }; thumbs(id); })
+          .catch((e) => { this._fsProt[id] = { t: Date.now() - 90000, list: (c && c.list) || null, err: String((e && e.message) || e) }; })
+          .then(() => draw());
+      };
+      // Miniatyrbilder: de 24 nyeste, to om gangen (mellomlagres for økten)
+      const thumbs = async (id) => {
+        const K = KP(), L = ((this._fsProt[id] || {}).list || []).filter((e) => e.miniatyr && !this._fsThumb.has(e.id)).slice(0, 24);
+        if (!K || this._fsTb) return;
+        this._fsTb = true;
+        const next = async () => { for (;;) { const e = L.shift(); if (!e || !ov.host.isConnected) return; try { const r = await K.miniatyr(e.id); this._fsThumb.set(e.id, (r && r.bilde) || ''); } catch (er) { this._fsThumb.set(e.id, ''); } draw(); } };
+        await Promise.all([next(), next()]);
+        this._fsTb = false;
+      };
+      const stopClip = () => { if (st.clip && st.clip.url) { try { URL.revokeObjectURL(st.clip.url); } catch (e) { /* */ } } st.clip = null; };
+      const play = async (eid) => {
+        const K = KP(); if (!K) return;
+        stopClip(); st.clip = { id: eid, busy: true }; draw();
+        try {
+          const r = await K.klipp(eid);
+          if (!st.clip || st.clip.id !== eid) return;
+          const b = await (await fetch(r.video)).blob();
+          st.clip = { id: eid, url: URL.createObjectURL(b) };
+        } catch (e) { if (st.clip && st.clip.id === eid) st.clip = { id: eid, err: String((e && e.message) || e) }; }
+        draw();
+      };
+      const dur = (e) => { const d = e.slutt && e.start ? Math.round((e.slutt - e.start) / 1000) : 0; return d > 0 ? (d >= 60 ? `${Math.floor(d / 60)} min ${d % 60} s` : `${d} s`) : ''; };
       const isPriv = (id) => { const c = camOf(id), s = this.hass.states[id]; return !!((c.privacy && M.isOn(this.hass.states[c.privacy])) || (s && s.attributes.privat)); };
       const src = (id) => camImg(this.hass, id, st.tick);
       const view = (id, big) => {
@@ -650,13 +686,25 @@
             <span class="fxn"><b class="ell" ${one ? 'data-noi18n' : ''}>${one ? esc(camName(h, cfg, id)) : 'Alle kameraer'}</b><i class="ell">${one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
             <div class="fxg">${GR.map(([k, ic, t]) => `<button class="${st.grid === k ? 'on' : ''}" data-x="grid" data-v="${k}" title="${t}" aria-label="${t}">${M.icon(ic, 20)}</button>`).join('')}</div></div>
           <div class="fxm">
-            <div class="fxs ${st.grid}" data-stage>${one ? view(id, true) : L.map((x) => view(x, false)).join('')}
-              ${one && L.length > 1 ? `<button class="fxa l" data-x="prev" aria-label="Forrige">${M.icon('mdi:chevron-left', 26)}</button><button class="fxa r" data-x="next" aria-label="Neste">${M.icon('mdi:chevron-right', 26)}</button>` : ''}</div>
+            <div class="fxs ${st.grid}" data-stage>${one ? (st.clip ? `<div class="fxv big" data-key="clip-${esc(st.clip.id)}">
+                ${st.clip.url ? `<video class="fxvid" data-nomorph data-key="vid-${esc(st.clip.id)}" src="${esc(st.clip.url)}" controls autoplay playsinline muted></video>` : `<span class="fxp">${M.icon(st.clip.err ? 'mdi:alert-circle-outline' : 'mdi:loading', 40, st.clip.err ? '' : 'animation:fxspin 1s linear infinite')}<b ${st.clip.err ? 'data-noi18n' : ''}>${st.clip.err ? esc(st.clip.err) : 'Henter klipp …'}</b></span>`}
+                <button class="fxlive" data-x="live">${M.icon('mdi:video', 16)}Direkte</button></div>` : view(id, true)) : L.map((x) => view(x, false)).join('')}
+              ${one && L.length > 1 && !st.clip ? `<button class="fxa l" data-x="prev" aria-label="Forrige">${M.icon('mdi:chevron-left', 26)}</button><button class="fxa r" data-x="next" aria-label="Neste">${M.icon('mdi:chevron-right', 26)}</button>` : ''}</div>
             ${one && L.length > 1 ? `<div class="fxc">${L.map((x) => `<button class="${x === id ? 'on' : ''}" data-x="cam" data-v="${esc(x)}" data-key="c-${esc(x)}" data-noi18n>${esc(camName(h, cfg, x))}</button>`).join('')}</div>` : ''}
             ${one ? `<div class="fxk" style="grid-template-columns:repeat(${acts.length},minmax(0,1fr))">${acts.map(([k, ic, l, ent, col]) => `<button class="press" data-x="act" data-k="${k}" data-v="${esc(ent || '')}" ${ent ? '' : 'disabled'}>${M.icon(ic, 24, col ? 'color:' + col : '')}<span>${l}</span></button>`).join('')}</div>` : ''}
           </div>
-          ${one ? `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
-            ${ev.length ? ev.map((e) => `<div class="fxer" data-key="e-${esc(e.id)}-${e.ts}"><span class="fxei">${M.icon(e.icon, 20)}</span><span class="fxel ell">${esc(e.label)}</span><span class="fxet">${e.now ? 'nå' : dayTxt(e.ts) + hhmm(e.ts)}</span></div>`).join('') : `<div class="fxno">${hl && hl.busy ? 'Henter hendelser …' : 'Ingen hendelser siste døgn'}</div>`}</div>` : ''}
+          ${one ? (() => {
+            const K = KP(), pr = this._fsProt[id], pl = K && K.klar() && pr && pr.list;
+            if (pl) return `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
+              ${pr.list.length ? pr.list.map((e) => { const T = PT[e.type] || PT.motion, th = this._fsThumb.get(e.id), d = dur(e); return `<button class="fxer pe ${st.clip && st.clip.id === e.id ? 'on' : ''}" data-x="clip" data-v="${esc(e.id)}" data-key="p-${esc(e.id)}">
+                <span class="fxth">${th ? `<img src="${esc(th)}" alt="" draggable="false">` : M.icon(T[0], 20)}</span>
+                <span class="fxtx"><span class="fxel ell">${M.icon(T[0], 16)}<span>${T[1]}</span></span><span class="fxet">${dayTxt(e.start)}${hhmm(e.start)}${d ? ' · ' + d : ''}${e.score ? ' · ' + e.score + ' %' : ''}</span></span>
+                ${M.icon('mdi:play-circle-outline', 24, 'color:rgb(255 255 255/.6);flex:none')}</button>`; }).join('') : '<div class="fxno">Ingen hendelser siste døgn</div>'}</div>`;
+            return `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
+              ${ev.length ? ev.map((e) => `<div class="fxer" data-key="e-${esc(e.id)}-${e.ts}"><span class="fxei">${M.icon(e.icon, 20)}</span><span class="fxel ell">${esc(e.label)}</span><span class="fxet">${e.now ? 'nå' : dayTxt(e.ts) + hhmm(e.ts)}</span></div>`).join('') : `<div class="fxno">${(hl && hl.busy) || (pr && pr.busy) ? 'Henter hendelser …' : 'Ingen hendelser siste døgn'}</div>`}
+              ${K && K.klar() && pr && pr.err ? `<div class="fxno" data-noi18n>UniFi Protect: ${esc(pr.err)}</div>` : ''}
+              ${K && !K.klar() && this.hass.states[id].attributes.protect_id ? '<div class="fxno">Klipp og miniatyrbilder: legg inn UniFi Protect i innstillingene til Homey-tillegg.</div>' : ''}</div>`;
+          })() : ''}
         </div>`;
       };
       const css = `.bg{background:#0b0b0b!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok: kameravisning (mørk øy) */
@@ -698,6 +746,15 @@
         .fxh + .fxer{box-shadow:none}
         .fxei{width:32px;height:32px;border-radius:16px;background:rgb(255 255 255/.1);display:grid;place-items:center;flex:none}
         .fxel{flex:1;min-width:0;font-size:14px;font-weight:500} .fxet{font-size:12px;color:rgb(255 255 255/.6);font-variant-numeric:tabular-nums;flex:none}
+        .fxer.pe{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:7px 0;cursor:pointer;min-height:58px}
+        .fxer.pe.on .fxth{box-shadow:0 0 0 2px ${PINK}}
+        .fxth{width:76px;height:43px;border-radius:9px;overflow:hidden;background:rgb(255 255 255/.08);display:grid;place-items:center;flex:none;color:rgb(255 255 255/.5)}
+        .fxth img{width:100%;height:100%;object-fit:cover;display:block}
+        .fxtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+        .fxtx .fxel{display:flex;align-items:center;gap:6px} .fxtx .fxet{flex:none}
+        .fxvid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block} /* ki-hex-ok */
+        .fxlive{position:absolute;left:10px;top:10px;height:32px;padding:0 12px;border-radius:16px;border:0;background:rgb(0 0 0/.6);color:#fafafa;display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:600;cursor:pointer} /* ki-hex-ok */
+        @keyframes fxspin{to{transform:rotate(360deg)}}
         .fxno{font-size:13px;color:rgb(255 255 255/.5);padding:8px 0 14px}
         @media (orientation:landscape) and (min-width:760px){
           .fx.one{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr);column-gap:12px}
@@ -707,7 +764,7 @@
       st.grid = GR.some((g) => g[0] === lsG()) && ids().length > 1 ? lsG() : 'one';
       if (st.grid !== 'one' && id0) st.grid = 'one'; // åpnet fra ett kamera → vis det; rutenettet velges i toppen
       let t = null;
-      const ov = M.overlay({ html: html(), css, sheet: false, maxWidth: 4000, bgHaptic: false, onClose: () => { clearInterval(t); this._fs = null; } });
+      const ov = M.overlay({ html: html(), css, sheet: false, maxWidth: 4000, bgHaptic: false, onClose: () => { clearInterval(t); stopClip(); this._fs = null; } });
       const draw = () => { if (!ov.host.isConnected) return; M.morph(ov.body, html()); };
       this._fs = { draw };
       const hist = (id) => {
@@ -727,9 +784,9 @@
           .catch(() => { this._fsHist[id] = { t: Date.now(), list: (c && c.list) || [] }; })
           .then(draw);
       };
-      hist(st.cur);
-      t = setInterval(() => { if (document.hidden) return; st.tick = Date.now(); draw(); }, 2500);
-      const go = (d) => { const L = ids(), i = L.indexOf(st.cur); st.cur = L[(i + d + L.length) % L.length]; st.tick = Date.now(); M.haptic('selection'); hist(st.cur); draw(); };
+      hist(st.cur); prot(st.cur);
+      t = setInterval(() => { if (document.hidden) return; st.tick = Date.now(); prot(st.cur); draw(); }, 2500);
+      const go = (d) => { const L = ids(), i = L.indexOf(st.cur); st.cur = L[(i + d + L.length) % L.length]; st.tick = Date.now(); M.haptic('selection'); stopClip(); hist(st.cur); prot(st.cur); draw(); };
       ov.root.addEventListener('click', (e) => {
         const b = e.target.closest && e.target.closest('[data-x]');
         if (!b) return;
@@ -738,7 +795,9 @@
         if (x === 'prev') return go(-1);
         if (x === 'next') return go(1);
         if (x === 'grid') { st.grid = b.dataset.v; try { localStorage.setItem('ki-kam-fs', st.grid); } catch (er) { /* */ } M.haptic('selection'); return draw(); }
-        if (x === 'cam' || x === 'pick') { st.cur = b.dataset.v || b.dataset.cam; st.grid = 'one'; st.tick = Date.now(); M.haptic('selection'); hist(st.cur); return draw(); }
+        if (x === 'cam' || x === 'pick') { st.cur = b.dataset.v || b.dataset.cam; st.grid = 'one'; st.tick = Date.now(); M.haptic('selection'); stopClip(); hist(st.cur); prot(st.cur); return draw(); }
+        if (x === 'clip') { M.haptic('light'); return play(b.dataset.v); }
+        if (x === 'live') { M.haptic('light'); stopClip(); return draw(); }
         if (x === 'act') {
           if (!b.dataset.v) return;
           M.haptic('light');
@@ -754,7 +813,7 @@
       ov.root.addEventListener('load', (e) => { const im = e.target; if (im && im.classList && im.classList.contains('fxi')) im.style.visibility = ''; }, true);
       // Sveip sideveis på bildet bytter kamera (bare i ett-kamera-visningen)
       let sw = null;
-      ov.root.addEventListener('pointerdown', (e) => { const sEl = e.target.closest && e.target.closest('[data-stage]'); if (!sEl || st.grid !== 'one' || (e.target.closest && e.target.closest('button'))) return; sw = { x: e.clientX, y: e.clientY }; });
+      ov.root.addEventListener('pointerdown', (e) => { const sEl = e.target.closest && e.target.closest('[data-stage]'); if (!sEl || st.grid !== 'one' || st.clip || (e.target.closest && e.target.closest('button'))) return; sw = { x: e.clientX, y: e.clientY }; });
       ov.root.addEventListener('pointerup', (e) => { if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && ids().length > 1) go(dx < 0 ? 1 : -1); });
       ov.root.addEventListener('pointercancel', () => { sw = null; });
       return ov;

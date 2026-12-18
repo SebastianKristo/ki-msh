@@ -118,4 +118,7 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Hendelser siste døgn': 'Events in the last 24 hours',
   'Henter hendelser …': 'Loading events …',
   'Direkte · opptak': 'Live · recording',
+  'Bilskilt': 'Licence plate',
+  'Henter klipp …': 'Loading clip …',
+  'Klipp og miniatyrbilder: legg inn UniFi Protect i innstillingene til Homey-tillegg.': 'Clips and thumbnails: add UniFi Protect in the Homey add-on settings.',
 });
