@@ -2,7 +2,8 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## 1.13.25 · Fjerntilgang hvor som helst
+## 1.13.25 · Fjerntilgang hvor som helst, vann og sprinkler
+- **Homey · Vann og sprinkler (Fiks 70.61):** Vanning-popupen heter nå «Vann og sprinkler» og finnes også når huset bare har vannmåler (f.eks. Quandify Water Grip, `io.olae.quandify`) – da vises bare Forbruk og Historikk. Forbruk-fanen viser hvor vannet gikk (dusj, toalett, håndvask, kjøkken, vaskemaskin, oppvaskmaskin, ute, udefinert), hendelsene, kroner, «forklart av sensorene» og kalenderen. Tallene kommer fra den nye, selvlærende vannmodellen i Homey-tillegg 1.6.0 (`GET /vann`) som `sensor.hjemme_*_i_dag` (KI Vann-kontrakten); døgnstatistikken hentes fra tilleggets arkiv. Dagsmålet følger Homey-tillegg når kortet ikke har sitt eget. Diagnostikk: `tillegg.vann`.
 - **Homey · fjerntilgang hvor som helst:** adressen velges ikke lenger bare ved oppstart. Går du hjemmefra med appen åpen, byttes det til skyen (`https://<homeyId>.connect.athom.com`) ved første nettverksfeil – handlingen (f.eks. armering av alarmen) gjentas der – og også når sanntidskoblingen faller, appen kommer fram igjen eller nettet bytter (wifi ↔ mobil). Hjemme igjen → tilbake til den lokale adressen. Sanntidskoblingen og bilde-URL-ene følger med.
 
 ## 1.13.24 · Ajax Security som alarm

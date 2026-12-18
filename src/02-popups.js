@@ -94,7 +94,7 @@
     ['#media', 'Media', 'mdi:cast', 'msh-media-card'],
     ['#klima', 'Klima', 'mdi:thermostat', 'msh-klima-card'],
     ['#ruter', 'Ruter', 'mdi:bus', 'msh-ruter-card'],
-    ['#vanning', 'Vanning', 'mdi:sprinkler', 'msh-vanning-card'],
+    ['#vanning', 'Vann og sprinkler', 'mdi:sprinkler', 'msh-vanning-card'],
     ['#basseng', 'Basseng', 'mdi:pool', 'msh-basseng-card'], // fiks 42 C – autodeteksjon (M.poolDetect) eller Tilpass Hjem → Popups (popups.basseng.enabled), M.popupNeeds (40-basseng.js)
     ['#sikkerhet', 'Sikkerhet', 'mdi:shield-home', 'msh-sikkerhet-card'],
     ['#vaer', 'Vær', 'mdi:weather-partly-cloudy', 'msh-vaer-card'],

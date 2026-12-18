@@ -124,7 +124,8 @@
       '#kamera': () => has('camera'),
       '#sikkerhet': () => has(['alarm_control_panel', 'lock']),
       '#ruter': () => !homey && plat('entur', 'entur_public_transport', 'entur_sx'),
-      '#vanning': () => has('valve') || plat('opensprinkler') || rx(/vanning|sprinkler|drypp|irrigation/, ['switch', 'valve', 'input_boolean']),
+      '#vanning': () => has('valve') || plat('opensprinkler') || rx(/vanning|sprinkler|drypp|irrigation/, ['switch', 'valve', 'input_boolean'])
+        || has('sensor', (st, id) => (st.attributes.device_class === 'water' && st.attributes.state_class === 'total_increasing') || (/_vann_i_dag$/.test(id || st.entity_id || '') && !!st.attributes.integrasjon)), // Fiks 70.61: også med bare vannmåler / KI Vann
       '#vaer': () => has('weather'),
       '#lys': () => has('light'),
       '#gjoremal': () => has('todo'),

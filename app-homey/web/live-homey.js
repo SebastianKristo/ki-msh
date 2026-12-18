@@ -283,6 +283,17 @@ const geoOf = (g) => {
   return x && isFinite(la) && isFinite(lo) && !(la === 0 && lo === 0) ? { latitude: la, longitude: lo } : null;
 };
 const vals = (o) => (Array.isArray(o) ? o : Object.values(o || {}));
+// Fiks 70.61: KI Vann fra Homey-tillegg (prefiks + kategoriene i kontrakten)
+const VANN_P = 'sensor.hjemme_';
+const VANN_KAT = [['dusj', 'Dusj'], ['toalett', 'Toalett'], ['handvask', 'Håndvask'], ['oppvask_og_matlaging', 'Oppvask og matlaging'], ['vaskemaskin', 'Vaskemaskin'], ['oppvaskmaskin', 'Oppvaskmaskin'], ['utendors', 'Utendørs'], ['basis_og_udefinert', 'Basis og udefinert']];
+// Døgnstatistikk for en KI Vann-sensor fra arkivet (dager[]) + i dag
+const vannStat = (VN, eid, start, end) => {
+  const k = eid.slice(VANN_P.length).replace(/_i_dag$/, '');
+  const tot = k === 'vann', kat = VANN_KAT.some(([x]) => x === k);
+  if (!VN || (!tot && !kat) || !/_i_dag$/.test(eid)) return null;
+  const dager = (VN.dager || []).concat(VN.i_dag && VN.i_dag.id ? [{ id: VN.i_dag.id, total: VN.i_dag.total, kat: VN.i_dag.kat }] : []);
+  return dager.map((g) => { const t = new Date(g.id + 'T00:00:00').valueOf(), v = Number(tot ? g.total : (g.kat || {})[k]) || 0; return { start: t, end: t + 86400000, change: v, max: v, state: v, sum: v, mean: v, min: 0 }; }).filter((r) => r.end > start && r.start <= end);
+};
 const iso = (t) => { const d = t ? new Date(t) : null; return d && !isNaN(d) ? d.toISOString() : new Date(0).toISOString(); };
 
 const ZONE_ICON = {
@@ -1515,6 +1526,22 @@ export function buildModel(raw, ids, now) {
   // sensor.<enhet>_energy_daily|_monthly|_yearly (kWh) og sensor.um_daily_cost_<enhet>|um_monthly_cost_<enhet> (kr, spot)
   // + _norgespris. Huset → sensor.ki_energi_forbruk_maned/_aar (søsken til «Forbruk i dag», som Strøm-kortet finner).
   // Kurser-treet (Kategorier + Kurser/Rom) ligger på sensor.ki_enhetsforbruk_kurser (attributtet kurs).
+  // Fiks 70.61 · Vannforbruk fra Homey-tillegg 1.6.0 (GET /vann) → KI Vann-kontrakten som Vanning-kortet leser:
+  // sensor.hjemme_vann_i_dag (L, attributtene integrasjon/per_person/hendelser/mal), sensor.hjemme_<kategori>_i_dag,
+  // _vannkostnad_i_dag, _forklart_av_sensorene, _modell og _storste_forbruker_i_dag. Kalenderen kommer fra døgnarkivet.
+  const VN = raw.vann;
+  if (VN && VN.integrasjon === 'ki_vann' && VN.maaler) {
+    const t0 = VN.oppdatert || iso(), fr = { device_id: null, area_id: null, platform: 'ki_vann' }, d = VN.i_dag || {}, P = VANN_P;
+    const vput = (k, state, attrs) => put(P + k, { state: String(state == null ? 'unknown' : state), attributes: { integrasjon: 'ki_vann', ...attrs }, last_changed: t0, last_updated: t0 }, fr, { kind: 'ro' });
+    const L = { unit_of_measurement: 'L', device_class: 'water', state_class: 'total' };
+    vput('vann_i_dag', d.total ?? 0, { friendly_name: 'Vann i dag', ...L, per_person: d.per_person ?? undefined, hendelser: VN.hendelser || [], mal: VN.mal || undefined, maaler: VN.maaler.navn });
+    VANN_KAT.forEach(([k, nm]) => vput(k + '_i_dag', (d.kat || {})[k] ?? 0, { friendly_name: nm + ' i dag', ...L }));
+    if (d.kr != null) vput('vannkostnad_i_dag', d.kr, { friendly_name: 'Vannkostnad i dag', unit_of_measurement: 'kr', device_class: 'monetary', state_class: 'total' });
+    vput('forklart_av_sensorene', d.forklart, { friendly_name: 'Forklart av sensorene', unit_of_measurement: '%' });
+    const mo = VN.modell || {};
+    vput('modell', mo.tilstand || 'ny', { friendly_name: 'Vannmodell', timer_i_vindu: mo.laert || 0, vinduer: mo.vinduer || 0, rater: mo.rater || {}, kilder: VN.kilder || undefined });
+    vput('storste_forbruker_i_dag', d.storste || 'unknown', { friendly_name: 'Største forbruker i dag' });
+  }
   const F = raw.forbruk;
   if (F && Array.isArray(F.enheter)) {
     const t0 = F.oppdatert || iso(), fr = { device_id: null, area_id: null, platform: 'ki_enhetsforbruk' }, sl = {};
@@ -1846,6 +1873,7 @@ export async function connect(onChange, opts) {
     const start = new Date(m.start_time).valueOf(), end = m.end_time ? new Date(m.end_time).valueOf() : Date.now(), step = PERIOD[m.period] || PERIOD.hour;
     const out = {};
     await Promise.all((m.statistic_ids || []).map(async (eid) => {
+      if (raw.vann && eid.startsWith(VANN_P)) { const vr = vannStat(raw.vann, eid, start, end); if (vr) { if (vr.length) out[eid] = vr; return; } }
       let pts = (await insights(eid, start)).filter((p) => typeof p.v === 'number').map((p) => ({ t: new Date(p.t).valueOf(), v: p.v })).filter((p) => p.t >= start && p.t <= end);
       let fraEffekt = false;
       if (pts.length < 2) { const q = (await powerAsMeter(eid, start)).filter((p) => p.t >= start && p.t <= end); if (q.length >= 2) { pts = q; fraEffekt = true; } }
@@ -1998,6 +2026,16 @@ export async function connect(onChange, opts) {
       const f = await call('GET', 'app/' + TILLEGG + '/forbruk');
       if (f && Array.isArray(f.enheter)) { raw.forbruk = f; changed(); }
     } catch (e) { fMiss = Date.now(); }
+  };
+
+  // Fiks 70.61: vannforbruket (hvor vannet gikk) fra Homey-tillegg 1.6.0, hvert 2. minutt
+  let vMiss = 0;
+  const loadVann = async () => {
+    if (vMiss && Date.now() - vMiss < T_RETRY) return;
+    try {
+      const v = await call('GET', 'app/' + TILLEGG + '/vann');
+      if (v && v.integrasjon === 'ki_vann') { raw.vann = v; changed(); }
+    } catch (e) { vMiss = Date.now(); }
   };
 
   // Fiks 70.37: status (nattmodus + privatmodus) fra denne Homeyens Homey-tillegg, hvert minutt
@@ -2627,7 +2665,7 @@ export async function connect(onChange, opts) {
         enheter: camDevs.map((d) => ({ navn: d.name, app: appOf(d), klasse: d.class, driver: d.driverId || d.driverUri || '', bilder: vals(d.images).map((x) => ({ id: x && x.id, type: x && x.type, url: !!(x && x.imageObj && x.imageObj.url), imageId: !!(x && x.imageId) })), caps: Object.keys(d.capabilitiesObj || {}) })),
         entiteter: Object.keys(st).filter((e) => e.startsWith('camera.')),
       },
-      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null) },
+      tillegg: { opphold: ((raw.tillegg || {}).opphold || []).map((o) => ({ homey: o.navn, sted: o.data.sted, opphold: (o.data.opphold || []).length })), kalender: (raw.tillegg || {}).kalender ? { sonarr: ((raw.tillegg.kalender.sonarr) || []).length, radarr: ((raw.tillegg.kalender.radarr) || []).length, ical: ((raw.tillegg.kalender.ical) || []).map((k) => ({ navn: k.navn, hendelser: (k.events || []).length, feil: k.feil || null })), feil: raw.tillegg.kalender.feil } : null, kalender_feil: raw.tilleggKalFeil || null, mangler_på: Object.keys(tMiss).filter((id) => Date.now() - tMiss[id] < T_RETRY).length, forbruk: raw.forbruk ? (raw.forbruk.enheter || []).length : (fMiss ? 'mangler' : null), vann: raw.vann ? { maaler: raw.vann.maaler ? { navn: raw.vann.maaler.navn, app: raw.vann.maaler.app } : null, i_dag: (raw.vann.i_dag || {}).total, modell: (raw.vann.modell || {}).tilstand, kilder: raw.vann.kilder || null } : (vMiss ? 'mangler' : null) },
       vær: { posisjon: !!raw.geo, hentet: !!raw.weather },
       støvsuger: devs.filter((d) => primaryDomain(d) === 'vacuum').map((d) => ({ navn: d.name, app: appOf(d), caps: Object.keys(d.capabilitiesObj || {}).map((c) => { const x = d.capabilitiesObj[c] || {}; return { id: c, tittel: x.title || null, enhet: x.units || null, verdi: typeof x.value === 'string' ? x.value.slice(0, 40) : x.value }; }) })),
       media: devs.filter((d) => APPLE_APP.test(appOf(d)) || /^(tv|settopbox|speaker|amplifier|mediaplayer)$/.test(d.class || '') || Object.keys(d.capabilitiesObj || {}).includes('speaker_playing')).map((d) => ({ navn: d.name, app: appOf(d), driver: d.driverId || d.driverUri || '', klasse: d.class, tilgjengelig: d.available !== false, domene: primaryDomain(d), entitet: Object.keys(st).find((e) => e.startsWith('media_player.') && (model.entities[e] || {}).device_id === d.id) || null, caps: Object.keys(d.capabilitiesObj || {}).length })),
@@ -2679,11 +2717,12 @@ export async function connect(onChange, opts) {
   setInterval(() => { if (!document.hidden) loadTeslaRemote(); }, 60000);
   setTimeout(loadTillegg, 0); // Fiks 70.55: straks (var 3,5 s) – Kalender-pillen og -popupen venter på dette
   setTimeout(loadForbruk, 3000); setInterval(() => { if (!document.hidden) loadForbruk(); }, 60000);
+  setTimeout(loadVann, 3500); setInterval(() => { if (!document.hidden) loadVann(); }, 120000);
   setTimeout(loadTilleggStatus, 2000); setInterval(loadTilleggStatus, 60000); setTimeout(loadUtelysStatus, 2500); setInterval(loadUtelysStatus, 5 * 60000); setTimeout(loadVacRooms, 4000); setInterval(loadVacRooms, 30 * 60000);
   setInterval(() => { if (!document.hidden) loadTillegg(); }, 10 * 60000);
   // Fiks 70.47: mangler noe fra Homey-tillegg → prøv hvert 2. min, og straks når appen kommer fram igjen
   setInterval(() => { if (!document.hidden && (!raw.tillegg || !raw.tillegg.kalender || Object.keys(tMiss).some((id) => Date.now() - tMiss[id] >= T_RETRY))) loadTillegg(); }, T_RETRY);
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { setTimeout(loadTillegg, 1200); setTimeout(loadForbruk, 1500); } });
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { setTimeout(loadTillegg, 1200); setTimeout(loadForbruk, 1500); setTimeout(loadVann, 1800); } });
   setTimeout(loadTeslaDag, 4000); setTimeout(loadTeslaDag, 15000); // Fiks 70.54: bil fra en annen Homey kommer etter første bygging
   setInterval(() => { if (!document.hidden) loadTeslaDag(); }, 3600e3);
 
