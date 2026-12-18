@@ -40,7 +40,11 @@
     const d = mapDom(id);
     if (!d || typeof d !== 'string') return d;
     if (M.lastHass) kiIndex(M.lastHass);
-    return KI.ids.get(d) || d;
+    const r = KI.ids.get(d) || d;
+    // Fiks 70.62: Homey-appen lager hjelperne under input_*-navnene (ingen integrasjon som bytter domene) – finnes ikke den
+    // oversatte ID-en, men originalen gjør, brukes originalen (innstillingene ble ellers skjult)
+    const S0 = M.lastHass && M.lastHass.states;
+    return S0 && r !== id && !S0[r] && S0[id] ? id : r;
   };
 
   /* ================================================================ KI Energi i registeret (fiks 15.12) */
@@ -776,8 +780,13 @@
       + (Number(a.gardin_kunne_spart_kr || 0) > 0.5 ? note(`Gardinene sto åpne om natten i timer de burde vært lukket — ${nf(Number(a.gardin_kunne_spart_kr), 0)} kr til denne måneden hvis de lukkes.`) : '');
   }
   function maaned(K) {
-    return stats([[nf(K.n('input_number.ki_stat_unngatte_topper'), 0), 'unngåtte topper'], [nf(K.n('input_number.ki_stat_shed_hendelser'), 0), 'utkoblinger'], [nf(K.n('input_number.ki_stat_flyttet_kwh'), 2), 'kWh flyttet'],
-      [nf(K.n('sensor.ki_besparelse'), 0), 'kr spart (est.)'], [nf(K.a('sensor.ki_besparelse', 'spart_nettleie_kr', NaN), 0), 'kr nettleie'], [nf(K.n('input_number.ki_stat_komfortavvik'), 1), '°C·t komfortavvik']], 3)
+    // Fiks 70.62: på Homey vises bare tallene appen faktisk fører (sparerapporten) – ikke «–» for tellere som ikke finnes
+    const B = 'sensor.ki_besparelse', T = [['input_number.ki_stat_unngatte_topper', 0, 'unngåtte topper'], ['input_number.ki_stat_shed_hendelser', 0, 'utkoblinger'], ['input_number.ki_stat_flyttet_kwh', 2, 'kWh flyttet'],
+      [B, 0, 'kr spart (est.)'], [[B, 'spart_nettleie_kr'], 0, 'kr nettleie'], ['input_number.ki_stat_komfortavvik', 1, '°C·t komfortavvik'], [[B, 'rom_kr'], 0, 'kr spart på rom', 1], [[B, 'bereder_kr'], 0, 'kr spart på bereder', 1], [[B, 'kwh_spart'], 1, 'kWh spart', 1]];
+    const val = (e) => (Array.isArray(e) ? Number(K.a(e[0], e[1], NaN)) : K.n(e)), fins = (e) => (Array.isArray(e) ? K.a(e[0], e[1], undefined) != null : !!K.st(e));
+    const vis = T.filter(([e, , , homey]) => (HOMEY ? fins(e) : !homey));
+    if (HOMEY && !vis.length) return note('Motoren har ikke ført noen sparing ennå.');
+    return stats(vis.map(([e, d, t]) => [nf(val(e), d), t]), 3)
       + list([row({ name: 'Neste trinn koster mer', sub: 'fra tarifftabellen', v: `${nf(K.a('sensor.ki_besparelse', 'trinn_diff_kr', NaN), 0)} kr/mnd` })])
       + note(K.a('sensor.ki_besparelse', 'merknad', 'Uten kontrollgruppe er «uten KI-styring» alltid et estimat.'));
   }
@@ -1226,6 +1235,12 @@
     const tabell = K.a('sensor.ki_nettleie', 'tabell', []) || [];
     const naa = K.a('sensor.ki_nettleie', 'registrert_trinn_kr', null);
     const s = K.st('input_text.ki_tariff_tabell');
+    // Fiks 70.62: Homey – tariffen settes i KI Energi-appen (nettselskapet); her vises dagens trinn og det neste
+    if (!s && HOMEY) {
+      const N = (k) => K.a('sensor.ki_nettleie', k, null), led = N('kapasitetsledd'), neste = N('neste_trinn_pris');
+      return (led != null ? list([row({ name: 'Dagens trinn', sub: N('trinn_tekst') || '', v: `${nf(Number(led), 0)} kr/mnd` }), neste != null && Number(neste) !== Number(led) ? row({ name: 'Neste trinn', sub: N('margin_kw') != null ? `${nf(Number(N('margin_kw')), 2)} kW igjen til det` : '', v: `${nf(Number(neste), 0)} kr/mnd` }) : '']) : '')
+        + note('Nettselskapet og trinnene settes i KI Energi-appen på Homey.');
+    }
     const val = K.s('input_text.ki_tariff_tabell', '');
     const inp = M.pickerInputHTML ? M.pickerInputHTML({ value: val, placeholder: '2:150,5:250,10:420,15:585,20:755', cls: 'kb-text', inputmode: 'text', label: 'Tarifftabell', attrs: `data-input="k-text" data-id="input_text.ki_tariff_tabell"${s ? '' : ' disabled'}` })
       : `<input class="kb-text" type="text" inputmode="text" autocapitalize="off" value="${esc(val)}" placeholder="2:150,5:250,10:420,15:585,20:755" data-input="k-text" data-id="input_text.ki_tariff_tabell"${s ? '' : ' disabled'}>`;
