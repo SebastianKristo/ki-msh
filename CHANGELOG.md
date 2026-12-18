@@ -8,6 +8,7 @@
 - **Strømregning på Homey:** Dag, Uke og År og kalenderen fylles fra døgnene Homey-tillegg har ført. Fordelingen på strøm, nettleie og avgifter per døgn følger månedens andeler fra KI Energi (et anslag – summen per døgn er den førte).
 - **Klima-moduser:** Alle borte, Hjemkomst og Ferie vises ved siden av Borte (KI Energi-appen på Homey har ikke sommermodus).
 - **Klima → Diagnose:** «Timesmåler i bruk» og «Lagring av læring» viser appens egen måling og lagring i stedet for gul advarsel.
+- **Statuslinjen (iOS):** feltet bak klokken følger dimmingen når en person-popup eller et annet sentrert kort åpnes – ikke lenger en lysere stripe med skarp kant, og fargen følger inn- og uttoningen.
 - **Hjem-fanene:** appen åpner alltid på Hjem-fanen – også når den har ligget i bakgrunnen i mer enn 30 sekunder – i stedet for sist valgte etasje.
 
 ## 1.13.27 · Vannmåleren i toppkortet

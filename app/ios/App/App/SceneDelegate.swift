@@ -97,9 +97,12 @@ class KiHostViewController: UIViewController {
         var r = 0, g = 0, b = 0, a = 0;
         for (var i = 0; i < list.length && a < 0.99; i++) {
           var cs = getComputedStyle(list[i]); if (cs.visibility === 'hidden') continue;
-          var c = rgb(cs.backgroundColor); if (!c || !c[3]) continue;
-          var o = parseFloat(cs.opacity); var ca = c[3] * (isNaN(o) ? 1 : o), w = (1 - a) * ca;
-          r += w * c[0]; g += w * c[1]; b += w * c[2]; a += w;
+          var o = parseFloat(cs.opacity); if (isNaN(o)) o = 1;
+          // Bakteppet til sentrerte popups ligger i ::before (hull over navbaren) – uten det ble statuslinjen stående udimmet
+          var layers = [];
+          try { var ps = getComputedStyle(list[i], '::before'); if (ps && ps.content && ps.content !== 'none' && ps.display !== 'none') { var pc = rgb(ps.backgroundColor); if (pc && pc[3]) layers.push(pc); } } catch (e) {}
+          var c = rgb(cs.backgroundColor); if (c && c[3]) layers.push(c);
+          for (var k = 0; k < layers.length && a < 0.99; k++) { var L = layers[k], w = (1 - a) * L[3] * o; r += w * L[0]; g += w * L[1]; b += w * L[2]; a += w; }
         }
         if (a < 0.01) return;
         var s = Math.round(r / a) + ',' + Math.round(g / a) + ',' + Math.round(b / a);
@@ -107,6 +110,9 @@ class KiHostViewController: UIViewController {
         try { window.webkit.messageHandlers.kiTop.postMessage(s); } catch (e) {}
       }
       setInterval(sample, 140); sample();
+      // Et ark/en popup åpnes eller lukkes → følg inn-/uttoningen tett (hver ramme i 320 ms), så statuslinjen ikke henger etter
+      function burst() { var t0 = Date.now(); (function f() { sample(); if (Date.now() - t0 < 320) requestAnimationFrame(f); })(); }
+      window.addEventListener('ki-sheet', burst); window.addEventListener('hashchange', burst);
     })();
     """
 
@@ -142,7 +148,7 @@ final class KiTopColor: NSObject, WKScriptMessageHandler {
         let p = s.split(separator: ",").compactMap { Double($0) }
         guard p.count == 3, let view = host?.view else { return }
         let col = UIColor(red: CGFloat(p[0] / 255), green: CGFloat(p[1] / 255), blue: CGFloat(p[2] / 255), alpha: 1)
-        UIView.animate(withDuration: 0.18) { view.backgroundColor = col }
+        UIView.animate(withDuration: 0.08, delay: 0, options: [.beginFromCurrentState, .curveLinear]) { view.backgroundColor = col }
         let lum = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255
         (host as? KiHostViewController)?.topIsLight = lum > 0.6
     }
