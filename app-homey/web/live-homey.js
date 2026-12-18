@@ -1628,6 +1628,9 @@ export function buildModel(raw, ids, now) {
     const L = { unit_of_measurement: 'L', device_class: 'water', state_class: 'total' };
     vput('vann_i_dag', d.total ?? 0, { friendly_name: 'Vann i dag', ...L, per_person: d.per_person ?? undefined, hendelser: VN.hendelser || [], mal: VN.mal || undefined, maaler: VN.maaler.navn });
     VANN_KAT.forEach(([k, nm]) => vput(k + '_i_dag', (d.kat || {})[k] ?? 0, { friendly_name: nm + ' i dag', ...L }));
+    // Fiks 70.63: vannmåleren (m³) i toppkortet – også når appen (f.eks. Quandify) melder den under et eget kapabilitetsnavn
+    if (typeof VN.maaler.verdi_m3 === 'number') put(P + 'vannmaler', { state: String(VN.maaler.verdi_m3), attributes: { integrasjon: 'ki_vann', friendly_name: VN.maaler.navn || 'Vannmåler', unit_of_measurement: 'm³', device_class: 'water', state_class: 'total_increasing' }, last_changed: VN.maaler.oppdatert || t0, last_updated: VN.maaler.oppdatert || t0 },
+      fr, VN.maaler.id && VN.maaler.kap ? { kind: 'device', id: VN.maaler.id, cap: VN.maaler.kap } : { kind: 'ro' });
     if (d.kr != null) vput('vannkostnad_i_dag', d.kr, { friendly_name: 'Vannkostnad i dag', unit_of_measurement: 'kr', device_class: 'monetary', state_class: 'total' });
     vput('forklart_av_sensorene', d.forklart, { friendly_name: 'Forklart av sensorene', unit_of_measurement: '%' });
     const mo = VN.modell || {};

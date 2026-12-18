@@ -179,7 +179,7 @@ export const API = {
     const now = new Date(), p2 = (x) => String(x).padStart(2, '0'), id = (t) => `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
     const kat = { dusj: 142, toalett: 61, handvask: 14, oppvask_og_matlaging: 22, vaskemaskin: 48, oppvaskmaskin: 11, utendors: 0, basis_og_udefinert: 9 };
     const i = (h) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), h).toISOString();
-    return { integrasjon: 'ki_vann', oppdatert: now.toISOString(), maaler: { id: 'wg', navn: 'Water Grip', app: 'io.olae.quandify', verdi_m3: 412.385, temperatur: 8.5, lekkasje: false }, mal: 350, pris_m3: 42,
+    return { integrasjon: 'ki_vann', oppdatert: now.toISOString(), maaler: { id: 'wg', navn: 'Water Grip', app: 'io.olae.quandify', kap: 'meter_water', verdi_m3: 412.385, temperatur: 8.5, lekkasje: false }, mal: 350, pris_m3: 42,
       i_dag: { id: id(now), total: 307, kat, kr: 12.89, forklart: 97, per_person: 153.5, storste: 'Dusj' },
       hendelser: [{ time: i(7), slutt: i(8), category: 'dusj', room: 'Bad', liters: 86, duration: 9, confidence: 80 }, { time: i(7), slutt: i(8), category: 'toalett', room: 'Bad', liters: 12, duration: null, confidence: 65 }, { time: i(9), slutt: i(10), category: 'vaskemaskin', room: 'Vaskerom', liters: 48, duration: 62, confidence: 70 }, { time: i(10), slutt: i(11), category: 'uforklart', room: '', liters: 9, duration: null, confidence: null }],
       modell: { tilstand: 'lærer', vinduer: 31, laert: 22, rater: { dusj_min: { kategori: 'dusj', verdi: 9.6, start: 9, rene: 4 } }, profil_timer: 9 },

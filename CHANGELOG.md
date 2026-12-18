@@ -2,6 +2,9 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.27 · Vannmåleren i toppkortet
+- **Homey · Vann og sprinkler (Fiks 70.63):** m³-linjen i toppkortet kommer nå fra måleren Homey-tillegg fant (`sensor.hjemme_vannmaler`), så den vises også når appen (f.eks. Quandify Water Grip) melder vannstanden under et eget kapabilitetsnavn.
+
 ## 1.13.26 · Klima på Homey
 - **Homey · Klima (Fiks 70.62):** Klima-popupen får det den manglet fra KI Energi-appen. Innstillingene (grenser, tider, varmtvann, håndklevarmer …) ble skjult fordi kortet lette etter `number.*`/`time.*`/`switch.*` mens Homey-appen lager `input_*` – nå brukes den som finnes, så rader og døgnbånd vises. Sonene får entitetene sine (termostat, effektmåler, temperaturføler fra `/motorinnstillinger`), så «W nå», «rom», «settpunkt» og grafene virker. Nytt fra `/motor`, `/hus` og `/status`: uregulert/styrt effekt (W, historikk fra Energimotor-enheten), forventet effekt (15 min–2 t fra sonenes plan), «Siste 12 timer» (kWh per time fra strømmålerens Insights), «KI sparer»/«Månedens tall» fra motorens sparerapport (tomme tellere vises ikke), neste nettleietrinn, prognoselæring og tilstedeværelse (Bortemodus). Håndklevarmerens sparing regnes mot å stå på hele døgnet med dagens totalpris – også med Norgespris. Gardiner vises ikke når appen ikke styrer dem.
 
