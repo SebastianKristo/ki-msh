@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.35 · Personstatus i Homey
+
+- Hjemme/Borte og Våken/Sover bruker nå riktig Homey-adresse. Appen sjekker statusen etter lagring og henter endringer fra Homey når appen blir aktiv igjen. Ved manglende tilgang vises en feilmelding.
+
 ## 1.13.34 · Kameravisning i appens tema
 
 - Kamera følger appens lyse og mørke tema. Hver handling har sin egen avrundede knapp, og hendelsene vises i egne rader med miniatyrbilde og avspilling. Valgt kamera og visningsmodus har samme rosa–fersken-gradient.

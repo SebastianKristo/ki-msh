@@ -1940,13 +1940,17 @@
       const setSeg = (key, i) => {
         const { p, h, Z, S } = info(), X = key === 'zone' ? Z : S;
         if (X.ro) { if (X.hint) M.hjemToast(card, X.hint); return; }
+        const homey = X.st.attributes?.homey_presence;
+        if (homey && pend[key]) return;
         const w = want(key, i, p);
         if (pend[key]) { clearTimeout(pend[key].timer); delete pend[key]; }
         if (onOf(X.st) === w) { if (sheet) sheet.update(); return; }
-        const fail = () => {
+        const fail = (error) => {
           if (!pend[key] || pend[key].id !== q.id) return;
           clearTimeout(pend[key].timer); delete pend[key];
-          M.hjemToast(card, `Kunne ikke endre ${X.nm}`);
+          M.hjemToast(card, homey && error?.code === 403
+            ? kiT('Mangler tilgang til å endre personstatus i Homey', 'No permission to change presence in Homey')
+            : `Kunne ikke endre ${X.nm}`);
           M.haptic('failure');
           if (sheet) sheet.update();
         };
