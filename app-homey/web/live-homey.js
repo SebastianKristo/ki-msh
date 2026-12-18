@@ -710,7 +710,7 @@ export function buildModel(raw, ids, now) {
         Object.assign(a, { battery_level: v('measure_battery'), status: a.status || vs, supported_features: 1 | 4 | 8 | 16 | 8192 | 4096 }); pcaps = ['vacuumcleaner_state', 'onoff'];
         // Fiks 70.37: rommene fra appens «rengjør rom»-flowkort (autocomplete) → attributtet rooms [{id, name}]
         const VR = raw.vacRooms && raw.vacRooms[d.id];
-        if (VR && VR.rooms && VR.rooms.length) a.rooms = VR.rooms.map((r) => ({ id: r.id, name: r.name }));
+        if (VR && VR.rooms && VR.rooms.length) a.rooms = VR.rooms.map((r) => { const n = String(r.name == null ? '' : r.name); return { id: r.id, name: n.charAt(0).toLocaleUpperCase('nb-NO') + n.slice(1) }; }); // Fiks 70.65: stor forbokstav («trappegang» → «Trappegang»)
       } else if (dom === 'media_player') {
         st = has('onoff') && v('onoff') === false ? 'off' : has('speaker_playing') ? (v('speaker_playing') ? 'playing' : 'paused') : 'on';
         Object.assign(a, {
@@ -2204,7 +2204,7 @@ export async function connect(onChange, opts) {
     if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < T_RETRY && !raw.tilleggStatus) return;
     try {
       const d = await call('GET', 'app/' + TILLEGG + '/status');
-      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, lading: d.lading } : null;
+      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, soppelCfg: d.config && Array.isArray(d.config.soppel) ? d.config.soppel : [], lading: d.lading } : null;
       if (JSON.stringify(n) !== JSON.stringify(raw.tilleggStatus || null)) { raw.tilleggStatus = n; changed(); }
     } catch (e) { if (e instanceof InvalidAuth) return; tMiss[auth.homeyId] = Date.now(); if (raw.tilleggStatus) { raw.tilleggStatus = null; changed(); } }
   };
@@ -2856,6 +2856,12 @@ export async function connect(onChange, opts) {
       personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
     };
+  };
+  // Fiks 70.66: tømmedagene legges inn i appen (Hjem → søppelkortet) og lagres i Homey-tillegg (POST /config { soppel })
+  if (typeof window !== 'undefined') window.kiHomeySoppel = {
+    har: () => !!raw.tilleggStatus,
+    liste: () => ((raw.tilleggStatus || {}).soppelCfg || []).map((t) => ({ navn: String(t.navn || ''), dato: String(t.dato || ''), hver: Number(t.hver) || 7 })),
+    lagre: async (L) => { await call('POST', 'app/' + TILLEGG + '/config', { config: { soppel: L } }); await loadTilleggStatus(); },
   };
   if (typeof window !== 'undefined') window.kiHomeyRapport = rapport;
   if (typeof window !== 'undefined') window.kiHomeyDiag = () => ({

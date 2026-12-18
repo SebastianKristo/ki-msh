@@ -506,7 +506,15 @@
       V.peak = d0 && anyV(d0.imp) ? Math.max(...d0.imp.filter((x) => x != null)) : null;
       // effekttrinn (snitt av tre døgntopper denne måneden)
       V.avg3 = mo ? mo.avg3 : null;
+      // Fiks 70.65: nettselskapets egne tall (Strømkalkulator / KI Energi: snitt av toppene, trinnet og margin til neste) går
+      // foran statistikk-anslaget – grov timestatistikk ga ellers høyeste trinn og «0,0 kW til neste»
+      let ef = null; try { const SR0 = M.stromRegning; ef = SR0 && SR0.effekt ? SR0.effekt(h, SR0.sensors(this.config)) : null; } catch (e) { ef = null; }
+      if (ef && ef.snitt.v != null) V.avg3 = ef.snitt.v;
       if (V.avg3 != null) { const i = STEPS.findIndex(([a, b]) => V.avg3 < b); const S = STEPS[i < 0 ? STEPS.length - 1 : i]; V.step = { lo: S[0], hi: S[1], pct: Math.max(0, Math.min(1, (V.avg3 - S[0]) / (S[1] - S[0]))), left: Math.max(0, S[1] - V.avg3) }; } else V.step = null;
+      {
+        const tm = ef && ef.trinn.s ? /(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)/.exec(ef.trinn.s) : null;
+        if (tm && ef.margin.v != null) { const lo = Number(tm[1].replace(',', '.')), hi = Number(tm[2].replace(',', '.')); if (hi > lo) V.step = { lo, hi, pct: Math.max(0, Math.min(1, 1 - ef.margin.v / (hi - lo))), left: Math.max(0, ef.margin.v) }; }
+      }
       V.d0 = d0; V.mo = mo;
       return V;
     }

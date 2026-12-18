@@ -567,7 +567,7 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   const sene = await page.evaluate(() => ({ pops: window.__kiPops || [], vaerEl: !![...document.querySelectorAll('#dash > *')].find((el) => el.config && el.config.hash === '#vaer') }));
   ok(sene.pops.includes('#vaer') && sene.pops.includes('#kalender') && sene.vaerEl, 'Vær- og Kalender-popupen legges til når yr.no og Homey-tillegg svarer etter oppstart', sene.pops);
   { const mer = await page.evaluate(() => { const N = window.MSH.navNorm({}); return [...N.bar, ...N.more]; });
-    ok(mer.includes('vaer') && mer.includes('kalender'), 'Vær og Kalender finnes i navbaren/«Mer» når popupene er laget (Fiks 70.47)', mer); }
+    ok(!['vaer', 'kalender', 'ruter', 'kart', 'gjoremal'].some((x) => mer.includes(x)) && mer.includes('strom'), 'Homey: Vær, Kalender, Ruter, Kart og Gjøremål står ikke i navbaren/«Mer» (Fiks 70.65)', mer); }
   { // Fiks 70.48: oppsummeringen teller Sonarr-episoden som kommer i dag, og henter iCal straks kalenderne dukker opp
     const chips = () => page.evaluate(() => { const o = []; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.matches && e.matches('[data-act="chip"]')) o.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return o.join(' | '); });
     let tx = ''; for (let i = 0; i < 20 && !/1 hendelse\b/.test(tx); i++) { await page.waitForTimeout(500); tx = await chips(); }
@@ -631,6 +631,11 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
           c._hidAt = Date.now() - 60000; c._onVis({ type: 'visibilitychange' }); return { hjem, valgt, kort, lang: c._curTab(c._TV).id, ls: Object.keys(localStorage).filter((k) => /^msh-hjem-tab-/.test(k)).length };
         });
         ok(ft && ft.valgt !== ft.hjem && ft.kort === ft.valgt && ft.lang === ft.hjem && ft.ls === 0, 'Hjem-fanene: kort tur ut beholder fanen, appen åpnet på nytt → Hjem (ikke lagret mellom oppstarter)', ft);
+      }
+      // Fiks 70.65: nettleietrinnet i toppkortet fra KI Energi (trinn + margin), ikke statistikk-anslaget
+      {
+        const tr = await page.evaluate(() => { let c = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-strom-card') c = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document); const t = c && c.shadowRoot.querySelector('.ht.trinn'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : null; });
+        ok(tr && /Trinn 5–10 kW/.test(tr) && /2,6 kW til neste/.test(tr), 'Strøm: nettleietrinnet og margin til neste fra KI Energi', tr);
       }
       // Fiks 70.64: Norgespris og Strømregning får tallene fra Homey-tillegg (døgn/måned med spot og Norgespris) + KI Energi
       const segK = (key, v) => page.evaluate(([key, v]) => { let hit = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (!hit && e.getAttribute && e.getAttribute('data-seg-key') === key && e.getAttribute('data-v') === v) hit = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document); if (hit) hit.click(); return !!hit; }, [key, v]);
@@ -802,8 +807,20 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
       return { sc: sc.map((id) => [id, (H.entities[id] || {}).area_id, S[id].attributes.icon]), vac: v && v.entity_id, rooms: v && v.attributes.rooms, on: on && on.state, off: off && off.state };
     });
     ok(r.sc.length === 2 && r.sc.every(([, a]) => a === 'stue') && r.sc.some(([, , i]) => i === 'mdi:television'), 'Homey Moods → scene.* i rommet (romscener med ikon etter navn)', r.sc);
-    ok(Array.isArray(r.rooms) && r.rooms.length === 3 && r.rooms[0].name === 'trappegang', 'støvsugeren får rommene fra appens rengjør rom-kort', r.rooms);
+    ok(Array.isArray(r.rooms) && r.rooms.length === 3 && r.rooms[0].name === 'Trappegang' && r.rooms[1].name === 'Cybele soverom', 'støvsugeren får rommene fra appens rengjør rom-kort (stor forbokstav)', r.rooms);
     ok(r.on && !isNaN(Date.parse(r.on)) && r.off && !isNaN(Date.parse(r.off)), 'Utelys: neste tenning/slukking fra appens prognose (GET /status)', r);
+    // Fiks 70.66: tømmedager legges inn i appen og lagres i Homey-tillegg
+    puts.length = 0;
+    const sd = await page.evaluate(async () => {
+      const K = window.kiHomeySoppel; if (!K) return null;
+      const ov = window.MSH.soppelDager(); const txt = ov && ov.root ? ov.root.textContent : '';
+      await K.lagre([{ navn: 'Restavfall', dato: '2026-12-21', hver: 7 }]);
+      if (ov) ov.close();
+      return { har: K.har(), liste: K.liste(), tittel: /Tilpass søppeltømming|Customize bin collection/.test(txt), felt: !!(ov && ov.root.querySelector('#sdt')) };
+    });
+    await page.waitForTimeout(200);
+    ok(sd && sd.har && Array.isArray(sd.liste) && sd.tittel && sd.felt, 'Søppel: arket for tømmedager åpnes (navn, hentedag, intervall)', sd);
+    ok(puts.some((x) => /no\.kristo\.nattmodus\/config/.test(x.p) && JSON.stringify(x.b || x.body || '').includes('Restavfall')), 'Søppel: tømmedagene lagres i Homey-tillegg (POST /config { soppel })', puts.map((x) => x.p));
     puts.length = 0;
     await page.evaluate((vac) => window.__H.callService('vacuum', 'send_command', { entity_id: vac, command: 'app_segment_clean', params: ['17', '18'] }), r.vac);
     await page.evaluate((id) => window.__H.callService('scene', 'turn_on', { entity_id: id }), r.sc[0][0]);
