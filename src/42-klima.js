@@ -704,6 +704,7 @@
       [mapId('binary_sensor.ki_alle_borte'), hytte ? 'Hytta tom' : 'Alle borte', 'mdi:logout', false],
       [mapId('input_boolean.ki_hjemkomst_aktiv'), hytte ? 'Ankomst' : 'Hjemkomst', 'mdi:home-import-outline', true],
       [mapId('input_boolean.ki_sommermodus'), 'Sommer', 'mdi:white-balance-sunny', true],
+      [mapId('input_boolean.ki_ferie'), 'Ferie', 'mdi:beach', true], // Fiks 70.64: KI Energi på Homey (borte uten fast hjemkomst)
       ...pers.map((p) => [mapId(`input_boolean.ki_${p.key}_ferie`), `${short(p.navn || p.key)} ferie`, 'mdi:school-outline', true]),
     ].filter(([id]) => card.s(id));
   }

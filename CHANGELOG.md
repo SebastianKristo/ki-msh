@@ -2,6 +2,14 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.28 · Strømregning, Norgespris og Klima-moduser på Homey
+
+- **Norgespris på Homey:** «Spart med Norgespris» for i dag, uke, måned og år, og «Hva du hadde betalt» med spotpris og med Norgespris, hentes fra Homey-tillegg (huset per døgn/måned/år). Denne timen fra KI Energi.
+- **Strømregning på Homey:** Dag, Uke og År og kalenderen fylles fra døgnene Homey-tillegg har ført. Fordelingen på strøm, nettleie og avgifter per døgn følger månedens andeler fra KI Energi (et anslag – summen per døgn er den førte).
+- **Klima-moduser:** Alle borte, Hjemkomst og Ferie vises ved siden av Borte (KI Energi-appen på Homey har ikke sommermodus).
+- **Klima → Diagnose:** «Timesmåler i bruk» og «Lagring av læring» viser appens egen måling og lagring i stedet for gul advarsel.
+- **Hjem-fanene:** appen åpner alltid på Hjem-fanen – også når den har ligget i bakgrunnen i mer enn 30 sekunder – i stedet for sist valgte etasje.
+
 ## 1.13.27 · Vannmåleren i toppkortet
 - **Homey · Vann og sprinkler (Fiks 70.63):** m³-linjen i toppkortet kommer nå fra måleren Homey-tillegg fant (`sensor.hjemme_vannmaler`), så den vises også når appen (f.eks. Quandify Water Grip) melder vannstanden under et eget kapabilitetsnavn.
 

@@ -96,4 +96,5 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   // Fiks 70.62: Klima på Homey
   'kr spart på rom': 'NOK saved on rooms', 'kr spart på bereder': 'NOK saved on water heater', 'kWh spart': 'kWh saved', 'Dagens trinn': 'Current step', 'Neste trinn': 'Next step',
   '§ kW igjen til det': '§ kW left until then', 'Nettselskapet og trinnene settes i KI Energi-appen på Homey.': 'The grid company and the steps are set in the KI Energi app on Homey.', 'Motoren har ikke ført noen sparing ennå.': 'The engine has not recorded any savings yet.',
+  'Ferie': 'Holiday',
 });

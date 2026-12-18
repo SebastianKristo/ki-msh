@@ -232,7 +232,6 @@
   class Fliser extends M.Card {
     static get cardName() { return 'Hjem · fliser'; }
     static get editorTitle() { return 'Tilpass fliser'; }
-    static get uiPersist() { return ['tab']; }
     static getStubConfig() { return { card_id: M.uid() }; }
     static get schema() {
       return [
@@ -264,7 +263,25 @@
       const ord = Array.isArray(this.config.tab_order) ? this.config.tab_order : [];
       return [...ord.map((k) => items.find((x) => x.key === k)).filter(Boolean), ...items.filter((x) => !ord.includes(x.key))];
     }
-    _cur(tabs) { const t = this.ui.tab; return tabs.some((x) => x.key === t) ? t : tabs[0].key; }
+    // Fiks 70.64: fanen huskes ikke mellom oppstarter – åpner på Hjem, også når appen har ligget i bakgrunnen (≥ 30 s)
+    _cur(tabs) { const t = this.ui.tab; return tabs.some((x) => x.key === t) ? t : (tabs.find((x) => x.key === 'hjem') || tabs[0]).key; }
+    connectedCallback() {
+      super.connectedCallback();
+      if (!this._onVis) {
+        this._onVis = (e) => {
+          if (document.visibilityState === 'hidden') { this._hidAt = Date.now(); return; }
+          const away = e.type === 'pageshow' ? (e.persisted ? 1e9 : 0) : this._hidAt ? Date.now() - this._hidAt : 0;
+          this._hidAt = 0;
+          if (away >= 30000 && this.ui.tab != null) this.setUI({ tab: null });
+        };
+        document.addEventListener('visibilitychange', this._onVis);
+        window.addEventListener('pageshow', this._onVis);
+      }
+    }
+    disconnectedCallback() {
+      super.disconnectedCallback();
+      if (this._onVis) { document.removeEventListener('visibilitychange', this._onVis); window.removeEventListener('pageshow', this._onVis); this._onVis = null; }
+    }
     render() {
       const h = this.hass;
       if (!h) return '';

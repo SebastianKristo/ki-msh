@@ -1016,7 +1016,12 @@
       if (!this._onVis) {
         this._onVis = (e) => {
           if (document.visibilityState === 'hidden') { this._hidAt = Date.now(); return; }
-          if ((e.type === 'pageshow' && e.persisted) || (e.type === 'visibilitychange' && this._hidAt)) { this._hidAt = 0; this._carReset(); }
+          if ((e.type === 'pageshow' && e.persisted) || (e.type === 'visibilitychange' && this._hidAt)) {
+            // Fiks 70.64: appen åpnet på nytt (borte ≥ 30 s) → tilbake til Hjem-fanen
+            const away = this._hidAt ? Date.now() - this._hidAt : 1e9;
+            this._hidAt = 0; this._carReset();
+            if (away >= 30000 && this.ui.tab != null) this.setUI({ tab: null, sw: {} });
+          }
         };
         document.addEventListener('visibilitychange', this._onVis);
         window.addEventListener('pageshow', this._onVis);
@@ -1079,14 +1084,13 @@
       return v.length ? v : T.slice(0, 1);
     }
     _curTab(TV) {
-      let id = this.ui.tab;
-      if (id == null && this.config.card_id) { try { id = localStorage.getItem('msh-hjem-tab-' + this.config.card_id); } catch (e) { id = null; } }
-      return TV.find((t) => t.id === id) || TV.find((t) => t.id === this.config.default_tab) || TV[0];
+      // Fiks 70.64: fanen huskes ikke mellom oppstarter – appen åpner alltid på startfanen (default_tab, ellers Hjem)
+      const id = this.ui.tab;
+      return TV.find((t) => t.id === id) || TV.find((t) => t.id === this.config.default_tab) || TV.find((t) => t.kind === 'hjem') || TV[0];
     }
     _pickTab(i) {
       const t = (this._TV || [])[i];
       if (!t) return;
-      if (this.config.card_id) { try { localStorage.setItem('msh-hjem-tab-' + this.config.card_id, t.id); } catch (e) { /* */ } }
       this.setUI(t.id !== this.ui.tab ? { tab: t.id, sw: {} } : { tab: t.id }); // 20.19: ny fane → karusellene på første kort
     }
     async _reorderTabs(from, to) {
