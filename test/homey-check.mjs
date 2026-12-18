@@ -198,6 +198,18 @@ ok(m2.states['light.leselampe_2'], 'nytt navnesammenfall → _2');
   ok(c && c.state === 'on' && c.attributes.message === 'Middag' && c.attributes.color === '#b5e28a' && c.attributes.homey_cal_id === 'k1', 'Homey-tillegg: iCal-kalender → calendar.familie (pågår nå = on)', c);
 }
 
+// Fiks 70.70 · Norgespris i månedsregningen: KI Energi sin strom_kr er allerede med Norgespris og kompensasjonen er negativ
+// når Norgespris er billigst → Strøm = spotkostnaden, kompensasjon positiv (= spart), summen uendret
+{
+  const R = RAW(); const t0 = new Date('2026-12-18T12:00:00Z');
+  R.kiStatus = { pris: { total: 1.2, spot: 1.5, har_norgespris: true, norgespris_aktiv: true }, idag: {}, nettleie: {}, maaned: { strom_kr: 800, nettleie_kr: 620, avgifter_kr: 136, norgespris_kompensasjon_kr: -2952, kostnad_kr: 1556 } };
+  const a = H.buildModel(R, {}, t0).states, v = (k) => a['sensor.manedlig_forbruk_' + k] && Number(a['sensor.manedlig_forbruk_' + k].state);
+  ok(v('akkumulert_stromkostnad') === 3752 && v('norgespris_kompensasjon') === 2952, 'Norgespris: månedens kompensasjon er positiv (spart) og Strøm er spotkostnaden – ikke «kostet deg mer»', [v('akkumulert_stromkostnad'), v('norgespris_kompensasjon')]);
+  R.kiStatus.pris = { total: 1.9, spot: 1.5, har_norgespris: false, norgespris_aktiv: false };
+  const b = H.buildModel(R, {}, t0).states;
+  ok(Number(b['sensor.manedlig_forbruk_akkumulert_stromkostnad'].state) === 800 && !b['sensor.manedlig_forbruk_norgespris_kompensasjon'], 'Norgespris: uten avtale vises ingen Norgespris-rad i regningen', b['sensor.manedlig_forbruk_norgespris_kompensasjon']);
+}
+
 // Fiks 70.33 · UniFi Protect-ringeklokka: last_ring_at → binary_sensor.<kamera>_doorbell «on» i 30 s (ringebanneret)
 {
   const cap = (value) => ({ value, lastUpdated: '2026-06-21T11:59:55Z' });
@@ -837,12 +849,20 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
       const r2 = { tiles: qa('.fxv').length, cls: q('.fxs').className };
       q('.fxv').click(); await new Promise((r) => setTimeout(r, 200));
       const r3 = !!q('.fxv.big');
+      await new Promise((r) => setTimeout(r, 900));
+      const pe = qa('.fxer.pe'), r4 = { n: pe.length, t: pe.map((b) => b.querySelector('.fxel').textContent.trim()), th: qa('.fxth img').length, pid: window.__H.states[cam].attributes.protect_id || null };
+      if (pe[0]) pe[0].click(); await new Promise((r) => setTimeout(r, 600));
+      const r5 = { vid: !!q('video.fxvid') || !!q('.fxv.big .fxp'), live: !!q('[data-x="live"]') };
+      if (q('[data-x="live"]')) q('[data-x="live"]').click(); await new Promise((r) => setTimeout(r, 200));
+      const r6 = !q('[data-x="live"]') && !!q('.fxv.big');
       q('[data-x="close"]').click(); el.remove();
-      return { led, ledState: led[0] && window.__H.states[led[0]].state, r1, r2, r3 };
+      return { led, ledState: led[0] && window.__H.states[led[0]].state, r1, r2, r3, r4, r5, r6 };
     });
     ok(fs.led.length >= 2 && fs.ledState === 'off' && puts.some((x) => /ufv_set_device_(camera|doorbell)_status_led/.test(x.p)), 'Kamera: status-LED som bryter (handlingskortet «Set camera status LED»)', { led: fs.led, st: fs.ledState, p: puts.map((x) => x.p) });
     ok(fs.r1.big && fs.r1.grid === 4 && fs.r1.ev && fs.r1.acts.includes('snap') && fs.r1.acts.includes('privacy') && fs.r1.acts.includes('led') && fs.r1.chips >= 2 && fs.r1.w >= fs.r1.vw - 2, 'Kamera fullskjerm: bilde, handlinger (bilde, privat, LED), kameravelger, hendelser – hele flaten', fs.r1);
     ok(fs.r2.tiles >= 2 && /g2/.test(fs.r2.cls) && fs.r3, 'Kamera fullskjerm: rutenett med alle kameraene, trykk åpner kameraet', fs);
+    ok(fs.r4.n === 2 && /Person/.test(fs.r4.t[0]) && fs.r4.th === 2, 'UniFi Protect: hendelser med type og miniatyrbilde fra Homey-tillegg', fs.r4);
+    ok(fs.r5.vid && fs.r5.live && fs.r6, 'UniFi Protect: trykk på en hendelse spiller klippet, «Direkte» går tilbake', { r5: fs.r5, r6: fs.r6 });
     puts.length = 0;
     await page.evaluate((vac) => window.__H.callService('vacuum', 'send_command', { entity_id: vac, command: 'app_segment_clean', params: ['17', '18'] }), r.vac);
     await page.evaluate((id) => window.__H.callService('scene', 'turn_on', { entity_id: id }), r.sc[0][0]);

@@ -199,7 +199,13 @@ export const API = {
       kurser: [{ id: 'K3', navn: 'K3', amp: 16, enheter: ['x1'] }, { id: 'K4', navn: 'K4', amp: 16, enheter: ['d6'] }, { id: 'K5', navn: 'K5', amp: 16, enheter: ['x2'] }],
       rom: [{ navn: 'Bad', enheter: ['x2'] }, { navn: 'Kjøkken', enheter: ['d6'] }, { navn: 'Stue', enheter: ['x1', 'x3'] }], dager: [1, 2, 3].map((n) => { const x = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n); return P(x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'), 30 + n, 58 + n, 31 + n); }).reverse(), maneder: [P('2026-11', 980, 1860, 999)], umaalt: { dag: 24.3 } };
   },
-  'app/no.kristo.nattmodus/status': () => ({ on: false, since: null, text: 'Av · på kl. 23:30', wake: { time: '06:30', day: 'tomorrow' }, privat: { on: false, siden: null, kameraer: [] },
+  // Fiks 70.69 · Homey-tillegg 1.7.0: UniFi Protect-hendelser, miniatyrbilder og klipp
+  'app/no.kristo.nattmodus/protect/hendelser': () => ({ kamera: { id: 'pc1', navn: 'Veranda' }, hendelser: [
+    { id: 'evperson01', kamera: 'pc1', type: 'person', typer: ['person'], start: Date.now() - 20 * 60000, slutt: Date.now() - 20 * 60000 + 14000, score: 91, miniatyr: true },
+    { id: 'evmotion02', kamera: 'pc1', type: 'motion', typer: [], start: Date.now() - 95 * 60000, slutt: Date.now() - 95 * 60000 + 8000, score: 55, miniatyr: true }] }),
+  'app/no.kristo.nattmodus/protect/miniatyr': () => ({ id: 'x', bilde: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }),
+  'app/no.kristo.nattmodus/protect/klipp': () => ({ id: 'x', video: 'data:video/mp4;base64,AAAA', bytes: 3 }),
+  'app/no.kristo.nattmodus/status': () => ({ protect: { klar: true }, on: false, since: null, text: 'Av · på kl. 23:30', wake: { time: '06:30', day: 'tomorrow' }, privat: { on: false, siden: null, kameraer: [] },
     lading: { lader: true, kw: 7.4, ladere: [{ id: 'dz1', navn: 'Zaptec Go', app: 'com.zaptec' }], bil: null, pris_na: 1.2, okt: { start: new Date().toISOString(), kwh: 12.4, kr: 14.9 }, forrige: { kwh: 31.2, kr: 36.5, snitt: 1.17 }, estimat: { kwh: 33.3, kr: 30, snitt: 0.9, timer: [] }, maaned: { id: '2026-12', kwh: 180, kr: 210, spart: 1050, liter: 60, co2: 158, diesel_kr: 1260 }, aar: { id: '2026', kwh: 2100, kr: 2500, spart: 11000, liter: 700, co2: 1848, diesel_kr: 13500 }, kost_per_mil_el: 2.1, kost_per_mil_diesel: 17.61, dieselpris: 27.52, ladepris: 1.17,
       sammenligning: { bil: 'Audi A6 2.0 TDI (2011)', bil_id: 'a6_2011_20tdi', liter_per_mil: 0.64, tank: 65, dieselpris: 27.52, dieselpris_kilde: 'ssb', dieselpris_periode: '2026M10', dieselpris_feil: '', hurtigpris: 4.5, hjemmepris: 1.2,
         rekkevidde: { elbil_mil: 42, diesel_mil: 102 }, full: { elbil_hjemme_kr: 90, elbil_hurtig_kr: 338, diesel_kr: 1789 }, per_mil: { hjemme: 2.16, hurtig: 8.1, snitt: 2.1, diesel: 17.61 }, steder: { hjemme: { kwh: 160, kr: 180, andel: 89 }, hurtig: { kwh: 20, kr: 90, andel: 11 } } } },

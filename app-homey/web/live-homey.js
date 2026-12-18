@@ -971,11 +971,16 @@ export function buildModel(raw, ids, now) {
           if (near(inn) + 0.5 < near(sep)) nett = Math.max(0, nett0 - avg);
         }
         const kr2 = (k, v, nm) => { if (num(v) != null && !states[MF + k]) put(MF + k, { state: String(Math.round(v * 100) / 100), attributes: { friendly_name: nm, unit_of_measurement: 'NOK', device_class: 'monetary', state_class: 'total', kilde: 'KI Energi' }, last_changed: t0, last_updated: t0 }, reg('regning_' + k), ix); };
-        kr2('akkumulert_stromkostnad', strom, 'Strøm hittil i måneden');
+        // Fiks 70.70: KI Energi sin strom_kr ER allerede med Norgespris, og kompensasjonen er (Norgespris − spot) × kWh
+        // (negativ når Norgespris er billigst). Strømregningen leser Strømkalkulator-formen: Strøm = spotkostnaden og
+        // kompensasjon = det Norgespris trekker fra (positiv = spart). Uten Norgespris-avtale vises ingen Norgespris-rad.
+        const PN = S0.pris || {}, medNp0 = PN.har_norgespris != null ? !!PN.har_norgespris : !!PN.norgespris_aktiv;
+        const harKomp = medNp0 && mnd.norgespris_kompensasjon_kr != null && strom != null;
+        kr2('akkumulert_stromkostnad', harKomp ? strom - komp : strom, 'Strøm hittil i måneden');
         kr2('manedlig_nettleie_total', nett, 'Nettleie hittil i måneden');
         kr2('manedlig_avgifter', avg, 'Avgifter hittil i måneden');
         if (stot) kr2('manedlig_stromstotte', stot, 'Strømstøtte hittil i måneden');
-        if (mnd.norgespris_kompensasjon_kr != null) kr2('norgespris_kompensasjon', komp, 'Norgespris-kompensasjon');
+        if (harKomp) kr2('norgespris_kompensasjon', -komp, 'Norgespris-kompensasjon');
         kr2('norgespris_besparelse', num(mnd.norgespris_besparelse_kr), 'Spart med Norgespris');
         kr2('estimert_manedskostnad', num(mnd.estimert_kr), 'Estimert månedskostnad');
         kr2('dagens_kostnad', num(dag.kostnad_kr), 'Kostnad i dag');
@@ -1381,7 +1386,7 @@ export function buildModel(raw, ids, now) {
     const rec = v('camera_recording_status') === true;
     const lu = iso((im.imageObj && im.imageObj.lastUpdated) || (co.alarm_motion && co.alarm_motion.lastUpdated));
     const priv = !!camPriv()[d.id] || TPRIV.has(d.id); // Fiks 70.37: Privatmodus fra Homey-tillegg
-    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv || !im.imageObj.url ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, siste_smartdeteksjon: v('last_smart_detection_at') || undefined, smart_score: v('last_smart_detection_score') || undefined, bevegelse_score: v('last_motion_score') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
+    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv || !im.imageObj.url ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, siste_smartdeteksjon: v('last_smart_detection_at') || undefined, protect_id: UNIFI_APP.test(appOf(d)) && d.data && d.data.id ? String(d.data.id) : undefined, smart_score: v('last_smart_detection_score') || undefined, bevegelse_score: v('last_motion_score') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
       { device_id: d.id, area_id: zArea[d.zone] || null, platform: /unifi|ubnt/i.test(appOf(d)) ? 'unifiprotect' : 'homey', unique_id: d.id + '_camera' }, { kind: 'camera', id: d.id });
     // Personvern (UniFi Protect): appen har ingen personvern-capability, bare flowkortet «Sett opptaksmodus». Privat =
     // opptaksmodus «never» + svart bilde i appen; av = forrige modus tilbake. Per kamera: switch.<kamera>_privacy.
@@ -2210,7 +2215,7 @@ export async function connect(onChange, opts) {
     if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < T_RETRY && !raw.tilleggStatus) return;
     try {
       const d = await call('GET', 'app/' + TILLEGG + '/status');
-      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, soppelCfg: d.config && Array.isArray(d.config.soppel) ? d.config.soppel : [], lading: d.lading } : null;
+      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, soppelCfg: d.config && Array.isArray(d.config.soppel) ? d.config.soppel : [], protect: d.protect || null, lading: d.lading } : null;
       if (JSON.stringify(n) !== JSON.stringify(raw.tilleggStatus || null)) { raw.tilleggStatus = n; changed(); }
     } catch (e) { if (e instanceof InvalidAuth) return; tMiss[auth.homeyId] = Date.now(); if (raw.tilleggStatus) { raw.tilleggStatus = null; changed(); } }
   };
@@ -2875,6 +2880,15 @@ export async function connect(onChange, opts) {
     har: () => !!raw.tilleggStatus,
     liste: () => ((raw.tilleggStatus || {}).soppelCfg || []).map((t) => ({ navn: String(t.navn || ''), dato: String(t.dato || ''), hver: Number(t.hver) || 7 })),
     lagre: async (L) => { await call('POST', 'app/' + TILLEGG + '/config', { config: { soppel: L } }); await loadTilleggStatus(); },
+  };
+  // Fiks 70.69: hendelser, miniatyrbilder og klipp rett fra UniFi Protect, via Homey-tillegg (≥ 1.7.0). Passordet blir på
+  // Homey; hit kommer bare listen, bildene (data-URL) og klippet (MP4 som data-URL).
+  if (typeof window !== 'undefined') window.kiHomeyProtect = {
+    finnes: () => !!(raw.tilleggStatus && raw.tilleggStatus.protect),
+    klar: () => !!(raw.tilleggStatus && raw.tilleggStatus.protect && raw.tilleggStatus.protect.klar),
+    hendelser: (kamera, timer) => call('GET', 'app/' + TILLEGG + '/protect/hendelser?kamera=' + encodeURIComponent(kamera || '') + '&timer=' + (Number(timer) || 24)),
+    miniatyr: (id) => call('GET', 'app/' + TILLEGG + '/protect/miniatyr?id=' + encodeURIComponent(id)),
+    klipp: (id) => call('GET', 'app/' + TILLEGG + '/protect/klipp?id=' + encodeURIComponent(id)),
   };
   if (typeof window !== 'undefined') window.kiHomeyRapport = rapport;
   if (typeof window !== 'undefined') window.kiHomeyDiag = () => ({
