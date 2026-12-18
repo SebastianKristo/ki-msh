@@ -10,6 +10,7 @@ siden av HA-appen.
 - **Onboarding** (`web/index.html`): Velkommen (Norsk/English) → Finn Homey (IP-adresse) → API-nøkkel → Klar.
   - Nøkkelen lages på my.homey.app → Innstillinger → API-nøkler, med tilgang til enheter, soner, flows, brukere, innsikt,
     logikk, geolokasjon og apper. Den lagres bare i appen og kan trekkes tilbake når som helst.
+  - For å endre personstatus trenger nøkkelen også tilgang til å styre tilstedeværelse. Homey skiller mellom egen bruker (`homey.presence.self`) og andre brukere (`homey.presence`).
   - Neste oppstart går rett til dashbordet. Ugyldig nøkkel sender deg tilbake til nøkkelsteget.
 - **Demo uten Homey**: samme demo med testdataene som i HA-appen.
 

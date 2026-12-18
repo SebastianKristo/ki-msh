@@ -1487,9 +1487,9 @@ export function buildModel(raw, ids, now) {
       { device_id: null, area_id: null }, { kind: 'user', id: u.id });
     // Homeys egne Hjemme/Borte og Våken/Sover per bruker → skrivbare brytere (person-arket bruker dem automatisk)
     const sl = eid.split('.')[1];
-    put('input_boolean.' + sl + '_hjemme', { state: u.present ? 'on' : 'off', attributes: { friendly_name: u.name + ' hjemme', icon: 'mdi:home-account', homey_user: u.id, homey_presence: 'present' }, last_changed: iso(), last_updated: iso() },
+    put('input_boolean.' + sl + '_hjemme', { state: u.present == null ? 'unknown' : u.present ? 'on' : 'off', attributes: { friendly_name: u.name + ' hjemme', icon: 'mdi:home-account', homey_user: u.id, homey_presence: 'present' }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'userflag', id: u.id, flag: 'present' });
-    put('input_boolean.' + sl + '_sover', { state: u.asleep ? 'on' : 'off', attributes: { friendly_name: u.name + ' sover', icon: 'mdi:sleep', homey_user: u.id, homey_presence: 'asleep' }, last_changed: iso(), last_updated: iso() },
+    put('input_boolean.' + sl + '_sover', { state: u.asleep == null ? 'unknown' : u.asleep ? 'on' : 'off', attributes: { friendly_name: u.name + ' sover', icon: 'mdi:sleep', homey_user: u.id, homey_presence: 'asleep' }, last_changed: iso(), last_updated: iso() },
       { device_id: null, area_id: null }, { kind: 'userflag', id: u.id, flag: 'asleep' });
   });
 
@@ -2319,7 +2319,6 @@ export async function connect(onChange, opts) {
       else if (svc === 'alarm_trigger') throw new Error('Panikk-alarm utløses fra tastaturet eller en flow');
       return;
     }
-    // Homey-brukerens Hjemme/Borte og Våken/Sover (ManagerPresence: PUT /user/:id/present|asleep { value })
     // Personvern på UniFi-kameraer (én eller alle innendørs) → flowkortet «Sett opptaksmodus» (never / forrige modus)
     if (ix.kind === 'campriv') {
       const want = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
@@ -2381,9 +2380,12 @@ export async function connect(onChange, opts) {
     }
     if (ix.kind === 'userflag') {
       const val = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on';
-      const u = raw.users && raw.users[ix.id];
-      if (u) { u[ix.flag] = val; rebuild(); onChange && onChange(); }
-      await call('PUT', 'manager/presence/user/' + ix.id + '/' + ix.flag, { value: val });
+      // ManagerPresence har /me for egen bruker og /:id for andre. Les tilbake
+      // brukerlisten som driver både personikonet og bryteren før vi viser ny status.
+      const id = me && me.id === ix.id ? 'me' : encodeURIComponent(ix.id);
+      await call('PUT', 'manager/presence/' + id + '/' + ix.flag, { value: val });
+      if (!await refreshUsers()) await refreshUsers();
+      if (raw.users[ix.id]?.[ix.flag] !== val) throw new Error('Homey bekreftet ikke statusendringen');
       return;
     }
     if (ix.kind === 'kisett') {
@@ -2679,9 +2681,22 @@ export async function connect(onChange, opts) {
   /* Sanntid: Homeys socket.io (samme protokoll som Athoms homey-api), ellers jevnlig henting */
   let live = false, pollT = 0;
   const refreshDevices = async () => { try { const d = await call('GET', 'manager/devices/device/'); if (d) { raw.devices = d; changed(); } } catch (e) { /* prøver igjen */ } };
+  // Et sent svar fra en tidligere henting skal ikke overskrive en nyere sanntidsendring.
+  let usersRevision = 0;
+  const refreshUsers = async () => {
+    const revision = usersRevision;
+    const users = await call('GET', 'manager/users/user/');
+    if (!users) throw new Error('Homey returnerte ingen brukere');
+    if (revision !== usersRevision) return false;
+    usersRevision++;
+    if (JSON.stringify(users) === JSON.stringify(raw.users)) return true;
+    raw.users = users;
+    rebuild(); onChange && onChange();
+    return true;
+  };
   const refreshRest = async () => {
-    const [z, f, a, u, v, mo] = await Promise.all([opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/users/user/'), opt('manager/logic/variable/'), opt('manager/moods/mood/')]).catch(() => []);
-    if (mo) raw.moods = mo; if (z) raw.zones = z; if (f) raw.flows = f; if (a) raw.advflows = a; if (u) raw.users = u; if (v) raw.variables = v;
+    const [z, f, a, v, mo] = await Promise.all([opt('manager/zones/zone/'), opt('manager/flow/flow/'), opt('manager/flow/advancedflow/'), opt('manager/logic/variable/'), opt('manager/moods/mood/')]).catch(() => []);
+    if (mo) raw.moods = mo; if (z) raw.zones = z; if (f) raw.flows = f; if (a) raw.advflows = a; if (v) raw.variables = v;
     changed();
   };
   const poll = () => { clearTimeout(pollT); pollT = setTimeout(async () => { if (!document.hidden && !live) await refreshDevices(); poll(); }, live ? 60000 : 4000); };
@@ -2716,14 +2731,14 @@ export async function connect(onChange, opts) {
               changed();
             });
             Object.keys(raw.devices).forEach(subDev);
-            sub('homey:manager:users', (ev, data) => { if (data && data.id) { raw.users[data.id] = { ...(raw.users[data.id] || {}), ...data }; changed(); } });
+            sub('homey:manager:users', (ev, data) => { if (data && data.id) { usersRevision++; raw.users[data.id] = { ...(raw.users[data.id] || {}), ...data }; changed(); } });
             sub('homey:manager:logic', (ev, data) => { if (data && data.id && /^variable\./.test(ev)) { if (ev === 'variable.delete') delete raw.variables[data.id]; else raw.variables[data.id] = { ...(raw.variables[data.id] || {}), ...data }; changed(); } });
             sub('homey:manager:zones', () => refreshRest());
             sub('homey:manager:flow', (ev) => { if (/^(flow|advancedflow)\.(create|delete|update)$/.test(ev)) refreshRest(); });
           };
           ns.on('connect', () => { clearTimeout(t); live = true; subscribeAll(); ok(sock); });
           ns.on('disconnect', () => { live = false; poll(); });
-          ns.on('reconnect', () => { live = true; refreshDevices(); });
+          ns.on('reconnect', () => { live = true; refreshDevices(); refreshUsers().catch(() => {}); });
         });
       });
       sock.on('disconnect', () => { live = false; poll(); if (sock === liveSock) setTimeout(() => switchUrl('frakoblet').catch(() => {}), 1500); }); // Fiks 70.60
@@ -2731,7 +2746,7 @@ export async function connect(onChange, opts) {
     for (const h of hosts) { try { liveSock = await tryHost(h); return; } catch (e) { /* neste */ } }
   };
   // Fiks 70.60: ny adresse → ny sanntidskobling (den gamle lukkes), og alt hentes på nytt med en gang
-  restartLive = () => { const o = liveSock; liveSock = null; live = false; try { if (o) { o.removeAllListeners && o.removeAllListeners(); o.close(); } } catch (e) { /* */ } realtime(); refreshDevices(); refreshRest().catch(() => {}); poll(); };
+  restartLive = () => { const o = liveSock; liveSock = null; live = false; try { if (o) { o.removeAllListeners && o.removeAllListeners(); o.close(); } } catch (e) { /* */ } realtime(); refreshDevices(); refreshUsers().catch(() => {}); refreshRest().catch(() => {}); poll(); };
 
   // Fiks 70.13: KI Energi-appens hus/bereder (appens eget Web API) – hvert minutt når appen er synlig, og rett etter handlinger
   const kiAppId = () => { const ids0 = raw.apps ? Object.keys(raw.apps) : []; const a0 = ids0.find((i) => KI_ENERGI_APP.test(i)); if (a0) return a0; const d0 = vals(raw.devices).find((d) => KI_ENERGI_APP.test(appOf(d))); return d0 ? appOf(d0) : ''; };
@@ -2951,9 +2966,10 @@ export async function connect(onChange, opts) {
   setInterval(() => { if (!document.hidden) loadKiHus(); }, 60000);
   loadWeather();
   setInterval(loadWeather, 30 * 60000);
-  setInterval(() => { if (!document.hidden) { refreshRest(); changed(); } }, 5 * 60000); // soner/flows/brukere + solen
+  setInterval(() => { if (!document.hidden) refreshUsers().catch(() => {}); }, 30000);
+  setInterval(() => { if (!document.hidden) { refreshRest(); changed(); } }, 5 * 60000); // soner/flows + solen
   // Fiks 70.60: appen fram igjen / nettet bytter → sjekk adressen først (hjemme = lokal, ute = skyen), så hent
-  const recheck = (why) => switchUrl(why).catch(() => false).then((sw) => { if (!sw) { refreshDevices(); loadHaPos(); } else loadHaPos(); });
+  const recheck = (why) => switchUrl(why).catch(() => false).then((sw) => { if (!sw) { refreshDevices(); refreshUsers().catch(() => {}); loadHaPos(); } else loadHaPos(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck('synlig'); });
   if (typeof window !== 'undefined') { window.addEventListener('online', () => recheck('nett')); try { const cn = navigator.connection; if (cn && cn.addEventListener) cn.addEventListener('change', () => recheck('nett')); } catch (e) { /* */ } }
 

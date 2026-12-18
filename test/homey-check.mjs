@@ -235,6 +235,8 @@ const store = new Map();
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
 globalThis.document = { hidden: false, addEventListener() {} };
 const calls = [];
+const presenceUsers = structuredClone(API['manager/users/user/']());
+let presenceMode = 'ok';
 const resp = (status, body, headers) => ({ ok: status < 300, status, headers: new Map(Object.entries(headers || {})), text: async () => (body == null ? '' : JSON.stringify(body)), json: async () => body });
 globalThis.fetch = async (url, init) => {
   init = init || {};
@@ -244,6 +246,14 @@ globalThis.fetch = async (url, init) => {
   calls.push({ m: init.method || 'GET', p: decodeURIComponent(p), body: init.body ? JSON.parse(init.body) : undefined, auth: init.headers && init.headers.Authorization });
   if (p === 'manager/system/ping') return resp(200, null, { 'X-Homey-ID': 'abc123', 'X-Homey-Version': '12.4.0' });
   if (init.headers && init.headers.Authorization !== 'Bearer key-123') return resp(401, { error: 'unauthorized' });
+  if (p === 'manager/users/user/') return resp(200, presenceUsers);
+  if (p.startsWith('manager/presence/')) {
+    const m = /^manager\/presence\/(me|u2)\/(present|asleep)$/.exec(p);
+    if (!m || init.method !== 'PUT') return resp(404, {});
+    if (presenceMode === 'denied') return resp(403, {});
+    if (presenceMode === 'ok') presenceUsers[m[1] === 'me' ? 'u1' : m[1]][m[2]] = JSON.parse(init.body).value;
+    return resp(204, null);
+  }
   if ((init.method || 'GET') !== 'GET') return resp(200, {});
   { const I = globalThis.__ins && globalThis.__ins(decodeURIComponent(p)); if (I) return resp(I.s, I.b); } // Fiks 70.53
   // Fiks 70.55: som ekte Homey (homey-api v3): /log/:uri/:id/entry med uri = «homey:device:<id>» og id = hele logg-ID-en
@@ -265,6 +275,28 @@ ok(typeof hass.callService === 'function' && typeof hass.callWS === 'function' &
 const last = () => calls.filter((c) => c.m === 'PUT' || c.m === 'POST');
 const reset = () => { calls.length = 0; };
 const capPut = (dev, c) => last().find((x) => x.p === 'manager/devices/device/' + dev + '/capability/' + c);
+
+{
+  const set = (id, on) => hass.callService('input_boolean', on ? 'turn_on' : 'turn_off', { entity_id: 'input_boolean.' + id });
+  const state = (id) => live.current().states[id].state;
+  reset();
+  await set('sebastian_hjemme', false);
+  ok(last()[0].p === 'manager/presence/me/present' && last()[0].body.value === false && state('person.sebastian') === 'not_home', 'Egen status → Borte i Homey og på personbildet');
+  await set('sebastian_hjemme', true);
+  await set('kari_hjemme', true);
+  ok(state('person.kari') === 'home' && state('person.sebastian') === 'home' && last().at(-1).p === 'manager/presence/u2/present', 'Annen bruker → Hjemme med riktig bruker-ID');
+  await set('kari_sover', true);
+  ok(state('input_boolean.kari_sover') === 'on' && last().at(-1).p === 'manager/presence/u2/asleep', 'Søvn bruker Homeys asleep-endepunkt');
+  await set('kari_sover', false);
+  for (const mode of ['denied', 'ignored']) {
+    presenceMode = mode;
+    let failed = false;
+    try { await set('kari_hjemme', false); } catch (e) { failed = mode !== 'denied' || e.code === 403; }
+    ok(failed && state('person.kari') === 'home' && state('input_boolean.kari_hjemme') === 'on', 'Beholder bekreftet status ved ' + mode);
+  }
+  presenceMode = 'ok';
+  await set('kari_hjemme', false);
+}
 
 reset(); await hass.callService('light', 'turn_on', { entity_id: 'light.leselampe', brightness_pct: 40 });
 ok(capPut('d2', 'dim') && capPut('d2', 'dim').body.value === 0.4 && capPut('d2', 'onoff') && capPut('d2', 'onoff').body.value === true, 'light.turn_on brightness_pct → dim 0.4 + onoff', last());
@@ -534,9 +566,15 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.message || e)));
   const puts = [];
+  const users = structuredClone(API['manager/users/user/']());
   await page.route('http://homey.test/**', async (route) => {
     const req = route.request(), u = new URL(req.url()), p = u.pathname.replace(/^\/api\//, '');
     if (req.headers().authorization !== 'Bearer key-123' && p !== 'manager/system/ping') return route.fulfill({ status: 401, body: '{}' });
+    if (p === 'manager/users/user/') return route.fulfill({ json: users });
+    if (p === 'manager/presence/u2/present' && req.method() === 'PUT') {
+      users.u2.present = req.postDataJSON().value;
+      return route.fulfill({ status: 204 });
+    }
     if (req.method() !== 'GET') { puts.push({ m: req.method(), p, body: req.postData() }); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }); }
     if (p === 'manager/system/ping') return route.fulfill({ status: 200, headers: { 'X-Homey-ID': 'abc123' }, body: '' });
     if (/^manager\/insights\/log\/?$/.test(p)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
@@ -736,6 +774,19 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   ok(!e2.length, '«Prøv demo» (uten Homey) starter uten feil', e2.slice(0, 3));
   await p2.close();
   await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(600);
+  // Personarket skriver til Homey. Ved retur til appen hentes også eksterne endringer.
+  {
+    const header = page.locator('msh-hjem-header-card').first();
+    await header.evaluate((el) => { el._quick('person.kari'); });
+    await page.locator('[data-a="seg"][data-seg="zone"][data-i="0"]').click({ timeout: 5000 });
+    const check = (home) => page.waitForFunction((want) => window.MSH.hjemPersonInfo(window.__H, 'person.kari', {}).home === want, home, { timeout: 5000 }).then(() => true, () => false);
+    ok(await check(true) && users.u2.present === true, 'Personarket endrer Kari til Hjemme i Homey og i headeren');
+    await page.keyboard.press('Escape');
+    users.u2.present = false;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    ok(await check(false), 'Endring til Borte i Homey vises når appen blir aktiv igjen');
+    await page.waitForTimeout(500);
+  }
   await page.screenshot({ path: join(root, 'docs', 'homey-app.png') });
   await page.evaluate(() => { location.hash = '#stue'; });
   await page.waitForTimeout(1800);
