@@ -368,6 +368,20 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   ok(pr.energy_sources[0].type === 'grid' && gi && /^sensor\.strommaler_energy/.test(gi) && pr.device_consumption.some((x) => /^sensor\.kaffetrakter_energy/.test(x.stat_consumption)), 'energy/get_prefs: strømnett = hovedmåleren, enhetsforbruk = enhetene med måler', pr);
 }
 
+// Fiks 70.61 · Vannmåler (Quandify) + vannforbruket fra Homey-tillegg 1.6.0 → KI Vann-sensorene og kalenderen
+{
+  for (let i = 0; i < 60 && !live.current().states['sensor.hjemme_vann_i_dag']; i++) await new Promise((r) => setTimeout(r, 100));
+  const S = live.current().states, V = S['sensor.hjemme_vann_i_dag'];
+  const wm = Object.keys(S).find((e) => S[e].attributes.device_class === 'water' && S[e].attributes.state_class === 'total_increasing' && /water_grip/.test(e));
+  ok(wm && S[wm].state === '412.385' && S[wm].attributes.unit_of_measurement === 'm³', 'Quandify Water Grip → vannmåler-sensor (m³, total_increasing)', wm);
+  ok(V && V.state === '307' && V.attributes.integrasjon === 'ki_vann' && V.attributes.hendelser.length === 4 && V.attributes.mal === 350 && V.attributes.per_person === 153.5, 'vann fra Homey-tillegg → sensor.hjemme_vann_i_dag med hendelser, mål og per person', V && V.state);
+  ok(S['sensor.hjemme_dusj_i_dag'].state === '142' && S['sensor.hjemme_basis_og_udefinert_i_dag'].state === '9' && S['sensor.hjemme_vannkostnad_i_dag'].state === '12.89' && S['sensor.hjemme_forklart_av_sensorene'].state === '97'
+    && S['sensor.hjemme_modell'].state === 'lærer' && S['sensor.hjemme_modell'].attributes.timer_i_vindu === 22 && S['sensor.hjemme_storste_forbruker_i_dag'].state === 'Dusj', 'kategoriene, kostnad, forklart, modell og største forbruker');
+  const t0 = new Date(); t0.setDate(t0.getDate() - 5); t0.setHours(0, 0, 0, 0);
+  const st = await hass.callWS({ type: 'recorder/statistics_during_period', start_time: t0.toISOString(), end_time: new Date().toISOString(), statistic_ids: ['sensor.hjemme_vann_i_dag', 'sensor.hjemme_dusj_i_dag'], period: 'day', types: ['change', 'max'] });
+  ok((st['sensor.hjemme_vann_i_dag'] || []).length === 4 && st['sensor.hjemme_vann_i_dag'][3].max === 307 && st['sensor.hjemme_vann_i_dag'][0].change === 310 && st['sensor.hjemme_dusj_i_dag'][2].max === 121, 'vannkalenderen: døgnstatistikk fra arkivet + i dag', st['sensor.hjemme_vann_i_dag']);
+}
+
 // Fiks 69.3 · uten tilgang til apper (403 på manager/apps): lista bygges fra enhetenes apper, merket noAccess
 {
   const f0 = globalThis.fetch;
@@ -387,6 +401,31 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   ok(lk.current().states['light.taklampe'] && au.token === 'key-123' && au.key === 'key-123' && !calls.some((c) => /delegation|users\/login/.test(c.p)) && calls.filter((c) => c.p !== 'manager/system/ping').every((c) => c.auth === 'Bearer key-123'), 'konto-Homey med API-nøkkel: nøkkelen er økta (apper kan endres), ingen konto-delegering', au);
   lk.close && lk.close();
   localStorage.setItem('ki-homey-auth', prev);
+}
+
+// Fiks 70.60 · fjerntilgang hvor som helst: går du hjemmefra med appen åpen, byttes det til skyen ved første nettverksfeil
+// (handlingen gjentas der), og oppstart borte velger skyen med en gang
+{
+  const prev = localStorage.getItem('ki-homey-auth'), f0 = globalThis.fetch, R = 'https://abc123.connect.athom.com';
+  let away = false; const hosts = [];
+  globalThis.fetch = async (url, init) => { const h = new URL(url).hostname; if (h !== 'api.met.no') hosts.push(h + ' ' + (init && init.method || 'GET')); if (away && h === 'homey.test') throw new TypeError('Load failed'); return f0(url, init); };
+  try {
+    localStorage.setItem('ki-homey-auth', JSON.stringify({ kind: 'key', homeyId: 'abc123', name: 'Homey Pro', url: 'http://homey.test', local: 'http://homey.test', remote: R, token: 'key-123' }));
+    const lr = await H.connect(() => {}, { noSocket: true }), rh = lr.current();
+    ok(JSON.parse(localStorage.getItem('ki-homey-auth')).url === 'http://homey.test', 'hjemme: lokal adresse');
+    away = true; hosts.length = 0; reset();
+    await rh.callService('light', 'turn_on', { entity_id: 'light.leselampe' });
+    const au = JSON.parse(localStorage.getItem('ki-homey-auth'));
+    ok(au.url === R && hosts.some((x) => x === 'abc123.connect.athom.com PUT') && capPut('d2', 'onoff'), 'borte: nettverksfeil → skyen, og handlingen gjentas der', { url: au.url, hosts });
+    await new Promise((r) => setTimeout(r, 60));
+    ok(String(lr.current().hassUrl('/api/image/x')).startsWith(R), 'borte: bilder og lenker bruker skyadressen', lr.current().hassUrl('/api/image/x'));
+    lr.close && lr.close();
+    localStorage.setItem('ki-homey-auth', JSON.stringify({ kind: 'key', homeyId: 'abc123', name: 'Homey Pro', url: 'http://homey.test', local: 'http://homey.test', remote: R, token: 'key-123' }));
+    hosts.length = 0;
+    const lb = await H.connect(() => {}, { noSocket: true });
+    ok(JSON.parse(localStorage.getItem('ki-homey-auth')).url === R && lb.current().states['light.taklampe'], 'oppstart borte → skyen', hosts.slice(0, 4));
+    lb.close && lb.close();
+  } finally { globalThis.fetch = f0; localStorage.setItem('ki-homey-auth', prev); }
 }
 
 // Fiks 70.54 · Homey-tillegg mellomlagres: kalenderen (Sonarr/Radarr, iCal) er der med en gang appen starter
@@ -593,6 +632,19 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   }
   { const v = await page.evaluate(() => { const a = window.MSH.vanAuto(window.__H, {}); return { zones: a.zones, ctrl: a.os_controller }; });
     ok(v.zones.filter((z) => /_station_status$/.test(z)).length === 2 && !v.zones.some((z) => /opensprinkler/.test(z)) && /_controller_enabled$/.test(v.ctrl || ''), 'Vanning: sonene fra OpenSprinkler-appen, kontrolleren som kontroller', v); }
+  // Fiks 70.61: «Vann og sprinkler» – Forbruk-fanen viser hvor vannet gikk (fra Homey-tillegg)
+  {
+    const deep = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
+    const vtab = (v) => page.evaluate((v) => { let hit = null; const walk = (r) => { if (hit) return; const x = r.querySelector('msh-vanning-card'); if (x && x.shadowRoot) hit = x.shadowRoot.querySelector(`[data-act="tab"][data-t="${v}"]`); r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); if (hit) { hit.click(); return true; } return false; }, v);
+    await page.evaluate(() => { location.hash = '#vanning'; }); await page.waitForTimeout(1500);
+    const t1 = await deep();
+    ok(/Vann og sprinkler/.test(t1), 'popupen heter «Vann og sprinkler»');
+    ok(await vtab('forbruk'), 'Vann og sprinkler → Forbruk-fanen finnes'); await page.waitForTimeout(1200);
+    const t2 = await deep();
+    ok(/307/.test(t2) && /350/.test(t2) && /Dusj/.test(t2) && /142/.test(t2) && /Vaskemaskin/.test(t2) && /412[,.]4 m³/.test(t2), 'Forbruk: dagens liter mot målet, fordelingen og vannmåleren', [/307/, /350/, /Dusj/, /142/, /Vaskemaskin/, /412[,.]4 m³/].map((r) => r.test(t2)).join());
+    await page.screenshot({ path: join(root, 'docs', 'homey-vann.png') });
+    await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new Event('location-changed')); }); await page.waitForTimeout(600);
+  }
   // Demo uten Homey (samme runtime, testdataene) virker fortsatt
   const p2 = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'nb-NO' });
   const e2 = []; p2.on('pageerror', (e) => e2.push(String(e.message || e)));

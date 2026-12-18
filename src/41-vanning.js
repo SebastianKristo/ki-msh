@@ -1112,7 +1112,9 @@
     render() {
       const c = this.config, V = this._vm();
       this.__V = V;
-      const tabs = fanerCfg(c).filter((f) => (f !== 'historikk' || V.harHist));
+      // Fiks 70.61: hus med vannmåler/KI Vann, men uten vanningsanlegg → bare vann-fanene (Forbruk + Historikk)
+      const bareVann = !V.soner.length && !V.kiMode && V.harForbruk && !(Array.isArray(c.faner) && c.faner.length);
+      const tabs = fanerCfg(c).filter((f) => (f !== 'historikk' || V.harHist) && (!bareVann || f === 'forbruk' || f === 'historikk'));
       if (!tabs.length) tabs.push('naa');
       const cur = tabs.includes(this.ui.tab) ? this.ui.tab : tabs[0];
       this.__cur = cur;
@@ -1148,8 +1150,10 @@
       </section>`;
     }
     // Toppkort · vann (Forbruk/Historikk): fyll mot `mal` (maks ≈ 42 %), to bølger, 3 største kategorier, målerstand
+    // Dagsmålet: kortets eget (Tilpass), ellers det KI Vann melder (Homey-tillegg), ellers 400 L
+    _mal() { const c = this.config, p = this._vannPrefiks(), A = (p && this._st(p + 'vann_i_dag') || {}).attributes || {}; return (c.mal != null && Number(c.mal) !== DEF.mal && Number(c.mal)) || Number(A.mal) || Number(c.mal) || 400; }
     _heroVann(V) {
-      const v = V.vann, c = this.config, mal = Number(c.mal) || 400;
+      const v = V.vann, c = this.config, mal = this._mal();
       const L = v ? v.totalt : null;
       const fyll = L != null ? Math.max(4, Math.min(42, (L / mal) * 42)) : 4;
       const wave = (k) => `<div class="wave ${k}">${[0, 1].map(() => `<svg viewBox="0 0 400 18" preserveAspectRatio="none"><path d="M0 9 q50 -9 100 0 t100 0 t100 0 t100 0 V18 H0 Z" fill="rgba(115,185,242,.42)"/></svg>`).join('')}</div>`;
@@ -1324,7 +1328,7 @@
     /* ---------------- Forbruk (KI Vann) */
     _seg(act, cur, opts) { return `<div class="seg top" role="tablist" data-glass-drag="x">${opts.map(([k, l]) => `<button class="sg ${k === cur ? 'on' : ''}" role="tab" aria-selected="${k === cur}" ${k === cur ? 'data-active' : ''} data-act="${act}" data-v="${k}" data-haptic="selection">${l}</button>`).join('')}</div>`; }
     _pForbruk(V) {
-      const view = this.ui.fvis === 'kalender' ? 'kalender' : 'liste', v = V.vann, c = this.config, mal = Number(c.mal) || 400;
+      const view = this.ui.fvis === 'kalender' ? 'kalender' : 'liste', v = V.vann, c = this.config, mal = this._mal();
       let o = this._seg('fvis', view, [['liste', 'Liste'], ['kalender', 'Kalender']]);
       if (!v) {
         o += `<div class="card" data-key="vtom"><div class="b48 num">–<span>L</span></div><button class="nr pick2 press" data-act="customize" data-section="entiteter"><span class="nri">${M.icon('mdi:water-plus', 20)}</span><div class="sx"><b>Velg entitet</b><span>Velg KI Vann-prefiks i Tilpass</span></div>${M.icon('mdi:chevron-right', 20, 'color:var(--ki-text-mid, #979797)')}</button></div>`;

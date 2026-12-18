@@ -91,4 +91,6 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Per rom': 'Per room', 'Øvrig': 'Other', 'Media': 'Media', 'Enhetsforbruk': 'Device consumption',
   // Fiks 70.52: Tesla ladestrøm
   'Ladestrøm': 'Charging current', 'Ladestrøm §': 'Charging current §',
+  // Fiks 70.61: vann og sprinkler
+  'Vann og sprinkler': 'Water and sprinkler',
 });

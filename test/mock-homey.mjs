@@ -37,6 +37,8 @@ export const DEVICES = {
   d8: dev('d8', 'Ytterdør', 'gang', 'lock', { locked: cap(true), alarm_contact: cap(false, { title: 'Kontakt' }) }),
   d9: dev('d9', 'Sensor', 'sov', 'sensor', { measure_temperature: cap(18.2, { units: '°C', title: 'Temperatur' }), measure_humidity: cap(48, { units: '%', title: 'Luftfuktighet' }), measure_co2: cap(720, { units: 'ppm', title: 'CO2' }) }),
   d10: dev('d10', 'Varmekabel', 'bad', 'heater', { onoff: cap(true), target_temperature: cap(24, { min: 5, max: 35 }), measure_temperature: cap(23.5, { units: '°C', title: 'Temperatur' }), measure_power: cap(450, { units: 'W', title: 'Effekt' }) }),
+  // Fiks 70.61: Quandify Water Grip (vannmåler)
+  wg: dev('wg', 'Water Grip', 'bad', 'sensor', { meter_water: cap(412.385, { units: 'm³' }), measure_temperature: cap(8.5, { units: '°C' }), alarm_water: cap(false) }, { driverId: 'homey:app:io.olae.quandify:watergrip' }),
   d11: dev('d11', 'Vanning', 'hage', 'socket', { onoff: cap(false), 'onoff.sone2': cap(false, { title: 'Sone 2' }) }),
   d12: dev('d12', 'Støvsuger', 'gang', 'vacuumcleaner', { vacuumcleaner_state: cap('docked'), measure_battery: cap(100, { units: '%', title: 'Batteri' }) }),
   d13: dev('d13', 'Alarm', 'z0', 'homealarm', { homealarm_state: cap('disarmed') }),
@@ -172,6 +174,18 @@ export const API = {
   'manager/flow/flowcardaction/homey%3Aapp%3Ano.test/clean_room/autocomplete': () => [{ id: '16', name: 'trappegang' }, { id: '17', name: 'cybele soverom' }, { id: '18', name: 'sebastian soverom' }],
   // Fiks 70.37 · Homey-tillegg GET /status: nattmodus (uten Nattmodus-enheten) og privatmodus
   // Fiks 70.46: Homey-tillegg 1.5.0 – enhetsforbruk (samme form som Forbruk.status())
+  // Fiks 70.61: Homey-tillegg 1.6.0 – vannforbruk (samme form som Vann.status())
+  'app/no.kristo.nattmodus/vann': () => {
+    const now = new Date(), p2 = (x) => String(x).padStart(2, '0'), id = (t) => `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}`;
+    const kat = { dusj: 142, toalett: 61, handvask: 14, oppvask_og_matlaging: 22, vaskemaskin: 48, oppvaskmaskin: 11, utendors: 0, basis_og_udefinert: 9 };
+    const i = (h) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), h).toISOString();
+    return { integrasjon: 'ki_vann', oppdatert: now.toISOString(), maaler: { id: 'wg', navn: 'Water Grip', app: 'io.olae.quandify', verdi_m3: 412.385, temperatur: 8.5, lekkasje: false }, mal: 350, pris_m3: 42,
+      i_dag: { id: id(now), total: 307, kat, kr: 12.89, forklart: 97, per_person: 153.5, storste: 'Dusj' },
+      hendelser: [{ time: i(7), slutt: i(8), category: 'dusj', room: 'Bad', liters: 86, duration: 9, confidence: 80 }, { time: i(7), slutt: i(8), category: 'toalett', room: 'Bad', liters: 12, duration: null, confidence: 65 }, { time: i(9), slutt: i(10), category: 'vaskemaskin', room: 'Vaskerom', liters: 48, duration: 62, confidence: 70 }, { time: i(10), slutt: i(11), category: 'uforklart', room: '', liters: 9, duration: null, confidence: null }],
+      modell: { tilstand: 'lærer', vinduer: 31, laert: 22, rater: { dusj_min: { kategori: 'dusj', verdi: 9.6, start: 9, rene: 4 } }, profil_timer: 9 },
+      kilder: { bad: ['Bad bevegelse'], wc: [], kjokken: [], vaskerom: [], vaskemaskin: ['Vaskemaskin'], oppvaskmaskin: [], vanning: [], fukt: [] },
+      dager: [1, 2, 3].map((n) => ({ id: id(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n)), total: 280 + n * 10, kat: { dusj: 120 + n, toalett: 60 }, personer: 2 })).reverse() };
+  },
   'app/no.kristo.nattmodus/forbruk': () => {
     const now = new Date(), d = now.toISOString().slice(0, 10), m = d.slice(0, 7), a = d.slice(0, 4), P = (id, kwh, spot, np) => ({ id, kwh, spot, np });
     const E = (id, navn, sone, kategori, kurs, kilde, dag, mnd, aar) => ({ id, navn, sone, klasse: 'socket', kategori, kurs, amp: null, skjul: false, kilde, effekt_w: 120, dag: P(d, ...dag), maaned: P(m, ...mnd), aar: P(a, ...aar), forrige_dag: null, forrige_maaned: null });
