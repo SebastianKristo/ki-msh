@@ -355,16 +355,19 @@
       const badge = S.badge(un ? 'mdi:lock-question' : busy ? 'mdi:loading' : lk ? 'mdi:lock' : jam ? 'mdi:lock-alert' : 'mdi:lock-open-variant', col, !!busy, x.st ? x.id : null);
       return S.hero({ name: x.name, chip: { ...chip, col }, col, state, sub, right: badge, bottom: this._track(x, { busy, lk, un, col }) });
     }
-    // Opplåsingssporet (64 px): Dra / Hold / Trykk. Ulåst → ett trykk låser. touch-action:none + stopPropagation (fallgruve 2).
+    // Låsen (Fiks 70.67): stor loddrett skyvebryter – knotten nede = låst, oppe = ulåst. Dra opp (Dra) / hold (Hold) / trykk (Trykk)
+    // for å låse opp; dra ned eller trykk for å låse. touch-action:none + stopPropagation (fallgruve 2). --f: 0 = låst, 1 = ulåst.
     _track(x, s) {
       const mode = UNLOCK.some((u) => u[0] === this.config.unlock) ? this.config.unlock : 'dra';
-      if (!x || !s || s.un) return `<div class="lk-track off" data-key="lk-track" style="--f:0"><span class="lk-fill"></span><span class="lk-label plain">–</span><span class="lk-knob" style="background:var(--ki-ctrl, #545454)">${M.icon('mdi:lock-question', 26)}</span></div>`;
-      const { busy, lk } = s, f = lk && !busy ? 0 : 1;
+      if (!x || !s || s.un) return `<div class="lk-v"><div class="lk-track off" data-key="lk-track" style="--f:0"><span class="lk-zone t"></span><span class="lk-zone b"></span><span class="lk-knob" style="background:var(--ki-ctrl, #545454)">${M.icon('mdi:lock-question', 40)}</span></div><span class="lk-label plain">–</span></div>`;
+      const { busy, lk } = s, f = lk && !busy ? 0 : busy === 'locking' ? 0 : 1;
       const text = busy ? (busy === 'unlocking' ? 'Låser opp …' : 'Låser …') : lk ? (mode === 'dra' ? 'Dra for å låse opp' : mode === 'hold' ? 'Hold for å låse opp' : 'Trykk for å låse opp') : 'Trykk for å låse';
       const shimmer = lk && !busy;
-      return `<div class="lk-track ${mode} ${lk ? 'locked' : 'open'} ${busy ? 'busy' : ''}" data-key="lk-track" data-id="${esc(x.id)}" data-mode="${mode}" role="button" aria-label="${esc(text)}" style="--f:${f};--fillc:${shimmer ? S.a(O, 0.22) : S.a(s.col, 0.18)}">
-        <span class="lk-fill"></span><span class="lk-label ${shimmer ? 'shim' : 'plain'}">${esc(text)}</span>
-        <span class="lk-knob ${shimmer && mode === 'dra' ? 'nudge' : ''}" style="background:${busy ? 'var(--ki-ctrl, #545454)' : lk ? G : O}">${M.icon(busy ? 'mdi:loading' : lk ? 'mdi:lock' : 'mdi:lock-open-variant', 26, busy ? 'animation:sk-spin 1s linear infinite' : '')}</span></div>`;
+      return `<div class="lk-v"><div class="lk-track ${mode} ${lk ? 'locked' : 'open'} ${busy ? 'busy' : ''}" data-key="lk-track" data-id="${esc(x.id)}" data-mode="${mode}" role="button" aria-label="${esc(text)}" style="--f:${f};--fillc:${S.a(O, 0.16)}">
+        <span class="lk-fill"></span>
+        <span class="lk-zone t">${M.icon(lk && mode === 'dra' ? 'mdi:chevron-double-up' : 'mdi:lock-open-variant-outline', 30)}</span><span class="lk-zone b">${M.icon('mdi:lock-outline', 30)}</span>
+        <span class="lk-knob ${shimmer && mode === 'dra' ? 'nudge' : ''}" style="background:${busy ? 'var(--ki-ctrl, #545454)' : lk ? G : O}">${M.icon(busy ? 'mdi:loading' : lk ? 'mdi:lock' : 'mdi:lock-open-variant', 40, busy ? 'animation:sk-spin 1s linear infinite' : '')}</span></div>
+        <span class="lk-label ${shimmer ? 'shim' : 'plain'}">${esc(text)}</span></div>`;
     }
     _tiles(x, au) {
       const h = this.hass, door = x.door && h.states[x.door], dOpen = door && door.state === 'on';
@@ -471,10 +474,11 @@
         e.stopPropagation();
         if (e.button) return;
         const s = st();
-        if (s.busy || !s.lk || s.mode === 'trykk') return;
+        if (s.busy || (s.lk && s.mode === 'trykk')) return;
         this._endDrag(true);
         try { tr.setPointerCapture(e.pointerId); } catch (x) { /* */ }
-        const g = { tr, id: s.id, mode: s.mode, sx: e.clientX, w: Math.max(1, tr.getBoundingClientRect().width - 64), f: 0, armed: false };
+        // ulåst → dra ned for å låse (mode 'las'); låst → dra opp / hold for å låse opp
+        const g = { tr, id: s.id, mode: s.lk ? s.mode : 'las', sy: e.clientY, w: Math.max(1, tr.getBoundingClientRect().height / 2 - 6), f: s.lk ? 0 : 1, f0: s.lk ? 0 : 1, armed: false };
         this._drag = g; this._busy = true;
         tr.classList.add('drag');
         M.haptic('selection');
@@ -486,20 +490,20 @@
       });
       tr.addEventListener('pointermove', (e) => {
         const g = this._drag;
-        if (!g || g.tr !== tr || g.mode !== 'dra') return;
+        if (!g || g.tr !== tr || (g.mode !== 'dra' && g.mode !== 'las')) return;
         e.stopPropagation();
-        const v = M.clamp((e.clientX - g.sx) / g.w, 0, 1);
-        if (v >= ARM && !g.armed) M.haptic('medium');
+        const v = M.clamp(g.f0 + (g.sy - e.clientY) / g.w, 0, 1);
+        if (Math.abs(v - g.f0) >= ARM && !g.armed) M.haptic('medium');
         this._setF(g, v);
       });
       const up = (e) => {
         const g = this._drag;
         if (!g || g.tr !== tr) return;
         e.stopPropagation();
-        const done = g.mode === 'dra' && g.f >= ARM;
-        if (g.mode === 'dra' && g.f > 0.04) this._swallowT = Date.now();
+        const dr = g.mode === 'dra' || g.mode === 'las', done = dr && Math.abs(g.f - g.f0) >= ARM;
+        if (dr && Math.abs(g.f - g.f0) > 0.04) this._swallowT = Date.now();
         this._endDrag(!done);
-        if (done) this._unlock(g.id);
+        if (done) { if (g.mode === 'las') this._lock(g.id); else this._unlock(g.id); }
       };
       tr.addEventListener('pointerup', up);
       tr.addEventListener('pointercancel', up);
@@ -518,7 +522,7 @@
     _setF(g, v) {
       g.f = v;
       g.tr.style.setProperty('--f', String(v));
-      const arm = v >= ARM;
+      const arm = Math.abs(v - (g.f0 || 0)) >= ARM;
       if (arm !== g.armed) { g.armed = arm; g.tr.classList.toggle('arm', arm); }
     }
     // Avslutt drag/hold. reset: knotten glir tilbake (ingen opplåsing)
@@ -528,32 +532,36 @@
       this._drag = null;
       clearInterval(g.iv);
       g.tr.classList.remove('drag', 'holding', 'arm');
-      if (reset) g.tr.style.setProperty('--f', '0');
+      if (reset) g.tr.style.setProperty('--f', String(g.f0 || 0));
       this._busy = false;
       this.update();
     }
     get styles() {
       return `${S.CSS}
-        .lk-track{position:relative;height:64px;border-radius:32px;overflow:hidden;background:var(--ki-surface-3, #2f2f2f);box-shadow:inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)));touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
-        .lk-track.locked.dra:not(.busy){cursor:grab}
+        .lk-v{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 0 2px}
+        .lk-track{position:relative;width:132px;height:288px;border-radius:46px;overflow:hidden;flex:none;background:var(--ki-surface-3, #2f2f2f);box-shadow:inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)));touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+        .lk-track.locked.dra:not(.busy),.lk-track.open:not(.busy){cursor:grab}
         .lk-track.busy,.lk-track.off{cursor:default}
-        .lk-fill{position:absolute;left:0;top:0;bottom:0;width:calc(64px + (100% - 64px) * var(--f));border-radius:32px;background:var(--fillc,transparent);transition:width .35s cubic-bezier(.2,.8,.2,1),background .3s}
-        .lk-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;pointer-events:none}
-        .lk-track.locked .lk-label{padding-left:48px}
-        .lk-track.open .lk-label{padding-right:48px}
+        .lk-fill{position:absolute;inset:0;background:var(--fillc,transparent);opacity:0;transition:opacity .3s;pointer-events:none}
+        .lk-track.drag .lk-fill{opacity:var(--f)}
+        .lk-zone{position:absolute;left:0;right:0;height:50%;display:grid;place-items:center;color:var(--ki-text-lo, #696969);pointer-events:none}
+        .lk-zone.t{top:0}.lk-zone.b{bottom:0}
+        .lk-track.locked.dra:not(.busy):not(.drag) .lk-zone.t{animation:lk-up 2.4s ease-in-out infinite}
+        .lk-label{font-size:15px;font-weight:500;pointer-events:none;text-align:center}
         .lk-label.plain{color:var(--ki-text-1, #e1e1e1)}
         .lk-label.shim{color:transparent;background-image:linear-gradient(90deg,var(--ki-text-3, #7f7f7f) 0%,var(--ki-text-3, #7f7f7f) 40%,var(--ki-text, #fafafa) 50%,var(--ki-text-3, #7f7f7f) 60%,var(--ki-text-3, #7f7f7f) 100%);background-size:260px 100%;-webkit-background-clip:text;background-clip:text;animation:lk-shimmer 2.4s linear infinite}
-        .lk-track.drag .lk-label{opacity:max(0, calc(1 - var(--f) * 1.6))}
-        .lk-knob{position:absolute;top:4px;left:calc(4px + (100% - 64px) * var(--f));width:56px;height:56px;border-radius:28px;display:grid;place-items:center;color:var(--ki-on-accent, #232323);box-shadow:0 6px 16px rgba(0,0,0,0.35);transition:left .35s cubic-bezier(.2,.8,.2,1),background .2s;pointer-events:none}
+        .lk-knob{position:absolute;left:6px;right:6px;top:6px;height:calc(50% - 6px);border-radius:40px;display:grid;place-items:center;color:var(--ki-on-accent, #232323);box-shadow:0 8px 20px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.3*var(--ki-ka-k,1))));translate:0 calc((1 - var(--f)) * 100%);transition:translate .45s cubic-bezier(.2,.9,.25,1.05),background .25s;pointer-events:none}
         .lk-knob.nudge{animation:lk-nudge 3.2s ease-in-out 1s infinite}
         .lk-track.drag .lk-knob{animation:none}
-        .lk-track.drag:not(.holding) .lk-fill,.lk-track.drag:not(.holding) .lk-knob{transition:background .2s}
-        .lk-track.holding .lk-fill,.lk-track.holding .lk-knob{transition:none}
-        .lk-track.arm .lk-knob{background:${O} !important}
+        .lk-track.drag:not(.holding) .lk-knob{transition:background .2s}
+        .lk-track.holding .lk-knob{transition:none}
+        .lk-track.locked.arm .lk-knob{background:${O} !important}
+        .lk-track.open.arm .lk-knob{background:${G} !important}
         .lk-track.hint .lk-knob{animation:lk-nudge .9s ease-in-out}
-        @keyframes lk-nudge{0%,70%,100%{transform:translateX(0)}80%{transform:translateX(6px)}90%{transform:translateX(0)}95%{transform:translateX(3px)}}
+        @keyframes lk-nudge{0%,70%,100%{transform:translateY(0)}80%{transform:translateY(-8px)}90%{transform:translateY(0)}95%{transform:translateY(-4px)}}
+        @keyframes lk-up{0%,100%{opacity:.45;transform:translateY(4px)}50%{opacity:1;transform:translateY(-4px)}}
         @keyframes lk-shimmer{0%{background-position:-160px 0}100%{background-position:260px 0}}
-        @media (prefers-reduced-motion: reduce){.lk-knob.nudge,.lk-label.shim{animation:none}}
+        @media (prefers-reduced-motion: reduce){.lk-knob.nudge,.lk-label.shim,.lk-zone.t{animation:none !important}}
       `;
     }
   }

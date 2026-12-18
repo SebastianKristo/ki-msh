@@ -83,16 +83,17 @@ ok('32.1 tannhjul 56 px fast til høyre, synlig', I.gear && I.gear.w === 56 && I
 await sel(p, 'lock.inngangsdor');
 I = await info(p);
 ok('32.1 låst: «Låst», chip «Sikret», «Låst av … · tid», badge 56', I.state === 'Låst' && I.chip === 'Sikret' && /^Låst av .+ · /.test(I.sub) && I.badge.w === 56 && !I.badge.spin, [I.state, I.chip, I.sub, I.badge]);
-ok('32.1 sporet 64 px, touch-action none, «Dra for å låse opp» med shimmer + dytt', I.track.h === 64 && I.track.ta === 'none' && I.track.label === 'Dra for å låse opp' && I.track.shim === 'lk-shimmer' && I.track.nudge === 'lk-nudge', I.track);
+ok('70.67 loddrett skyvebryter 288 px, touch-action none, «Dra for å låse opp» med shimmer + dytt', I.track.h === 288 && I.track.ta === 'none' && I.track.label === 'Dra for å låse opp' && I.track.shim === 'lk-shimmer' && I.track.nudge === 'lk-nudge', I.track);
 ok('32.1 statusfliser: Dør, Batteri, Autolås', I.tiles.length === 3 && /\|Dør$/.test(I.tiles[0]) && I.tiles[0].startsWith('Lukket') && /\|Batteri$/.test(I.tiles[1]) && /\|Autolås$/.test(I.tiles[2]), I.tiles);
 
 /* ---------------------------------------------------------------- dra for å låse opp (touch, iPhone + iPad) */
 async function touchDrag(p, frac) {
   const box = await p.evaluate(() => { const r = window.__c.shadowRoot.querySelector('.lk-track').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
   const cdp = await p.context().newCDPSession(p);
-  const y = box.y + box.h / 2, x0 = box.x + 32, x1 = box.x + 32 + (box.w - 64) * frac;
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
-  for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / 12, y: y + i }] }); await new Promise((q) => setTimeout(q, 16)); }
+  // Fiks 70.67: loddrett – knotten står nede (låst) og dras OPP
+  const x = box.x + box.w / 2, y0 = box.y + box.h * 0.75, y1 = y0 - (box.h / 2 - 6) * frac;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+  for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + i, y: y0 + (y1 - y0) * i / 12 }] }); await new Promise((q) => setTimeout(q, 16)); }
   const mid = await p.evaluate(() => window.__c.shadowRoot.querySelector('.lk-track').style.getPropertyValue('--f'));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await new Promise((q) => setTimeout(q, 350));

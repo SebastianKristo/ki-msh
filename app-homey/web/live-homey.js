@@ -433,6 +433,9 @@ const APPLE_APP = /basmilius\.apple/i; // Apple TV & HomePod (com.basmilius.appl
 const UNIFI_APP = /unifiprotect|ubnt/i; // UniFi Protect (com.ubnt.unifiprotect)
 // Kameraer i personvern-modus: { <enhets-id>: forrige opptaksmodus } (lokalt på enheten – appen har ingen slik tilstand)
 const camPriv = () => { try { return JSON.parse(localStorage.getItem('ki-cam-priv') || '{}') || {}; } catch (e) { return {}; } };
+// Fiks 70.68: status-LED på UniFi-kameraene – appen har bare handlingskortet (ingen lesbar tilstand), så valget huskes her
+const camLed = () => { try { return JSON.parse(localStorage.getItem('ki-cam-led') || '{}') || {}; } catch (e) { return {}; } };
+const camLedSet = (o) => { try { localStorage.setItem('ki-cam-led', JSON.stringify(o)); } catch (e) { /* privat nettleser */ } };
 const camPrivSet = (o) => { try { localStorage.setItem('ki-cam-priv', JSON.stringify(o)); } catch (e) { /* privat nettleser */ } };
 // Innendørs kamera: sonen/navnet er ikke ute (hage, inngang, carport …)
 const UTE = /ute|utend|hage|garden|outdoor|inngang|entr[eé]|front|bakgård|bakside|carport|garasje|innkjørsel|innkjorsel|driveway|gate|veranda|terrasse|balkong|platting|tak\b|fasade|port\b|dørklokke|ringeklokke|doorbell/i;
@@ -1378,12 +1381,15 @@ export function buildModel(raw, ids, now) {
     const rec = v('camera_recording_status') === true;
     const lu = iso((im.imageObj && im.imageObj.lastUpdated) || (co.alarm_motion && co.alarm_motion.lastUpdated));
     const priv = !!camPriv()[d.id] || TPRIV.has(d.id); // Fiks 70.37: Privatmodus fra Homey-tillegg
-    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv || !im.imageObj.url ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
+    put(A.get('cam:' + d.id, 'camera.' + ds), { state: off ? 'unavailable' : priv ? 'idle' : rec ? 'recording' : 'idle', attributes: { friendly_name: d.name, entity_picture: priv || !im.imageObj.url ? undefined : absImg(im.imageObj.url), privat: priv || undefined, brand: /unifi|ubnt/i.test(appOf(d)) ? 'Ubiquiti' : undefined, motion_detection: v('alarm_motion') === true, opptaksmodus: v('camera_recording_mode') || undefined, siste_bevegelse: v('last_motion_at') || undefined, siste_ringing: v('last_ring_at') || undefined, siste_smartdeteksjon: v('last_smart_detection_at') || undefined, smart_score: v('last_smart_detection_score') || undefined, bevegelse_score: v('last_motion_score') || undefined, supported_features: 0 }, last_changed: lu, last_updated: lu },
       { device_id: d.id, area_id: zArea[d.zone] || null, platform: /unifi|ubnt/i.test(appOf(d)) ? 'unifiprotect' : 'homey', unique_id: d.id + '_camera' }, { kind: 'camera', id: d.id });
     // Personvern (UniFi Protect): appen har ingen personvern-capability, bare flowkortet «Sett opptaksmodus». Privat =
     // opptaksmodus «never» + svart bilde i appen; av = forrige modus tilbake. Per kamera: switch.<kamera>_privacy.
     if (UNIFI_APP.test(appOf(d))) put('switch.' + ds + '_privacy', { state: off ? 'unavailable' : priv ? 'on' : 'off', attributes: { friendly_name: d.name + ' personvern', icon: priv ? 'mdi:eye-off' : 'mdi:eye' }, last_changed: lu, last_updated: lu },
       { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'unifiprotect', unique_id: d.id + '_privacy' }, { kind: 'campriv', id: d.id });
+    // Fiks 70.68: status-LED (handlingskortet «Set camera status LED») → switch.<kamera>_status_light (antatt tilstand)
+    if (UNIFI_APP.test(appOf(d)) && /protectcamera|protectdoorbell/i.test(String(d.driverId || d.driverUri || ''))) put('switch.' + ds + '_status_light', { state: off ? 'unavailable' : camLed()[d.id] === false ? 'off' : 'on', attributes: { friendly_name: d.name + ' status-LED', icon: 'mdi:led-on', assumed_state: true }, last_changed: lu, last_updated: lu },
+      { device_id: d.id, area_id: zArea[d.zone] || null, platform: 'unifiprotect', unique_id: d.id + '_status_light' }, { kind: 'camled', id: d.id });
     // Fiks 70.33: ringeklokke (UniFi Protect G4/G5 Doorbell) – appen setter last_ring_at (ms) ved hvert ring → binary_sensor.<kamera>_doorbell
     // er «on» i 30 s etter ringet, så ringebanneret («Det ringer på · Inngang») og #ringeklokke virker som med HA-integrasjonen
     const ringKey = Object.keys(co).find((k) => /(^|_)last_ring(_at)?$|doorbell_ring|^alarm_doorbell$/.test(k));
@@ -2322,6 +2328,13 @@ export async function connect(onChange, opts) {
         camPrivSet(P); rebuild(); onChange && onChange();
         await raw.runAction(appOf(d), 'ufv_set_recording_mode', { device: { id: d.id, name: d.name }, recording_mode: mode });
       }
+      return;
+    }
+    if (ix.kind === 'camled') {
+      const d = raw.devices[ix.id]; if (!d) return;
+      const want = svc === 'toggle' ? s.state !== 'on' : svc === 'turn_on', L = camLed();
+      L[d.id] = want; camLedSet(L); rebuild(); onChange && onChange();
+      await raw.runAction(appOf(d), /doorbell/i.test(String(d.driverId || d.driverUri || '')) ? 'ufv_set_device_doorbell_status_led' : 'ufv_set_device_camera_status_led', { device: { id: d.id, name: d.name }, enabled: want });
       return;
     }
     // Tesla (com.tesla.car): skrivbare capabilities direkte (lås, sentry, frunk/bagasje, ladeport, lading, defrost, vinduer, klima)

@@ -93,6 +93,19 @@ for (const vp of [{ width: 390, height: 900, tag: 'mobil' }, { width: 1280, heig
   ok(`${T}: names i enkeltvisning og hendelser`, N.one === 'Inngang' && /Inngang ·/.test(N.ev), N);
   ok(`${T}: padT 20 → margin-top 20 px på raden (20 px under headeren)`, N.mt === '20px' && Math.abs(N.d - 20) <= 1, N);
   if (shots) await p.screenshot({ path: `${shots}/kamera28-${T}-popup.png` });
+  // Fiks 70.68: fullskjermvisningen dekker hele flaten, har rutenettvelger, handlinger og hendelser
+  const FS = await p.evaluate(async () => {
+    const w = (ms) => new Promise((q) => setTimeout(q, ms));
+    const c = window.__c, ov = c._full('camera.inngang'); await w(350);
+    const q = (x) => ov.root.querySelector(x), r = q('.fx').getBoundingClientRect();
+    window.__fs = ov;
+    return { w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight, grid: ov.root.querySelectorAll('.fxg button').length, acts: [...ov.root.querySelectorAll('.fxk button')].map((b) => b.dataset.k), ev: !!q('.fxe'), big: !!q('.fxv.big') };
+  });
+  ok(`${T}: fullskjerm dekker flaten, har rutenettvelger, handlinger og hendelser`, FS.big && FS.grid === 4 && FS.ev && FS.acts.includes('snap') && FS.w >= FS.vw - 2 && FS.h >= FS.vh - 2, FS);
+  if (shots) await p.screenshot({ path: `${shots}/kamera28-${T}-full.png` });
+  await p.evaluate(async () => { window.__fs.root.querySelector('.fxg button[data-v="g2"]').click(); await new Promise((q) => setTimeout(q, 250)); });
+  if (shots) await p.screenshot({ path: `${shots}/kamera28-${T}-full-grid.png` });
+  await p.evaluate(async () => { window.__fs.close(); await new Promise((q) => setTimeout(q, 350)); });
 
   /* ---------------- «Tilpass kameraer»: navnefelt + padT-rad */
   const E = await p.evaluate(async (deepSel) => {

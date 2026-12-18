@@ -821,6 +821,28 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     await page.waitForTimeout(200);
     ok(sd && sd.har && Array.isArray(sd.liste) && sd.tittel && sd.felt, 'Søppel: arket for tømmedager åpnes (navn, hentedag, intervall)', sd);
     ok(puts.some((x) => /no\.kristo\.nattmodus\/config/.test(x.p) && JSON.stringify(x.b || x.body || '').includes('Restavfall')), 'Søppel: tømmedagene lagres i Homey-tillegg (POST /config { soppel })', puts.map((x) => x.p));
+    // Fiks 70.68: status-LED på UniFi-kameraene + fullskjermvisningen
+    puts.length = 0;
+    const fs = await page.evaluate(async () => {
+      const H = window.__H, led = Object.keys(H.states).filter((e) => /^switch\..*_status_light$/.test(e));
+      if (led[0]) await H.callService('switch', 'turn_off', { entity_id: led[0] });
+      await new Promise((r) => setTimeout(r, 300));
+      const el = document.createElement('msh-kamera-card'); el.setConfig({ card_id: 'fs-test' }); el.hass = window.__H; document.body.appendChild(el);
+      await new Promise((r) => setTimeout(r, 400));
+      const cam = Object.keys(window.__H.states).find((e) => e.startsWith('camera.'));
+      const ov = el._full(cam); await new Promise((r) => setTimeout(r, 300));
+      const q = (x) => ov.root.querySelector(x), qa = (x) => [...ov.root.querySelectorAll(x)];
+      const r1 = { big: !!q('.fxv.big'), acts: qa('.fxk button').map((b) => b.dataset.k), grid: qa('.fxg button').length, ev: !!q('.fxe'), chips: qa('.fxc button').length, w: Math.round(q('.fx').getBoundingClientRect().width), vw: innerWidth };
+      q('.fxg button[data-v="g2"]').click(); await new Promise((r) => setTimeout(r, 200));
+      const r2 = { tiles: qa('.fxv').length, cls: q('.fxs').className };
+      q('.fxv').click(); await new Promise((r) => setTimeout(r, 200));
+      const r3 = !!q('.fxv.big');
+      q('[data-x="close"]').click(); el.remove();
+      return { led, ledState: led[0] && window.__H.states[led[0]].state, r1, r2, r3 };
+    });
+    ok(fs.led.length >= 2 && fs.ledState === 'off' && puts.some((x) => /ufv_set_device_(camera|doorbell)_status_led/.test(x.p)), 'Kamera: status-LED som bryter (handlingskortet «Set camera status LED»)', { led: fs.led, st: fs.ledState, p: puts.map((x) => x.p) });
+    ok(fs.r1.big && fs.r1.grid === 4 && fs.r1.ev && fs.r1.acts.includes('snap') && fs.r1.acts.includes('privacy') && fs.r1.acts.includes('led') && fs.r1.chips >= 2 && fs.r1.w >= fs.r1.vw - 2, 'Kamera fullskjerm: bilde, handlinger (bilde, privat, LED), kameravelger, hendelser – hele flaten', fs.r1);
+    ok(fs.r2.tiles >= 2 && /g2/.test(fs.r2.cls) && fs.r3, 'Kamera fullskjerm: rutenett med alle kameraene, trykk åpner kameraet', fs);
     puts.length = 0;
     await page.evaluate((vac) => window.__H.callService('vacuum', 'send_command', { entity_id: vac, command: 'app_segment_clean', params: ['17', '18'] }), r.vac);
     await page.evaluate((id) => window.__H.callService('scene', 'turn_on', { entity_id: id }), r.sc[0][0]);

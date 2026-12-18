@@ -108,6 +108,19 @@
   .sl.g.drag .kn{transform:scale(1.08)}
   .sl.g .end{position:absolute;top:0;bottom:0;display:flex;align-items:center;font-size:12px;font-weight:500;color:rgb(0 0 0/.55);pointer-events:none}
   .glow{position:relative;align-self:center;display:grid;place-items:center}
+  .lkv{position:relative;align-self:center;width:132px;height:288px;border-radius:46px;overflow:hidden;flex:none;margin:4px 0 2px;background:var(--ki-surface-3,#2f2f2f);box-shadow:inset 0 0 0 1px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)));touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+  .lkv.busy{cursor:default}
+  .lkz{position:absolute;left:0;right:0;height:50%;display:grid;place-items:center;color:var(--ki-text-lo,#696969);pointer-events:none;--mdc-icon-size:30px}
+  .lkz.t{top:0}.lkz.b{bottom:0}
+  .lkv.lk:not(.busy):not(.drag) .lkz.t{animation:lkup 2.4s ease-in-out infinite}
+  .lkk{position:absolute;left:6px;right:6px;top:6px;height:calc(50% - 6px);border-radius:40px;display:grid;place-items:center;background:var(--lc);color:var(--ki-on-accent,#232323);--mdc-icon-size:40px;box-shadow:0 8px 20px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.3*var(--ki-ka-k,1))));translate:0 calc((1 - var(--f)) * 100%);transition:translate .45s cubic-bezier(.2,.9,.25,1.05),background .25s;pointer-events:none}
+  .lkv.drag .lkk{transition:background .2s}
+  .lkv.busy .lkk ha-icon{animation:lkspin 1s linear infinite}
+  .lkv.hint .lkk{animation:lknudge .9s ease-in-out}
+  @keyframes lknudge{0%,100%{transform:translateY(0)}35%{transform:translateY(-10px)}65%{transform:translateY(0)}82%{transform:translateY(-4px)}}
+  @keyframes lkup{0%,100%{opacity:.45;transform:translateY(4px)}50%{opacity:1;transform:translateY(-4px)}}
+  @keyframes lkspin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.lkz.t,.lkv.hint .lkk{animation:none!important}}
   .glow::before{content:'';position:absolute;inset:-40px;border-radius:50%;background:radial-gradient(closest-side,var(--gc,transparent),transparent);opacity:var(--go,0);transition:opacity .5s,background .5s;pointer-events:none}
   /* Fargehjul */
   .wheel{position:relative;width:min(260px,70vw);aspect-ratio:1;border-radius:50%;align-self:center;touch-action:none;cursor:crosshair;background:radial-gradient(circle closest-side,#fff,rgb(255 255 255/0) 100%),conic-gradient(from 90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);box-shadow:0 0 0 6px ${SURF},0 10px 40px rgb(0 0 0/.35)}
@@ -590,11 +603,44 @@
       return `<button class="big" data-a="press" style="background:${SURF};color:${TX}"><ha-icon icon="${this.icon(s)}"></ha-icon></button><div class="val m">Trykk</div><div class="note">${isNaN(new Date(s.state)) ? 'Aldri trykket' : 'Sist trykket ' + agoT(s.state)}</div>`;
     }
     c_input_button(s, a, on, d) { return this.c_button(s, a, on, d); }
+    // Fiks 70.67: stor loddrett skyvebryter (knotten nede = låst, oppe = ulåst) – dra opp for å låse opp, dra ned/trykk for å låse
     c_lock(s, a) {
-      const lk = s.state === 'locked', busy = s.state === 'locking' || s.state === 'unlocking', col = this.accent(s);
-      return `<div class="glow" style="--gc:${col};--go:.35">${this.big(s, { on: true, col, act: 'lock', pulse: busy })}</div><div class="val m">${ST[s.state] || s.state}</div><div class="note">${s.state === 'jammed' ? 'Låsen sitter fast – sjekk døra' : busy ? 'Vent litt …' : 'Trykk for å ' + (lk ? 'låse opp' : 'låse')}</div>
-        <div class="acts">${this.svc('lock', 'lock', {}, 'Lås', 'mdi:lock')}${this.svc('lock', 'unlock', {}, 'Lås opp', 'mdi:lock-open-variant')}</div>${F(s, 1) ? `<button class="btn ghost" data-a="svc" data-d="lock" data-s="open" data-p="{}"><ha-icon icon="mdi:door-open"></ha-icon>Åpne døra</button>` : ''}
+      const lk = s.state === 'locked', busy = s.state === 'locking' || s.state === 'unlocking', jam = s.state === 'jammed', col = busy ? CTRL : this.accent(s);
+      const f = lk || s.state === 'locking' ? 0 : 1;
+      const note = jam ? 'Låsen sitter fast – sjekk døra' : busy ? 'Vent litt …' : lk ? 'Dra opp for å låse opp' : 'Dra ned eller trykk for å låse';
+      return `<div class="lkv ${lk ? 'lk' : 'ul'} ${busy ? 'busy' : ''}" data-lockv style="--f:${f};--lc:${col}" role="button" aria-label="${esc(note)}">
+          <span class="lkz t"><ha-icon icon="${lk ? 'mdi:chevron-double-up' : 'mdi:lock-open-variant-outline'}"></ha-icon></span><span class="lkz b"><ha-icon icon="mdi:lock-outline"></ha-icon></span>
+          <span class="lkk"><ha-icon icon="${busy ? 'mdi:loading' : lk ? 'mdi:lock' : jam ? 'mdi:lock-alert' : 'mdi:lock-open-variant'}"></ha-icon></span></div>
+        <div class="val m">${ST[s.state] || s.state}</div><div class="note">${note}</div>
+        ${F(s, 1) ? `<button class="btn ghost" data-a="svc" data-d="lock" data-s="open" data-p="{}"><ha-icon icon="mdi:door-open"></ha-icon>Åpne døra</button>` : ''}
         ${a.changed_by ? this.kv([['Endret av', esc(a.changed_by)]]) : ''}`;
+    }
+    dragLock(el, e) {
+      const s = this.s; if (!s || el.classList.contains('busy')) return;
+      e.stopPropagation();
+      const lk = s.state === 'locked', f0 = lk ? 0 : 1, sy = e.clientY, tr = Math.max(1, el.getBoundingClientRect().height / 2 - 6), st0 = s.state;
+      let f = f0, moved = false, armed = false;
+      try { el.setPointerCapture(e.pointerId); } catch (x) { /* */ }
+      el.classList.add('drag'); this.haptic('selection');
+      const stop = (ev) => ev.stopPropagation();
+      const mv = (ev) => {
+        ev.stopPropagation();
+        if (Math.abs(ev.clientY - sy) > 6) moved = true;
+        f = clamp(f0 + (sy - ev.clientY) / tr, 0, 1); el.style.setProperty('--f', String(f));
+        const arm = Math.abs(f - f0) >= 0.9;
+        if (arm !== armed) { armed = arm; el.classList.toggle('arm', arm); if (arm) this.haptic('medium'); }
+      };
+      const up = (ev) => {
+        ev.stopPropagation();
+        el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); el.removeEventListener('touchmove', stop);
+        el.classList.remove('drag', 'arm');
+        const go = ev.type === 'pointerup' && (Math.abs(f - f0) >= 0.9 || (!moved && !lk)); // låst krever dra – trykk låser bare
+        if (!go) { el.style.setProperty('--f', String(f0)); if (!moved && lk) { el.classList.remove('hint'); void el.offsetWidth; el.classList.add('hint'); } return; }
+        el.style.setProperty('--f', String(1 - f0));
+        this.act({ dataset: { a: 'lock' } });
+        setTimeout(() => { if (el.isConnected && this.s && this.s.state === st0) el.style.setProperty('--f', String(f0)); }, 8000);
+      };
+      el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('touchmove', stop, { passive: true });
     }
     mediaPos(a, s) { if (a.media_duration == null || a.media_position == null) return null; let p = a.media_position; if (s.state === 'playing' && a.media_position_updated_at) p += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000; return clamp(p, 0, a.media_duration); }
     c_media_player(s, a) {
@@ -951,6 +997,7 @@
       R.addEventListener('input', (e) => { const i = find(e, 'input[data-in]'); if (!i || !this.ui.set) return; const k = { sname: 'name', seid: 'eid', sicon: 'icon' }[i.dataset.in]; if (!k) return; this.ui.set[k] = i.value; if (k === 'icon') { const p = R.querySelector('.icprev ha-icon'); if (p && /^mdi:[a-z0-9-]+$/.test(i.value)) p.setAttribute('icon', i.value); } });
       R.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const i = find(e, 'input[data-in]'); if (i) { const b = { todo: 'todoadd', text: 'textset', date: 'dtset', time: 'dtset', num: 'numset', sname: 'ssave', seid: 'ssave', sicon: 'ssave' }[i.dataset.in]; if (b) this.act({ dataset: { a: b } }); } } });
       R.addEventListener('pointerdown', (e) => {
+        const lv = find(e, '[data-lockv]'); if (lv) return this.dragLock(lv, e);
         const sl = find(e, '[data-sl]'); if (sl) return this.dragSl(sl, e);
         const dl = find(e, '[data-dial]'); if (dl) return this.dragDial(dl, e);
         const wh = find(e, '[data-wheel]'); if (wh) return this.dragWheel(wh, e);

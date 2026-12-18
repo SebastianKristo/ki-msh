@@ -2,6 +2,13 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.30 · Ny dørlås, kamera i fullskjerm og status-LED
+
+- **Dørlås:** låsen er nå en stor loddrett skyvebryter – knotten nede = låst, oppe = ulåst. Dra opp for å låse opp (eller hold/trykk etter valget i Tilpass), dra ned eller trykk for å låse. Samme bryter vises når du åpner selve låse-entiteten (Fiks 70.67).
+- **Kamera i fullskjerm:** fullskjerm-knappen åpner en visning over hele skjermen med ett kamera (sveip eller velg kamera) eller rutenett (2 kolonner, 3 kolonner, liste), knapper for bilde, privat, LED, lys, sirene og snakk, og hendelsene siste døgn for kameraet (Fiks 70.68).
+- **Status-LED (Homey · UniFi Protect):** hvert kamera får en LED-bryter som bruker appens handlingskort «Set camera status LED». UniFi-appen kan ikke lese tilstanden, så bryteren viser det du sist valgte.
+- **Hendelser (Homey · UniFi Protect):** siste bevegelse, smartdeteksjon (med treffprosent) og ringing vises i hendelseslisten, sammen med bevegelseshistorikken fra Homey Insights. Klipp og miniatyrbilder av hendelser finnes ikke i UniFi-appen på Homey.
+
 ## 1.13.29 · Skjold Heim
 
 - **Nytt navn:** Homey-appen heter «Skjold Heim», og under ikonet står «Heim».
