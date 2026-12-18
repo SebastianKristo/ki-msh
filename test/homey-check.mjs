@@ -774,6 +774,13 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     ok(r.more.includes('sikkerhet') && r.more.includes('kamera') && r.moreSaved.includes('sikkerhet') && r.moreSaved.includes('kamera'), '«Mer» har Sikkerhet og Kamera når popupene finnes (også med lagret navbar)', r);
     ok(r.cams.length === 2 && r.stale.length === 2, 'kamera: lagret liste med kameraer som ikke finnes her → autokonfig (ikke «Fant ingen kameraer»)', r);
     await page.evaluate(() => { location.hash = '#kamera'; }); await page.waitForTimeout(1500);
+    const fullCamera = page.locator('.fx.one');
+    ok(await fullCamera.count() === 1 && await fullCamera.locator('.fxe').isVisible(), 'Kamera åpnes direkte i fullskjerm med hendelser');
+    if (await fullCamera.count() === 1) {
+      await fullCamera.locator('[data-x="compact"]').click();
+      await page.waitForTimeout(500);
+      ok(!await fullCamera.count() && await page.evaluate(() => location.hash === '#kamera'), 'Avslutt fullskjerm beholder kamera-popupen og innstillingene');
+    }
     const kt = await dt();
     ok(/Veranda G6 Bullet/.test(kt) && /Ringeklokke G6 Entry/.test(kt) && !/Fant ingen kameraer/.test(kt), 'Kamera-popupen viser UniFi-kameraene', kt.slice(0, 200));
     // Fiks 70.57: Apple TV fra Apple-appen dukker opp i Media (TV-fanen) uten oppsett
@@ -806,7 +813,13 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
     await page.waitForTimeout(300);
     ok(puts.some((x) => x.p === 'app/no.kristo.nattmodus/privat' && /"on":true/.test(x.body)) && puts.some((x) => x.p === 'app/no.kristo.nattmodus/night' && /"on":true/.test(x.body)), 'Privatmodus/Nattmodus → Homey-tillegg POST /privat og /night', puts);
     await page.evaluate(() => { location.hash = ''; window.MSH.navigate('/dashboard-kamera'); }); await page.waitForTimeout(400);
-    ok(await page.evaluate(() => location.hash) === '#kamera', 'Kamera-flisa (/dashboard-kamera) åpner Kamera-popupen i Homey-appen');
+    const camera = page.locator('.fx.one');
+    ok(await page.evaluate(() => location.hash) === '#kamera' && await camera.count() === 1, 'Kamera-flisa åpner fullskjerm på nytt');
+    if (await camera.count() === 1) {
+      await camera.locator('[data-x="close"]').click();
+      await page.waitForTimeout(500);
+      ok(await page.evaluate(() => !location.hash) && !await camera.count(), 'Ett trykk på lukk tar brukeren tilbake til dashbordet');
+    }
     await page.evaluate(() => { location.hash = ''; }); await page.waitForTimeout(500);
   }
   // Fiks 70.37 · romscener (Moods), støvsuger-rom, Utelys-prognose, Detaljer uten HA-felt, høyttaler uten naboens sensorer

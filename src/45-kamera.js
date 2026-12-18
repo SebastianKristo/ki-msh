@@ -322,7 +322,16 @@
     }
 
     /* ---------------- åpen/lukket: stillbilde-oppdatering kun mens popupen er åpen */
+    _openHomeyCamera() {
+      if (!this.isOpen || this._fs || this._compact || !this._vis?.length) return;
+      if (this.hass.config?.platform !== 'homey' || location.hash !== '#kamera' || M.popupHash(this) !== '#kamera') return;
+      const selected = this.ui.view || this.config.view;
+      const id = [this._lastCamera, selected].find((x) => this._vis.includes(x)) || this._vis[0];
+      this._full(id, true);
+    }
     onOpen() {
+      this._compact = false;
+      this._openHomeyCamera();
       this._tick = Date.now();
       clearInterval(this._iv);
       const sec = Math.max(2, Number(this.config.refresh) || 10);
@@ -337,6 +346,7 @@
       this.update();
     }
     onClose() {
+      this._fs?.close();
       clearInterval(this._iv);
       this._iv = null;
       // Stopp strømmer/stillbilde-oppdatering i HA-elementene mens popupen er lukket.
@@ -602,13 +612,13 @@
     // Fiks 70.68 · Fullskjerm: portalert visning over hele dashbordflaten. Ett kamera (sveip/velg kamera) eller rutenett
     // (2 / 3 kolonner / liste), handlinger (bilde, privat, LED, lys, sirene, snakk) og hendelsene siste døgn for kameraet
     // (binærsensorene på enheten + historikken deres, hentet bare mens visningen er åpen og mellomlagret i 5 min).
-    _full(id0) {
+    _full(id0, direct = false) {
       const cfg = this.config;
       if (!this.hass.states[id0]) return;
       const lsG = () => { try { return localStorage.getItem('ki-kam-fs') || 'one'; } catch (e) { return 'one'; } };
       const GR = [['one', 'mdi:rectangle-outline', 'Ett kamera'], ['g2', 'mdi:view-grid-outline', '2 kolonner'], ['g3', 'mdi:view-module-outline', '3 kolonner'], ['g1', 'mdi:view-agenda-outline', 'Liste']];
       const st = { cur: id0, grid: 'one', tick: Date.now() };
-      const ids = () => { const L = [...(this._cams ? this._cams.keys() : [])].filter((x) => this.hass.states[x]); if (!L.includes(st.cur)) L.unshift(st.cur); return L; };
+      const ids = () => { const L = (this._vis || [...(this._cams?.keys() || [])]).filter((x) => this.hass.states[x]); if (!L.includes(st.cur)) L.unshift(st.cur); return L; };
       const camOf = (id) => (this._cams && this._cams.get(id)) || { id };
       // Fiks 70.69 · UniFi Protect (Homey-tillegg): hendelser med miniatyrbilde og klipp
       const KP = () => (window.kiHomeyProtect && window.kiHomeyProtect.finnes() ? window.kiHomeyProtect : null);
@@ -699,6 +709,7 @@
             <span class="fxn"><b class="ell" ${one ? 'data-noi18n' : ''}>${one ? esc(camName(h, cfg, id)) : 'Alle kameraer'}</b><i class="ell">${one && st.clip ? kiT('Avspilling', 'Playback') : one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
             <div class="fxg">${GR.map(([k, ic, t]) => `<button class="${st.grid === k ? 'on' : ''}" data-x="grid" data-v="${k}" title="${t}" aria-label="${t}">${M.icon(ic, 20)}</button>`).join('')}</div></div>
           <div class="fxm">
+            ${direct ? `<button class="fxb compact" data-x="compact" aria-label="${kiT('Avslutt fullskjerm', 'Exit full screen')}">${M.icon('mdi:arrow-collapse', 19)}</button>` : ''}
             <div class="fxs ${st.grid}" data-stage>${one ? (st.clip ? `<div class="fxv big" data-key="clip-${esc(st.clip.id)}">
                 ${st.clip.url ? `<video class="fxvid" data-nomorph data-key="vid-${esc(st.clip.id)}" src="${esc(st.clip.url)}" controls autoplay playsinline muted></video>` : `<span class="fxp">${M.icon(st.clip.err ? 'mdi:alert-circle-outline' : 'mdi:loading', 40, st.clip.err ? '' : 'animation:fxspin 1s linear infinite')}<b ${st.clip.err ? 'data-noi18n' : ''}>${st.clip.err ? esc(st.clip.err) : 'Henter klipp …'}</b></span>`}
                 <button class="fxlive" data-x="live">${M.icon('mdi:video', 16)}Direkte</button></div>` : view(id, true)) : L.map((x) => view(x, false)).join('')}
@@ -755,7 +766,9 @@
         .fxk button:active{transform:scale(.95);background:rgb(255 255 255/.12)}
         .fxk button{min-width:0;padding:0;font-size:clamp(10px,3vw,12px)}
         .fxg,.fxa,.fxlive,.fxb{box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 3px 12px rgb(0 0 0/.15);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-        .fx.one .fxm{position:relative}
+        .fxm{position:relative}
+        .fxb.compact{position:absolute;right:10px;top:10px;z-index:2;background:rgb(0 0 0/.55);width:38px;height:38px}
+        .fx.grid .compact{display:none}
         .fxs.one{border-radius:24px;overflow:hidden}
         .fxc{padding:2px 0}
         .fxc button.on{font-weight:600}
@@ -799,9 +812,13 @@
       st.grid = GR.some((g) => g[0] === lsG()) && ids().length > 1 ? lsG() : 'one';
       if (st.grid !== 'one' && id0) st.grid = 'one'; // åpnet fra ett kamera → vis det; rutenettet velges i toppen
       let t = null;
-      const ov = M.overlay({ html: html(), css, sheet: false, maxWidth: 4000, bgHaptic: false, onClose: () => { clearInterval(t); stopClip(); this._fs = null; } });
+      const ov = M.overlay({ html: html(), css, sheet: false, maxWidth: 4000, bgHaptic: false, onClose: () => {
+        clearInterval(t); stopClip(); this._fs = null;
+        this._lastCamera = st.cur;
+        if (direct && !this._compact && this.isOpen && location.hash === '#kamera') M.closePopup();
+      } });
       const draw = () => { if (!ov.host.isConnected) return; M.morph(ov.body, html()); };
-      this._fs = { draw };
+      this._fs = { draw, close: ov.close };
       const hist = (id) => {
         this._fsHist = this._fsHist || {};
         const c = this._fsHist[id];
@@ -826,6 +843,7 @@
         const b = e.target.closest && e.target.closest('[data-x]');
         if (!b) return;
         const x = b.dataset.x;
+        if (x === 'compact') { this._compact = true; this.setUI({ view: st.cur }); return ov.close(); }
         if (x === 'close') { M.haptic('light'); return ov.close(); }
         if (x === 'prev') return go(-1);
         if (x === 'next') return go(1);
@@ -854,6 +872,8 @@
       return ov;
     }
     afterRender() {
+      // Første åpning kan komme før Homey har levert kameraene.
+      this._openHomeyCamera();
       const root = this.shadowRoot, dash = this.profile === 'dashboard';
       // Fiks 28.13: Direkte/Frigate – hold 400 ms + dra = omorganiser (tab_order); ▾-knappen står fast
       if (M.tabRow) M.tabRow(this, root.querySelector('.top>.seg'), { active: () => this._mode(), order: () => { const o = Array.isArray(this.config.tab_order) ? this.config.tab_order.filter((k) => k === 'live' || k === 'frigate') : []; ['live', 'frigate'].forEach((k) => { if (!o.includes(k)) o.push(k); }); return o; }, field: 'tab_order' });

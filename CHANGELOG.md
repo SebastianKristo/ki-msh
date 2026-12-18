@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.33 · Kamera åpnes direkte i fullskjerm
+
+- I Skjold Heim åpner Kamera-flisa og «Mer» fullskjerm på iPhone og iPad. Krysset går tilbake til dashbordet. Pilknappen i bildet viser den vanlige kamera-popupen med innstillinger.
+
 ## 1.13.32 · Kamera i fullskjerm og navn fra UniFi Protect
 
 - Kameravisningen har flytende kontroller og viser hendelsene ved siden av bildet på iPad og under bildet på stående iPhone.
