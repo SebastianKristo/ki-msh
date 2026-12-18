@@ -704,9 +704,9 @@
         if (talk) acts.push(['talk', 'mdi:microphone', 'Snakk', talk, null]);
         const ev = one ? evOf(id) : [];
         const hl = this._fsHist && this._fsHist[id];
-        return `<div class="fx ${one ? 'one' : 'grid'}" data-ki-island>
+        return `<div class="fx ${one ? 'one' : 'grid'}">
           <div class="fxt"><button class="fxb" data-x="close" title="Lukk" aria-label="Lukk">${M.icon('mdi:close', 22)}</button>
-            <span class="fxn"><b class="ell" ${one ? 'data-noi18n' : ''}>${one ? esc(camName(h, cfg, id)) : 'Alle kameraer'}</b><i class="ell">${one && st.clip ? kiT('Avspilling', 'Playback') : one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
+            <span class="fxn"><b class="ell" ${one && L.length === 1 ? 'data-noi18n' : ''}>${one && L.length === 1 ? esc(camName(h, cfg, id)) : 'Kamera'}</b><i class="ell">${one && st.clip ? kiT('Avspilling', 'Playback') : one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${L.length === 1 && camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
             <div class="fxg">${GR.map(([k, ic, t]) => `<button class="${st.grid === k ? 'on' : ''}" data-x="grid" data-v="${k}" title="${t}" aria-label="${t}">${M.icon(ic, 20)}</button>`).join('')}</div></div>
           <div class="fxm">
             ${direct ? `<button class="fxb compact" data-x="compact" aria-label="${kiT('Avslutt fullskjerm', 'Exit full screen')}">${M.icon('mdi:arrow-collapse', 19)}</button>` : ''}
@@ -714,8 +714,8 @@
                 ${st.clip.url ? `<video class="fxvid" data-nomorph data-key="vid-${esc(st.clip.id)}" src="${esc(st.clip.url)}" controls autoplay playsinline muted></video>` : `<span class="fxp">${M.icon(st.clip.err ? 'mdi:alert-circle-outline' : 'mdi:loading', 40, st.clip.err ? '' : 'animation:fxspin 1s linear infinite')}<b ${st.clip.err ? 'data-noi18n' : ''}>${st.clip.err ? esc(st.clip.err) : 'Henter klipp …'}</b></span>`}
                 <button class="fxlive" data-x="live">${M.icon('mdi:video', 16)}Direkte</button></div>` : view(id, true)) : L.map((x) => view(x, false)).join('')}
               ${one && L.length > 1 && !st.clip ? `<button class="fxa l" data-x="prev" aria-label="Forrige">${M.icon('mdi:chevron-left', 26)}</button><button class="fxa r" data-x="next" aria-label="Neste">${M.icon('mdi:chevron-right', 26)}</button>` : ''}</div>
-            ${one && L.length > 1 ? `<div class="fxc">${L.map((x) => `<button class="${x === id ? 'on' : ''}" data-x="cam" data-v="${esc(x)}" data-key="c-${esc(x)}" data-noi18n>${esc(camName(h, cfg, x))}</button>`).join('')}</div>` : ''}
-            ${one ? `<div class="fxk" style="grid-template-columns:repeat(${acts.length},minmax(0,1fr))">${acts.map(([k, ic, l, ent, col]) => `<button class="press" data-x="act" data-k="${k}" data-v="${esc(ent || '')}" ${ent ? '' : 'disabled'}>${M.icon(ic, 24, col ? 'color:' + col : '')}<span>${l}</span></button>`).join('')}</div>` : ''}
+            ${one && L.length > 1 ? `<div class="fxc">${L.map((x) => `<button class="${x === id ? 'on' : ''}" data-x="cam" data-v="${esc(x)}" data-key="c-${esc(x)}" data-noi18n>${M.icon(camIcon(h, cfg, x), 17)}${esc(camName(h, cfg, x))}</button>`).join('')}</div>` : ''}
+            ${one ? `<div class="fxk" style="grid-template-columns:repeat(${acts.length},minmax(0,1fr))">${acts.map(([k, ic, l, ent, col]) => `<button class="press" data-x="act" data-k="${k}" data-v="${esc(ent || '')}" ${ent ? '' : 'disabled'}>${M.icon(ic, 24, col ? 'color:' + AT(col) : '')}<span>${l}</span></button>`).join('')}</div>` : ''}
           </div>
           ${one ? (() => {
             const K = KP(), pr = this._fsProt[id], pl = K && K.klar() && pr && pr.list;
@@ -723,7 +723,7 @@
               ${pr.list.length ? pr.list.map((e) => { const T = eventLabel(e), th = this._fsThumb.get(e.id), d = dur(e); return `<button class="fxer pe ${st.clip && st.clip.id === e.id ? 'on' : ''}" data-x="clip" data-v="${esc(e.id)}" data-key="p-${esc(e.id)}">
                 <span class="fxth">${th ? `<img src="${esc(th)}" alt="" draggable="false">` : M.icon(T[0], 20)}</span>
                 <span class="fxtx"><span class="fxel ell">${M.icon(T[0], 16)}<span class="ell" ${T[2] ? 'data-noi18n' : ''}>${esc(T[1])}</span></span><span class="fxet">${dayTxt(e.start)}${hhmm(e.start)}${d ? ' · ' + d : ''}${Number.isFinite(e.score) ? ' · ' + e.score + ' %' : ''}</span></span>
-                ${M.icon('mdi:play-circle-outline', 24, 'color:rgb(255 255 255/.6);flex:none')}</button>`; }).join('') : '<div class="fxno">Ingen hendelser siste døgn</div>'}</div>`;
+                ${M.icon('mdi:play-circle-outline', 24, 'color:var(--muted);flex:none')}</button>`; }).join('') : '<div class="fxno">Ingen hendelser siste døgn</div>'}</div>`;
             return `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
               ${ev.length ? ev.map((e) => `<div class="fxer" data-key="e-${esc(e.id)}-${e.ts}"><span class="fxei">${M.icon(e.icon, 20)}</span><span class="fxel ell">${esc(e.label)}</span><span class="fxet">${e.now ? 'nå' : dayTxt(e.ts) + hhmm(e.ts)}</span></div>`).join('') : `<div class="fxno">${(hl && hl.busy) || (pr && pr.busy) ? 'Henter hendelser …' : 'Ingen hendelser siste døgn'}</div>`}
               ${K && K.klar() && pr && pr.err ? `<div class="fxno" data-noi18n>UniFi Protect: ${esc(pr.err)}</div>` : ''}
@@ -731,64 +731,62 @@
           })() : ''}
         </div>`;
       };
-      const css = `.bg{background:#0b0b0b!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok: kameravisning (mørk øy) */
-        .sh{left:0!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:none!important;height:auto!important;margin:0!important;padding:0!important;border-radius:0!important;background:#0b0b0b!important;box-shadow:none!important;transform:none!important;overflow:hidden!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok */
+      const css = `.bg{background:var(--ki-popup,#282828)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+        .sh{left:0!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:none!important;height:auto!important;margin:0!important;padding:0!important;border-radius:0!important;background:var(--ki-popup,#282828)!important;box-shadow:none!important;transform:none!important;overflow:hidden!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok */
         .body{height:100%;display:block!important}
-        .fx{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;color:#fafafa;padding:calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px)} /* ki-hex-ok */
+        .fx{--card:var(--ki-surface,#3a3a3a);--inner:var(--ki-surface-2,#404040);--muted:var(--ki-text-mid,#979797);--selected:linear-gradient(145deg,rgb(242 133 201) -10%,rgb(245 205 198) 100%);height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:var(--ki-text,#fafafa);padding:calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px)} /* ki-hex-ok */
         .fxt{display:flex;align-items:center;gap:10px;flex:none}
-        .fxb{width:44px;height:44px;border-radius:22px;border:0;background:rgb(255 255 255/.12);color:inherit;display:grid;place-items:center;flex:none;cursor:pointer}
+        .fxb{width:44px;height:44px;border-radius:22px;border:0;background:var(--card);color:inherit;display:grid;place-items:center;flex:none;cursor:pointer}
         .fxn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-        .fxn b{font-size:17px;font-weight:600} .fxn i{font-style:normal;font-size:12px;color:rgb(255 255 255/.6)}
+        .fxn b{font-size:clamp(18px,5vw,24px);font-weight:600} .fxn i{font-style:normal;font-size:12px;color:var(--muted)}
         .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .fxg{display:flex;gap:2px;padding:3px;border-radius:22px;background:rgb(255 255 255/.1);flex:none}
-        .fxg button{width:38px;height:38px;border-radius:19px;border:0;background:none;color:rgb(255 255 255/.6);display:grid;place-items:center;cursor:pointer}
-        .fxg button.on{background:linear-gradient(145deg, rgb(242 133 201) -10%, rgb(245 205 198) 100%);color:#2a1720} /* ki-hex-ok: tekst på aksent */
-        .fxm{display:flex;flex-direction:column;gap:10px;min-height:0;flex:none}
+        .fxg{display:flex;gap:2px;padding:3px;border-radius:22px;background:var(--card);flex:none}
+        .fxg button{width:38px;height:38px;border-radius:19px;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+        .fxg button.on{background:var(--selected);color:#2a1720} /* ki-hex-ok: tekst på aksent */
+        .fxm{position:relative;display:flex;flex-direction:column;gap:12px;min-height:0;flex:none}
         .fx.grid .fxm{flex:1}
         .fxs{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none}
         .fxs.g2,.fxs.g3,.fxs.g1{display:grid;gap:6px;align-content:start;overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;touch-action:auto}
         .fxs.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .fxs.g3{grid-template-columns:repeat(3,minmax(0,1fr))} .fxs.g1{grid-template-columns:minmax(0,1fr)}
-        .fxv{position:relative;height:0;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#1c1c1c;cursor:pointer} /* ki-hex-ok: kamerabilde/plassholder */
-        .fxv.big{border-radius:20px;cursor:default}
+        .fxv{color:rgb(250 250 250);position:relative;height:0;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#1c1c1c;cursor:pointer} /* ki-hex-ok: kamerabilde/plassholder */
+        .fxv.big{border-radius:30px;cursor:default}
         .fxp{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:rgb(255 255 255/.4)} .fxp b{font-size:13px;font-weight:500}
         .fxi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
         .fxv.big .fxi{object-fit:contain;background:#000} /* ki-hex-ok */
         .fxl{position:absolute;left:8px;right:8px;bottom:6px;font-size:12px;font-weight:600;text-shadow:0 1px 4px rgb(0 0 0/.8)}
         .fxr{position:absolute;left:10px;top:10px;height:22px;padding:0 9px;border-radius:11px;background:rgb(0 0 0/.55);display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
         .fxr i{width:7px;height:7px;border-radius:50%;background:var(--red, #f28073)}
+        .big .fxr{left:14px;top:14px;height:28px;padding:0 12px;border-radius:14px;background:var(--red,#f28073);font-size:12px;font-weight:700;letter-spacing:0}
+        .big .fxr i{background:currentColor}
         .fxa{position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:20px;border:0;background:rgb(0 0 0/.45);color:#fafafa;display:grid;place-items:center;cursor:pointer} /* ki-hex-ok */
         .fxa.l{left:8px} .fxa.r{right:8px}
         .fxc{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none} .fxc::-webkit-scrollbar{display:none}
-        .fxc button{height:36px;padding:0 14px;border-radius:18px;border:0;background:rgb(255 255 255/.1);color:rgb(255 255 255/.75);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;flex:none;cursor:pointer}
-        .fxc button.on{background:#fafafa;color:#1c1c1c} /* ki-hex-ok */
-        .fxk{display:grid;gap:2px;flex:none;padding:5px;border-radius:32px;background:rgb(255 255 255/.09);box-shadow:inset 0 1px 0 rgb(255 255 255/.09),0 6px 16px rgb(0 0 0/.18)}
-        .fxk button{height:56px;border-radius:27px;border:0;background:none;color:#fafafa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:transform .12s} /* ki-hex-ok */
-        .fxk button:active{transform:scale(.95);background:rgb(255 255 255/.12)}
-        .fxk button{min-width:0;padding:0;font-size:clamp(10px,3vw,12px)}
-        .fxg,.fxa,.fxlive,.fxb{box-shadow:inset 0 1px 0 rgb(255 255 255/.14),0 3px 12px rgb(0 0 0/.15);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-        .fxm{position:relative}
+        .fxc button{height:38px;padding:0 14px;border-radius:19px;border:0;background:var(--card);color:var(--ki-text-2,#bdbdbd);display:flex;align-items:center;gap:6px;font:inherit;font-size:14px;font-weight:500;white-space:nowrap;flex:none;cursor:pointer}
+        .fxc button.on{background:var(--selected);color:var(--ki-on-accent,#282828)}
+        .fxk{display:grid;gap:8px;flex:none}
+        .fxk button{min-width:0;padding:0;height:clamp(68px,11vh,96px);border-radius:26px;border:0;background:var(--card);color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:clamp(11px,3.5vw,14px);font-weight:500;cursor:pointer;transition:transform .12s}
+        .fxk button:active,.fxer.pe:active{transform:scale(.97)}
+        .fxa,.fxlive,.fxb.compact{color:rgb(250 250 250);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
         .fxb.compact{position:absolute;right:10px;top:10px;z-index:2;background:rgb(0 0 0/.55);width:38px;height:38px}
         .fx.grid .compact{display:none}
-        .fxs.one{border-radius:24px;overflow:hidden}
-        .fxc{padding:2px 0}
-        .fxc button.on{font-weight:600}
-        .fxk button:disabled{color:rgb(255 255 255/.3);cursor:default}
-        .fxe{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-radius:24px;background:rgb(255 255 255/.065);padding:6px 14px}
-        .fxh{display:block;font-size:13px;font-weight:600;color:rgb(255 255 255/.8);padding:10px 0 8px}
-        .fxer{display:flex;align-items:center;gap:12px;min-height:46px;box-shadow:inset 0 1px 0 rgb(255 255 255/.07)}
-        .fxh + .fxer{box-shadow:none}
-        .fxei{width:32px;height:32px;border-radius:16px;background:rgb(255 255 255/.1);display:grid;place-items:center;flex:none}
-        .fxel{flex:1;min-width:0;font-size:14px;font-weight:500} .fxet{font-size:12px;color:rgb(255 255 255/.6);font-variant-numeric:tabular-nums;flex:none}
-        .fxer.pe{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:7px 0;cursor:pointer;min-height:58px}
-        .fxer.pe.on .fxth{box-shadow:0 0 0 2px ${PINK}}
-        .fxth{width:76px;height:43px;border-radius:9px;overflow:hidden;background:rgb(255 255 255/.08);display:grid;place-items:center;flex:none;color:rgb(255 255 255/.5)}
+        .fxs.one{border-radius:30px;overflow:hidden}
+        .fxk button:disabled{color:var(--ki-text-lo,#696969);cursor:default}
+        .fxe{flex:1;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+        .fxh{display:block;font-size:13px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 8px 12px}
+        .fxer{display:flex;align-items:center;gap:12px;min-height:60px;background:var(--card);padding:0 16px 0 8px;border-radius:30px;margin-bottom:8px}
+        .fxei{width:44px;height:44px;border-radius:22px;background:var(--inner);display:grid;place-items:center;flex:none}
+        .fxel{flex:1;min-width:0;font-size:15px;font-weight:500}
+        .fxet{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+        .fxer.pe{width:100%;box-sizing:border-box;border:0;color:inherit;font:inherit;text-align:left;padding:6px 16px 6px 6px;cursor:pointer;min-height:72px;border-radius:36px}
+        .fxer.pe.on{box-shadow:inset 0 0 0 2px ${PINK}}
+        .fxth{width:88px;height:60px;border-radius:30px;overflow:hidden;background:var(--inner);display:grid;place-items:center;flex:none;color:var(--muted)}
         .fxth img{width:100%;height:100%;object-fit:cover;display:block}
         .fxtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
         .fxtx .fxel{display:flex;align-items:center;gap:6px} .fxtx .fxet{flex:none}
         .fxvid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;display:block} /* ki-hex-ok */
         .fxlive{position:absolute;left:10px;top:10px;height:32px;padding:0 12px;border-radius:16px;border:0;background:rgb(0 0 0/.6);color:#fafafa;display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:600;cursor:pointer} /* ki-hex-ok */
         @keyframes fxspin{to{transform:rotate(360deg)}}
-        .fxno{font-size:13px;color:rgb(255 255 255/.5);padding:8px 0 14px}
+        .fxno{font-size:13px;color:var(--muted);padding:16px;background:var(--card);border-radius:24px;margin-bottom:8px}
         @media (min-width:744px),(orientation:landscape) and (max-height:500px){
           .fx{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
           .fx.one .fxs{flex:1;min-height:145px;background:black}
@@ -799,12 +797,23 @@
           .fx.one .fxt{grid-column:1/-1} .fx.one .fxm{min-height:0;overflow-y:auto} .fx.one .fxe{min-height:0}
           .fxs.g2{grid-template-columns:repeat(3,minmax(0,1fr))} .fxs.g3{grid-template-columns:repeat(4,minmax(0,1fr))} .fxs.g1{grid-template-columns:repeat(2,minmax(0,1fr))}
         }
+        @media (min-width:744px) and (max-width:930px){
+          .fxth{width:60px;height:46px}
+          .fxer.pe{min-height:60px;gap:7px;padding-right:10px}
+          .fxet{font-size:11px}
+        }
+        @media (max-width:359px){
+          .fxt{gap:6px}
+          .fxg button{width:33px}
+          .fxk{gap:4px}
+          .fxk button{border-radius:20px}
+        }
         @media (max-height:500px){
           .fx{gap:6px;padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
           .fx.one .fxm{gap:5px}
           .fxk button{height:42px}
           .fxk button > span:last-child{position:absolute;width:1px;height:1px;overflow:hidden}
-          .fxe{padding:4px 10px}
+          .fxer.pe{min-height:50px}
           .fxer{gap:7px}
           .fxth{width:56px;height:36px}
           .fxet{font-size:11px}
@@ -817,7 +826,14 @@
         this._lastCamera = st.cur;
         if (direct && !this._compact && this.isOpen && location.hash === '#kamera') M.closePopup();
       } });
-      const draw = () => { if (!ov.host.isConnected) return; M.morph(ov.body, html()); };
+      const draw = () => {
+        if (!ov.host.isConnected || ov.closed) return;
+        M.morph(ov.body, html());
+        // En oppdatering av hendelsene kan fjerne stil satt av bildets error-hendelse.
+        for (const img of ov.body.querySelectorAll('.fxi')) {
+          if (img.complete && !img.naturalWidth) img.style.visibility = 'hidden';
+        }
+      };
       this._fs = { draw, close: ov.close };
       const hist = (id) => {
         this._fsHist = this._fsHist || {};

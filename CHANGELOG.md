@@ -2,6 +2,10 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.34 · Kameravisning i appens tema
+
+- Kamera følger appens lyse og mørke tema. Hver handling har sin egen avrundede knapp, og hendelsene vises i egne rader med miniatyrbilde og avspilling. Valgt kamera og visningsmodus har samme rosa–fersken-gradient.
+
 ## 1.13.33 · Kamera åpnes direkte i fullskjerm
 
 - I Skjold Heim åpner Kamera-flisa og «Mer» fullskjerm på iPhone og iPad. Krysset går tilbake til dashbordet. Pilknappen i bildet viser den vanlige kamera-popupen med innstillinger.
