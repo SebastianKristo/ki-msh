@@ -1,7 +1,7 @@
-# KI MSH Homey (iOS og Android)
+# Skjold Heim (iOS og Android)
 
 Samme KI MSH-dashbord som HA-appen (`app/`) – samme kort, popups, design og «Tilpass» – men med **Homey Pro** som
-datakilde i stedet for Home Assistant. Egen app (`no.kristo.kimsh.homey`, «KI MSH Homey»), så den kan ligge ved
+datakilde i stedet for Home Assistant. Egen app (`no.kristo.kimsh.homey`, «Skjold Heim», «Heim» under ikonet), så den kan ligge ved
 siden av HA-appen.
 
 ## Slik virker det
@@ -47,7 +47,7 @@ Innstillinger (tannhjulet) åpner «Homey-apper». Våre egne apper (`no.kristo.
 cd app-homey
 npm ci
 npm run build          # www/ (onboarding + dashbordet med src/ og live-homey.js)
-npm run native         # android/ og ios/ fra app/, med appId no.kristo.kimsh.homey og navnet «KI MSH Homey»
+npm run native         # android/ og ios/ fra app/, med appId no.kristo.kimsh.homey og navnet «Skjold Heim», «Heim» under ikonet
 npx cap sync
 ```
 - **Android**: `cd android && ./gradlew assembleDebug` (Android SDK, JDK 21).

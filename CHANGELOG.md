@@ -2,6 +2,23 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.29 · Skjold Heim
+
+- **Nytt navn:** Homey-appen heter «Skjold Heim», og under ikonet står «Heim».
+- **Strøm → nettleietrinnet i toppkortet:** trinnet og «kW til neste» hentes fra nettselskapets egne tall (KI Energi / Strømkalkulator) når de finnes, i stedet for et anslag fra timestatistikk som kunne vise høyeste trinn og «0,0 kW til neste».
+- **Støvsuger:** romnavnene får stor forbokstav.
+- **«Mer»-menyen i Homey-appen:** Ruter, Kart, Gjøremål, Vær og Kalender er tatt bort (Vær og Kalender nås fra oppsummeringen på Hjem).
+- **Søppel på Homey:** finnes ingen tømmedager, viser søppelkortet «Legg inn tømmedager». Der legger du inn avfallstype, en hentedag og hvor ofte (hver uke, annenhver …). Det lagres i Homey-tillegg, som regner ut neste henting selv (Fiks 70.66).
+
+## 1.13.28 · Strømregning, Norgespris og Klima-moduser på Homey
+
+- **Norgespris på Homey:** «Spart med Norgespris» for i dag, uke, måned og år, og «Hva du hadde betalt» med spotpris og med Norgespris, hentes fra Homey-tillegg (huset per døgn/måned/år). Denne timen fra KI Energi.
+- **Strømregning på Homey:** Dag, Uke og År og kalenderen fylles fra døgnene Homey-tillegg har ført. Fordelingen på strøm, nettleie og avgifter per døgn følger månedens andeler fra KI Energi (et anslag – summen per døgn er den førte).
+- **Klima-moduser:** Alle borte, Hjemkomst og Ferie vises ved siden av Borte (KI Energi-appen på Homey har ikke sommermodus).
+- **Klima → Diagnose:** «Timesmåler i bruk» og «Lagring av læring» viser appens egen måling og lagring i stedet for gul advarsel.
+- **Statuslinjen (iOS):** feltet bak klokken følger dimmingen når en person-popup eller et annet sentrert kort åpnes – ikke lenger en lysere stripe med skarp kant, og fargen følger inn- og uttoningen.
+- **Hjem-fanene:** appen åpner alltid på Hjem-fanen – også når den har ligget i bakgrunnen i mer enn 30 sekunder – i stedet for sist valgte etasje.
+
 ## 1.13.27 · Vannmåleren i toppkortet
 - **Homey · Vann og sprinkler (Fiks 70.63):** m³-linjen i toppkortet kommer nå fra måleren Homey-tillegg fant (`sensor.hjemme_vannmaler`), så den vises også når appen (f.eks. Quandify Water Grip) melder vannstanden under et eget kapabilitetsnavn.
 

@@ -54,7 +54,11 @@
   // Fiks 70.36: Sikkerhet og Kamera i «Mer» når popupen finnes (på Homey var de ellers bare nåbare fra Hjem-flisene)
   Object.assign(CAT, { sikkerhet: ['mdi:shield-home', 'Sikkerhet'], kamera: ['mdi:cctv', 'Kamera'] });
   const OPT = new Set(['planter', 'sovn', '3d-printer', 'rolf', 'strom', 'tesla', 'server', 'sikkerhet', 'kamera', 'vaer', 'kalender']);
+  // Fiks 70.65 · Homey-appen: Ruter, Kart og Gjøremål finnes ikke der, og Vær og Kalender nås fra oppsummeringen på Hjem –
+  // ingen av dem står i navbaren eller «Mer» (heller ikke fra et lagret oppsett)
+  const HOMEY_OFF = new Set(['ruter', 'kart', 'gjoremal', 'vaer', 'kalender']);
   const optOk = (id) => {
+    if (HOMEY_OFF.has(id) && ((M.lastHass || {}).config || {}).platform === 'homey') return false;
     if (!OPT.has(id)) return true;
     const R = M.popupReport, hash = '#' + id;
     if (R && Array.isArray(R.entries) && R.entries.length) return R.entries.some((e) => e.hash === hash && !e.hidden);

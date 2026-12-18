@@ -384,6 +384,9 @@ const KI_SETT = [
   ['input_boolean.ki_varsel_helgesporsmal', 'hus', 'varsler.helg', 'bool', 'Helgespørsmål'],
   ['input_boolean.ki_varsel_ferie', 'hus', 'varsler.ferie', 'bool', 'Ferie'],
   ['input_boolean.ki_helgemodus', 'husdata', 'borte', 'bool', 'Bortemodus'],
+  // Fiks 70.64: Klima-modusene KI Energi-appen har (/hus): hjemkomst satt = forvarming til et tidspunkt, ferie = borte uten fast hjemkomst
+  ['input_boolean.ki_hjemkomst_aktiv', 'husdata', 'hjemkomst', 'bool', 'Hjemkomst'],
+  ['input_boolean.ki_ferie', 'husdata', 'ferie', 'bool', 'Ferie'],
 ];
 const kiT2 = (no, en) => (typeof window !== 'undefined' && window.kiT ? window.kiT(no, en) : no);
 const ZAPTEC_APP = /^com\.zaptec$/; // Fiks 70.38: Zaptec-laderen (Go, Go 2, Home, Pro)
@@ -707,7 +710,7 @@ export function buildModel(raw, ids, now) {
         Object.assign(a, { battery_level: v('measure_battery'), status: a.status || vs, supported_features: 1 | 4 | 8 | 16 | 8192 | 4096 }); pcaps = ['vacuumcleaner_state', 'onoff'];
         // Fiks 70.37: rommene fra appens «rengjør rom»-flowkort (autocomplete) → attributtet rooms [{id, name}]
         const VR = raw.vacRooms && raw.vacRooms[d.id];
-        if (VR && VR.rooms && VR.rooms.length) a.rooms = VR.rooms.map((r) => ({ id: r.id, name: r.name }));
+        if (VR && VR.rooms && VR.rooms.length) a.rooms = VR.rooms.map((r) => { const n = String(r.name == null ? '' : r.name); return { id: r.id, name: n.charAt(0).toLocaleUpperCase('nb-NO') + n.slice(1) }; }); // Fiks 70.65: stor forbokstav («trappegang» → «Trappegang»)
       } else if (dom === 'media_player') {
         st = has('onoff') && v('onoff') === false ? 'off' : has('speaker_playing') ? (v('speaker_playing') ? 'playing' : 'paused') : 'on';
         Object.assign(a, {
@@ -811,6 +814,13 @@ export function buildModel(raw, ids, now) {
     const S0 = raw.kiStatus || {}, ma = S0.maaler || {}, kv = (S0.time || {}).kvalitet;
     const T2 = (n, e) => (typeof window !== 'undefined' && window.kiT ? window.kiT(n, e) : n);
     const mk = b.malekilde || M0.malekilde || (ma.kilde === 'register' ? T2('kWh-telleren', 'The kWh meter') + (ma.register ? ' (' + ma.register + ')' : '') : ma.kilde === 'effekt' ? T2('Effektmålingen', 'The power reading') : ma.kilde === 'ingen' ? T2('Måleren gir ingen verdier', 'The meter gives no values') : '');
+    // Fiks 70.64: Diagnose-radene «Timesmåler» og «Lagring av læring» – appen måler timen selv og lagrer læringen på Homey
+    if (ma.kilde && ma.kilde !== 'ingen') a.timesmaler = 'app';
+    if (a.lagring_ok == null && raw.kiMotor && typeof raw.kiMotor === 'object') {
+      const zs = Array.isArray(raw.kiMotor.soner) ? raw.kiMotor.soner : [], pt = raw.kiMotor.prognose_treff || {};
+      a.lagring_ok = true; a.lagring = T2('lagres i KI Energi-appen på Homey', 'stored in the KI Energi app on Homey');
+      a.profil_oppforinger = typeof pt.n === 'number' ? pt.n : 0; a.tau_soner = zs.filter((z) => z && z.modell).length;
+    }
     if (mk) a.malekilde = String(mk) + (kv && !b.malekilde && !M0.malekilde ? T2(' · timen ', ' · hour ') + ({ malt: T2('målt', 'measured'), estimert: T2('estimert', 'estimated'), mangler: T2('mangler', 'missing'), 'fra effekten': T2('regnet fra effekten', 'from the power reading') }[kv] || kv) : '');
   };
   // KI Energi-appen (no.kristo.kienergi, «Energimotor»): Klima-kortet leser sensor.ki_energi_status som i HA-integrasjonen.
@@ -874,6 +884,11 @@ export function buildModel(raw, ids, now) {
     }
   }
 
+  // Fiks 70.64: «Alle borte» (bare visning) fra /hus
+  if (raw.kiHus && typeof raw.kiHus === 'object' && raw.kiHus.alle_borte != null && !states['binary_sensor.ki_alle_borte']) {
+    const t9 = new Date().toISOString();
+    put('binary_sensor.ki_alle_borte', { state: raw.kiHus.alle_borte ? 'on' : 'off', attributes: { friendly_name: 'Alle borte', icon: 'mdi:logout', device_class: 'occupancy' }, last_changed: t9, last_updated: t9 }, { device_id: null, area_id: null, platform: 'ki_energi', unique_id: 'ki_alle_borte' }, { kind: 'ro' });
+  }
   // Fiks 70.20: motorens hovedbryter og skyggemodus (HA: input_boolean.ki_energi_hovedbryter / ki_skyggemodus) fra appens
   // /motor (aktiv, skygge) – Klima viste ellers «Av» og «Energimotoren er slått av» selv om motoren går. Skriving: /motorinnstillinger.
   if (raw.kiMotor && typeof raw.kiMotor === 'object') {
@@ -904,6 +919,7 @@ export function buildModel(raw, ids, now) {
     if (!src || typeof src !== 'object' || states[eid]) continue;
     let v = sti.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), src);
     if (v === undefined && /^varsler\./.test(sti) && kilde === 'hus') v = true; // appens standard: alle varsler på
+    if (v === undefined && kilde === 'husdata' && src && typeof src === 'object') v = false; // Fiks 70.64: modus uten verdi = av
     if (v === undefined) continue;
     const t2 = new Date().toISOString(), reg = { device_id: null, area_id: null, platform: 'ki_energi', unique_id: eid.split('.')[1] }, ix = { kind: 'kisett', id: kilde, cap: sti };
     if (type === 'bool') put(eid, { state: v ? 'on' : 'off', attributes: { friendly_name: navn }, last_changed: t2, last_updated: t2 }, reg, ix);
@@ -1665,6 +1681,55 @@ export function buildModel(raw, ids, now) {
     if (H.dag) { eKwh(tot.energy_daily, H.dag.kwh, 'Hele huset energi i dag', 'dag'); eKr(tot.cost_daily, H.dag.spot, 'Hele huset kostnad i dag', 'dag'); eKr(tot.cost_daily + '_norgespris', H.dag.np, 'Hele huset kostnad i dag (Norgespris)', 'dag'); }
     if (H.aar) eKwh('sensor.ki_forbruk_hus_energy_yearly', H.aar.kwh, 'Hele huset energi i år', 'aar');
     if (H.maaned) { eKwh(tot.energy_monthly, H.maaned.kwh, 'Hele huset energi denne måneden', 'maaned'); eKr(tot.cost_monthly, H.maaned.spot, 'Hele huset kostnad denne måneden', 'maaned'); eKr(tot.cost_monthly + '_norgespris', H.maaned.np, 'Hele huset kostnad denne måneden (Norgespris)', 'maaned'); }
+    // Fiks 70.64 · Strøm → Norgespris og Strømregning på Homey. Homey-tillegg fører huset per døgn/måned/år med kostnad
+    // både med spotpris og med Norgespris (samme nettleie og avgifter i begge) → spart = spot − Norgespris. KI Energi
+    // har månedens regning (strøm, nettleie, avgifter); døgnene fordeles etter månedens andeler (et anslag per post –
+    // summen per døgn er den førte). Navnene er de Strøm-kortet leser (60-strom-regning.js).
+    {
+      const KS = raw.kiStatus || {}, P1 = KS.pris || {}, M1 = KS.maaned || {}, nk = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
+      const NB = 'sensor.norgespris_besparelse_', PC = 'sensor.strommaler_strommaler_powercalc_';
+      const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const nd = new Date(), iDag = ymd(nd), man = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate() - ((nd.getDay() + 6) % 7)), manId = ymd(man);
+      const dagerA = (Array.isArray(F.dager) ? F.dager : []).filter((x) => x && x.id && x.id !== iDag);
+      const alle = H.dag ? [...dagerA, { ...H.dag, id: iDag }] : dagerA;
+      const sumP = (L) => (L.length ? L.reduce((q, x) => ({ kwh: q.kwh + (x.kwh || 0), spot: q.spot + (x.spot || 0), np: q.np + (x.np || 0) }), { kwh: 0, spot: 0, np: 0 }) : null);
+      const uke = sumP(alle.filter((x) => x.id >= manId && x.id <= iDag));
+      const per = { dag: ['daily', H.dag], uke: ['weekly', uke], maned: ['monthly', H.maaned], ar: ['yearly', H.aar] };
+      const nm = { dag: 'i dag', uke: 'denne uken', maned: 'denne måneden', ar: 'i år' };
+      Object.keys(per).forEach((k) => {
+        const [pc, X] = per[k]; if (!X || !(X.kwh > 0)) return;
+        if (!states[NB + k]) eKr(NB + k, X.spot - X.np, 'Spart med Norgespris ' + nm[k], k);
+        if (!states[PC + pc + '_energy_cost_2']) eKr(PC + pc + '_energy_cost_2', X.spot, 'Kostnad med spotpris ' + nm[k], k);
+        if (!states[PC + pc + '_energy_cost_3']) eKr(PC + pc + '_energy_cost_3', X.np, 'Kostnad med Norgespris ' + nm[k], k);
+      });
+      // Denne timen: prisforskjellen nå (alternativet − egen avtale) × timens forbruk
+      const pf = nk(P1.prisforskjell_norgespris), tk = nk(KS.time && KS.time.kwh);
+      if (pf != null && tk != null && !states[NB + 'time']) eKr(NB + 'time', (P1.har_norgespris ? pf : -pf) * tk, 'Spart med Norgespris denne timen', 'time');
+      // Regningsboka: døgn (sum = det som faktisk ble betalt: Norgespris når avtalen er aktiv, ellers spot)
+      const medNp = P1.har_norgespris != null ? !!P1.har_norgespris : !!P1.norgespris_aktiv;
+      const betalt = (x) => (medNp ? x.np : x.spot);
+      const st1 = nk(M1.strom_kr), av1 = nk(M1.avgifter_kr), ne1 = nk(M1.nettleie_kr), so1 = nk(M1.stromstotte_kr) || 0;
+      let andel = null;
+      if (st1 != null && ne1 != null) {
+        let ne = ne1; const tot1 = nk(M1.kostnad_kr);
+        if (av1 != null && tot1 != null && Math.abs(st1 + ne1 - so1 - tot1) + 0.5 < Math.abs(st1 + ne1 + av1 - so1 - tot1)) ne = Math.max(0, ne1 - av1); // avgiftene ligger i nettleien
+        const T1 = st1 - so1 + ne + (av1 || 0);
+        if (T1 > 0) andel = { kostnad: (st1 - so1) / T1, nettleie: ne / T1, avgifter: (av1 || 0) / T1 };
+      }
+      const poster = (sum) => (sum == null ? null : andel ? { kostnad: r2(sum * andel.kostnad), nettleie: r2(sum * andel.nettleie), avgifter: r2(sum * andel.avgifter) } : { kostnad: r2(sum) });
+      const rad = (x) => ({ dato: x.id, sum: r2(betalt(x)), poster: poster(betalt(x)), energi: { forbruk_totalt: r3(x.kwh) }, pagaende: x.id === iDag });
+      const dagerB = alle.filter((x) => /^\d{4}-\d\d-\d\d$/.test(x.id)).map(rad);
+      if (dagerB.length && !Object.keys(states).some((id) => { const at = states[id].attributes; return at && at.integrasjon === 'ki_enhetsforbruk' && at.type === 'regning'; })) {
+        const MN = ['januar', 'februar', 'mars', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'desember'], aar = String(nd.getFullYear());
+        const mArk = {}; (Array.isArray(F.maneder) ? F.maneder : []).forEach((x) => { if (x && x.id) mArk[x.id] = x; });
+        if (H.forrige_maaned && H.forrige_maaned.id) mArk[H.forrige_maaned.id] = H.forrige_maaned;
+        if (H.maaned) mArk[aar + '-' + String(nd.getMonth() + 1).padStart(2, '0')] = H.maaned;
+        const maneder = MN.map((navn, i) => { const x = mArk[aar + '-' + String(i + 1).padStart(2, '0')], sum = x && x.kwh > 0 ? betalt(x) : null; return { navn, sum: r2(sum), poster: poster(sum), energi: x ? { forbruk_totalt: r3(x.kwh) } : null, pagaende: i === nd.getMonth(), fremtid: i > nd.getMonth() }; });
+        const idg = dagerB.find((x) => x.pagaende) || null, iAr = H.aar && H.aar.kwh > 0 ? betalt(H.aar) : maneder.reduce((q, m) => q + (m.sum || 0), 0);
+        put('sensor.ki_stromregning', { state: String(idg ? idg.sum : 0), attributes: { friendly_name: 'Strømregning', unit_of_measurement: 'kr', device_class: 'monetary', integrasjon: 'ki_enhetsforbruk', type: 'regning', kilde: 'Homey-tillegg + KI Energi',
+          poster_anslag: !!andel, i_dag: idg ? idg.sum : null, poster_i_dag: idg ? idg.poster : null, denne_uken: uke ? r2(betalt(uke)) : null, i_ar: r2(iAr), ar: nd.getFullYear(), dager: dagerB, maneder }, last_changed: t0, last_updated: t0 }, fr, { kind: 'ro' });
+      }
+    }
     // Kurser-treet (samme skjema som ki-energi-card-strom / Strøm → Kurser)
     const byId = Object.fromEntries(F.enheter.map((e) => [e.id, e]));
     const leaf = (id) => { const e = byId[id], k = sl[id]; return e && k && !e.skjul ? { name: e.navn, cost_daily: 'sensor.um_daily_cost_' + k, cost_monthly: 'sensor.um_monthly_cost_' + k, energy_daily: 'sensor.' + k + '_energy_daily', energy_monthly: 'sensor.' + k + '_energy_monthly' } : null; };
@@ -2139,7 +2204,7 @@ export async function connect(onChange, opts) {
     if (tMiss[auth.homeyId] && Date.now() - tMiss[auth.homeyId] < T_RETRY && !raw.tilleggStatus) return;
     try {
       const d = await call('GET', 'app/' + TILLEGG + '/status');
-      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, lading: d.lading } : null;
+      const n = d && typeof d === 'object' ? { on: d.on, since: d.since, text: d.text, sourceText: d.sourceText, wake: d.wake, privat: d.privat, soppel: d.soppel, soppelCfg: d.config && Array.isArray(d.config.soppel) ? d.config.soppel : [], lading: d.lading } : null;
       if (JSON.stringify(n) !== JSON.stringify(raw.tilleggStatus || null)) { raw.tilleggStatus = n; changed(); }
     } catch (e) { if (e instanceof InvalidAuth) return; tMiss[auth.homeyId] = Date.now(); if (raw.tilleggStatus) { raw.tilleggStatus = null; changed(); } }
   };
@@ -2698,6 +2763,16 @@ export async function connect(onChange, opts) {
     const id = kiAppId(); if (!id) throw new Error('KI Energi er ikke installert på denne Homeyen');
     const [k0, k1] = sti.split('.');
     if (kilde === 'husdata' && k0 === 'borte') { if (raw.kiHus) raw.kiHus = { ...raw.kiHus, borte: !!val }; rebuild(); onChange && onChange(); await call('POST', 'app/' + id + '/bortemodus', { paa: !!val }); setTimeout(loadKiHus, 800); return; }
+    // Fiks 70.64: Hjemkomst på = forvarm til husets faste hjemkomsttid (ellers 13:00), av = hopp over den (/forleng);
+    // Ferie på = /ferie uten sluttdato, av = bortemodus av (hjemme igjen)
+    if (kilde === 'husdata' && (k0 === 'hjemkomst' || k0 === 'ferie')) {
+      const tid = (raw.kiHusInnst && raw.kiHusInnst.hjemkomstTid) || '13:00';
+      if (raw.kiHus) raw.kiHus = k0 === 'ferie' ? { ...raw.kiHus, ferie: !!val, borte: !!val } : { ...raw.kiHus, hjemkomst: val ? Date.now() + 36e5 : null, borte: val ? true : raw.kiHus.borte };
+      rebuild(); onChange && onChange();
+      if (k0 === 'ferie') await call('POST', 'app/' + id + (val ? '/ferie' : '/bortemodus'), val ? {} : { paa: false });
+      else await call('POST', 'app/' + id + (val ? '/hjemkomst' : '/forleng'), val ? { tid } : {});
+      setTimeout(loadKiHus, 800); return;
+    }
     const src = kilde === 'motor' ? 'kiMotorInnst' : 'kiHusInnst', cur = raw[src] || {};
     // KI Energi bytter ut hele undergruppen (settInnstillinger) – varsler uten lagret objekt får appens standard med, så helgDag/-Tid beholdes
     const base = k0 === 'varsler' && kilde === 'hus' ? { helg: true, helgDag: 3, helgTid: '17:00', ferie: true, ferieDager: 2, hjemkomst: true } : {};
@@ -2781,6 +2856,12 @@ export async function connect(onChange, opts) {
       personer: vals(raw.users).filter((u) => u.enabled !== false).map((u) => { const hp = haPersonFor(raw.haPos, u); return { navn: u.name, homey_hjemme: u.present == null ? null : !!u.present, ha_person: hp ? hp.entity_id : null, ha_tilstand: hp ? hp.state : null }; }),
       feil: DLOG.slice(0, 40),
     };
+  };
+  // Fiks 70.66: tømmedagene legges inn i appen (Hjem → søppelkortet) og lagres i Homey-tillegg (POST /config { soppel })
+  if (typeof window !== 'undefined') window.kiHomeySoppel = {
+    har: () => !!raw.tilleggStatus,
+    liste: () => ((raw.tilleggStatus || {}).soppelCfg || []).map((t) => ({ navn: String(t.navn || ''), dato: String(t.dato || ''), hver: Number(t.hver) || 7 })),
+    lagre: async (L) => { await call('POST', 'app/' + TILLEGG + '/config', { config: { soppel: L } }); await loadTilleggStatus(); },
   };
   if (typeof window !== 'undefined') window.kiHomeyRapport = rapport;
   if (typeof window !== 'undefined') window.kiHomeyDiag = () => ({

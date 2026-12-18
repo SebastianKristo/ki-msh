@@ -97,6 +97,69 @@
     },
     html(h, c) { return this.render(h, c); }, // felles msh-editor ('html' → f.html)
   });
+  // Fiks 70.66 · Homey: tømmedagene legges inn i appen og lagres i Homey-tillegg (→ sensor.neste_tomming). Én kjent
+  // hentedag + intervall per avfallstype; neste henting regnes fram derfra, så listen aldri må oppdateres for hånd.
+  M.soppelDager = function () {
+    const K = window.kiHomeySoppel;
+    if (!K || !K.har()) return M.toast(kiT('Installer Homey-tillegg for å legge inn tømmedager', 'Install the Homey add-on to enter collection days'));
+    let L = K.liste().map((x) => ({ ...x })), hver = 7, busy = false;
+    const HV = [[7, 'Hver uke'], [14, 'Annenhver uke'], [21, 'Hver 3. uke'], [28, 'Hver 4. uke']];
+    const hvTxt = (n) => (HV.find((x) => x[0] === Number(n)) || [0, kiT('Hver § dag', 'Every § days').replace('§', n)])[1];
+    const dTxt = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return '–'; return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(kiLang() === 'en' ? 'en-GB' : 'nb-NO', { weekday: 'short', day: 'numeric', month: 'short' }); };
+    const html = () => `<div class="kt-head sdh">${M.tp.head({ title: 'Tilpass søppeltømming', sub: 'Lagres i Homey-tillegg', done: 'done', busy })}</div>
+      <div class="sds">Avfallstyper</div>
+      <div class="sdg">${L.length ? L.map((t, i) => `<div class="sdr" data-key="t${i}"><span class="sdx"><b data-noi18n>${esc(t.navn)}</b><i><span data-noi18n>${esc(dTxt(t.dato))}</span> · ${esc(hvTxt(t.hver))}</i></span><button class="sdd press" data-a="del" data-i="${i}" title="Fjern" aria-label="Fjern">${M.icon('mdi:close', 20)}</button></div>`).join('') : `<div class="sdr"><span class="sdx"><i>Ingen avfallstyper ennå</i></span></div>`}</div>
+      <div class="sds">Legg til avfallstype</div>
+      <div class="sdg">
+        <label class="sdr"><span class="sdl">Navn</span><input class="sdi" id="sdn" type="text" placeholder="Restavfall" autocomplete="off"></label>
+        <label class="sdr"><span class="sdl">En hentedag</span><input class="sdi" id="sdt" type="date"></label>
+        <div class="sdr sdc">${HV.map(([n, t]) => `<button class="sdh1 press ${n === hver ? 'on' : ''}" data-a="hver" data-v="${n}">${t}</button>`).join('')}</div>
+      </div>
+      <button class="sdadd press" data-a="add">${M.icon('mdi:plus', 20)}Legg til</button>
+      <div class="sdhint">Velg en dag søppelet hentes (f.eks. neste hentedag) og hvor ofte. Appen regner ut resten.</div>`;
+    const css = `.sh{background:var(--ki-popup, var(--gray050,#282828))}
+      ${M.tp.CSS}
+      .sdh{padding:4px 2px 14px}
+      .sds{${M.tp.SEC}padding:14px 6px 8px}
+      .sdg{display:flex;flex-direction:column;${M.tp.GROUP}overflow:hidden}
+      .sdr{${M.tp.ROW}${M.tp.ROW_SEP}}
+      .sdr:first-child{box-shadow:none}
+      .sdx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+      .sdx b{${M.tp.LABEL}white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .sdx i{font-style:normal;${M.tp.SUB}}
+      .sdl{${M.tp.LABEL}flex:none}
+      .sdi{flex:1;min-width:0;height:40px;border:0;background:none;color:var(--ki-text, #fafafa);font:inherit;font-size:15px;text-align:right;outline:none;color-scheme:dark}
+      :host-context([data-ki-theme=light]) .sdi{color-scheme:light}
+      .sdd{width:40px;height:40px;border:0;background:none;color:var(--ki-text-mid, #979797);display:grid;place-items:center;flex:none;cursor:pointer}
+      .sdc{flex-wrap:wrap;gap:8px;padding:10px 12px}
+      .sdh1{${M.tp.CHIP}}
+      .sdh1.on{${M.tp.CHIP_ON}}
+      .sdadd{margin-top:12px;width:100%;height:48px;border:0;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-size:15px;font-weight:500;cursor:pointer;background:var(--ki-surface-2, var(--gray300,#404040));color:var(--ki-text, #fafafa)}
+      .sdhint{${M.tp.SUB}padding:10px 6px 0}`;
+    const ov = M.overlay({ html: html(), css, maxWidth: 480, guard: 300, tilpass: true });
+    ov.host.setAttribute('data-tilpass', '');
+    const draw = () => { const n = ov.root.querySelector('#sdn'), t = ov.root.querySelector('#sdt'), nv = n ? n.value : '', tv = t ? t.value : ''; M.morph(ov.body, html()); const n2 = ov.root.querySelector('#sdn'), t2 = ov.root.querySelector('#sdt'); if (n2) n2.value = nv; if (t2) t2.value = tv; };
+    const lagre = async () => { busy = true; draw(); try { await K.lagre(L); } catch (e) { M.toast(kiT('Kunne ikke lagre i Homey-tillegg', 'Could not save to the Homey add-on')); } busy = false; if (ov.host.isConnected) draw(); };
+    ov.root.addEventListener('click', (e) => {
+      const el = e.target.closest && e.target.closest('[data-a]');
+      if (!el) return;
+      M.haptic('light');
+      const a = el.dataset.a;
+      if (a === 'done') return ov.close();
+      if (a === 'hver') { hver = Number(el.dataset.v) || 7; return draw(); }
+      if (a === 'del') { L.splice(Number(el.dataset.i), 1); return lagre(); }
+      if (a === 'add') {
+        const n = ov.root.querySelector('#sdn'), t = ov.root.querySelector('#sdt');
+        const navn = String(n.value || '').trim(), dato = String(t.value || '');
+        if (!navn) return M.toast(kiT('Skriv inn et navn', 'Enter a name'));
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dato)) return M.toast(kiT('Velg en hentedag', 'Pick a collection day'));
+        L.push({ navn, dato, hver }); n.value = ''; t.value = '';
+        return lagre();
+      }
+    });
+    return ov;
+  };
+  const kanDager = () => !!(window.kiHomeySoppel && window.kiHomeySoppel.har());
   const TAP_MODES = ['std', 'popup', 'hash', 'path', 'url', 'more', 'service', 'none'];
   class Soppel extends M.Card {
     static get cardName() { return 'Hjem · søppel'; }
@@ -136,11 +199,12 @@
           <div class="nw"><span class="n num" data-key="n${n == null ? 'x' : n}">${n == null ? '–' : n}</span></div>
           <div class="tx">
             <div class="l1">${esc(label)}</div>
-            ${type ? `<div class="l2">${esc(type)}</div>` : !st ? `<button class="pick press" data-act="customize">${M.icon('mdi:plus', 18)}Velg entitet</button>` : ''}
+            ${type ? `<div class="l2">${esc(type)}</div>` : !st ? (kanDager() ? `<button class="pick press" data-act="dager">${M.icon('mdi:plus', 18)}Legg inn tømmedager</button>` : `<button class="pick press" data-act="customize">${M.icon('mdi:plus', 18)}Velg entitet</button>`) : ''}
           </div>
         </section>`;
     }
     onAction(name, el, ev) {
+      if (name === 'dager') return M.soppelDager();
       if (name === 'open') return M.hjemTrashRun(this, M.hjemTrashAct(this.config, 'tap_action'), this._sensor(), this.hass);
       return super.onAction(name, el, ev);
     }

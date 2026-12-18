@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="color-scheme" content="dark">
-<title>KI MSH Homey</title>
+<title>Skjold Heim</title>
 <link rel="preload" href="demo/ki/fonts/sg-400.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="demo/ki/fonts/sg-500.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="demo/ki/fonts/sg-600.woff2" as="font" type="font/woff2" crossorigin>
 <style>/* Fiks 70.27: fonten ligger i appen (ingen bytte fra systemfont når Google-fonten kommer) */@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:300;font-display:block;src:url(demo/ki/fonts/sg-300.woff2) format('woff2')}@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:400;font-display:block;src:url(demo/ki/fonts/sg-400.woff2) format('woff2')}@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:500;font-display:block;src:url(demo/ki/fonts/sg-500.woff2) format('woff2')}@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:600;font-display:block;src:url(demo/ki/fonts/sg-600.woff2) format('woff2')}@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:700;font-display:block;src:url(demo/ki/fonts/sg-700.woff2) format('woff2')}</style>
 <link rel="stylesheet" href="vendor/mdi/css/materialdesignicons.min.css">
@@ -199,7 +199,7 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
     const s = STEPS[st.step]; let h = '';
     if (s === 'welcome') {
       // Fiks 70.28: renere velkomst – med lagrede Homeyer: lite hode, lista scroller alene, handlinger samlet nederst. Språket følger
-      // telefonens språk for appen (iOS: Innstillinger → KI MSH Homey → Språk), ikke en egen velger her.
+      // telefonens språk for appen (iOS: Innstillinger → Heim → Språk), ikke en egen velger her.
       const known = H.homeys(), cur = (H.savedAuth() || {}).homeyId, hasClient = !!H.cloudClient(), inn = H.cloudLoggedIn();
       const err = st.err ? '<div class="err"><i class="mdi mdi-alert-circle-outline"></i>' + esc(st.err) + '</div>' : '';
       const links = '<div class="links"><button data-a="next">' + T('IP-adresse og API-nøkkel', 'IP address and API key') + '</button>' +

@@ -363,6 +363,14 @@ ok(live.current().states['weather.home'] && fc && fc.forecast.length === 30, 'we
   ok(g && g[0].title === 'Kategorier' && g[0].items.some((x) => x.name === 'Oppvarming' && x.children.some((c) => c.name === 'Panelovner')) && g[1].title === 'Kurser' && g[1].items.map((x) => x.fuse).join(',') === 'K3,K4,K5', 'Kurser-treet: Kategorier (Oppvarming → Panelovner …) + Kurser K3/K4/K5', g);
   const KB = S['sensor.ki_energi_forbruk_i_dag'] ? 'sensor.ki_energi_forbruk' : 'sensor.ki_forbruk_hus';
   ok(S[KB + '_i_dag'] && S[KB + '_maned'] && S[KB + '_maned'].state === '612.4' && S[KB + '_aar'].state === '9120', 'Forbruk måned/år fra hovedmåleren (søsken til Forbruk i dag)', [KB, S[KB + '_maned'], S[KB + '_aar']]);
+  ok(S['input_boolean.ki_hjemkomst_aktiv'] && S['input_boolean.ki_hjemkomst_aktiv'].state === 'off' && S['input_boolean.ki_ferie'] && S['input_boolean.ki_ferie'].state === 'off' && S['binary_sensor.ki_alle_borte'] && S['binary_sensor.ki_alle_borte'].state === 'off', 'Klima-modusene fra KI Energi (/hus): Hjemkomst, Ferie og Alle borte', [S['input_boolean.ki_hjemkomst_aktiv'], S['input_boolean.ki_ferie']]);
+  // Fiks 70.64: Norgespris-sensorene og regningsboka (døgn, uke, måned, år)
+  const RB = S['sensor.ki_stromregning'], ra = (RB && RB.attributes) || {};
+  ok(S['sensor.norgespris_besparelse_dag'] && S['sensor.norgespris_besparelse_dag'].state === '31.1' && S['sensor.norgespris_besparelse_maned'].state === '539' && S['sensor.norgespris_besparelse_ar'].state === '8000'
+    && S['sensor.strommaler_strommaler_powercalc_monthly_energy_cost_2'].state === '1163.6' && S['sensor.strommaler_strommaler_powercalc_monthly_energy_cost_3'].state === '624.6', 'Norgespris: spart i dag/måned/år + kostnad med spot og Norgespris', S['sensor.norgespris_besparelse_dag']);
+  ok(Number(S['sensor.norgespris_besparelse_uke'].state) >= 31.1, 'Norgespris: spart denne uken = døgnene fra mandag + i dag', S['sensor.norgespris_besparelse_uke'].state);
+  ok(ra.integrasjon === 'ki_enhetsforbruk' && ra.type === 'regning' && ra.dager.length === 4 && ra.i_dag === 67.1 && Math.abs(ra.poster_i_dag.kostnad + ra.poster_i_dag.nettleie + ra.poster_i_dag.avgifter - 67.1) < 0.05
+    && ra.maneder.length === 12 && ra.maneder[10].sum === 1860 && ra.i_ar === 17300, 'Regningsboka: døgn med poster (sum = ført), måneder og år', ra.poster_i_dag);
   const pr = await hass.callWS({ type: 'energy/get_prefs' });
   const gi = pr.energy_sources[0] && pr.energy_sources[0].flow_from[0].stat_energy_from;
   ok(pr.energy_sources[0].type === 'grid' && gi && /^sensor\.strommaler_energy/.test(gi) && pr.device_consumption.some((x) => /^sensor\.kaffetrakter_energy/.test(x.stat_consumption)), 'energy/get_prefs: strømnett = hovedmåleren, enhetsforbruk = enhetene med måler', pr);
@@ -559,7 +567,7 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   const sene = await page.evaluate(() => ({ pops: window.__kiPops || [], vaerEl: !![...document.querySelectorAll('#dash > *')].find((el) => el.config && el.config.hash === '#vaer') }));
   ok(sene.pops.includes('#vaer') && sene.pops.includes('#kalender') && sene.vaerEl, 'Vær- og Kalender-popupen legges til når yr.no og Homey-tillegg svarer etter oppstart', sene.pops);
   { const mer = await page.evaluate(() => { const N = window.MSH.navNorm({}); return [...N.bar, ...N.more]; });
-    ok(mer.includes('vaer') && mer.includes('kalender'), 'Vær og Kalender finnes i navbaren/«Mer» når popupene er laget (Fiks 70.47)', mer); }
+    ok(!['vaer', 'kalender', 'ruter', 'kart', 'gjoremal'].some((x) => mer.includes(x)) && mer.includes('strom'), 'Homey: Vær, Kalender, Ruter, Kart og Gjøremål står ikke i navbaren/«Mer» (Fiks 70.65)', mer); }
   { // Fiks 70.48: oppsummeringen teller Sonarr-episoden som kommer i dag, og henter iCal straks kalenderne dukker opp
     const chips = () => page.evaluate(() => { const o = []; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.matches && e.matches('[data-act="chip"]')) o.push(e.textContent.trim()); if (e.shadowRoot) walk(e.shadowRoot); }); }; walk(document); return o.join(' | '); });
     let tx = ''; for (let i = 0; i < 20 && !/1 hendelse\b/.test(tx); i++) { await page.waitForTimeout(500); tx = await chips(); }
@@ -613,6 +621,39 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
       const ktx = await deep();
       ok(/Oppvarming/.test(ktx) && /Hvitvarer/.test(ktx) && /K3/.test(ktx) && !/Venter på sensordata/.test(ktx), 'Strøm → Kurser: kategorier og kurser fra Homey-tillegg (ikke HA-oppsettet)', ktx.match(/.{0,60}Oppvarming.{0,80}/));
       await page.screenshot({ path: join(root, 'docs', 'homey-strom-kurser.png') });
+      // Fiks 70.64: Hjem-fanene starter på Hjem når appen åpnes på nytt (borte ≥ 30 s), ikke på sist valgte etasje
+      {
+        const ft = await page.evaluate(async () => {
+          let c = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-hjem-faner-card') c = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document);
+          if (!c || !c._TV || c._TV.length < 2) return null;
+          const hjem = c._curTab(c._TV).id; c._pickTab(c._TV.findIndex((t) => t.id !== hjem)); const valgt = c._curTab(c._TV).id;
+          c._hidAt = Date.now() - 5000; c._onVis({ type: 'visibilitychange' }); const kort = c._curTab(c._TV).id;
+          c._hidAt = Date.now() - 60000; c._onVis({ type: 'visibilitychange' }); return { hjem, valgt, kort, lang: c._curTab(c._TV).id, ls: Object.keys(localStorage).filter((k) => /^msh-hjem-tab-/.test(k)).length };
+        });
+        ok(ft && ft.valgt !== ft.hjem && ft.kort === ft.valgt && ft.lang === ft.hjem && ft.ls === 0, 'Hjem-fanene: kort tur ut beholder fanen, appen åpnet på nytt → Hjem (ikke lagret mellom oppstarter)', ft);
+      }
+      // Fiks 70.65: nettleietrinnet i toppkortet fra KI Energi (trinn + margin), ikke statistikk-anslaget
+      {
+        const tr = await page.evaluate(() => { let c = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-strom-card') c = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document); const t = c && c.shadowRoot.querySelector('.ht.trinn'); return t ? t.textContent.replace(/\s+/g, ' ').trim() : null; });
+        ok(tr && /Trinn 5–10 kW/.test(tr) && /2,6 kW til neste/.test(tr), 'Strøm: nettleietrinnet og margin til neste fra KI Energi', tr);
+      }
+      // Fiks 70.64: Norgespris og Strømregning får tallene fra Homey-tillegg (døgn/måned med spot og Norgespris) + KI Energi
+      const segK = (key, v) => page.evaluate(([key, v]) => { let hit = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (!hit && e.getAttribute && e.getAttribute('data-seg-key') === key && e.getAttribute('data-v') === v) hit = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document); if (hit) hit.click(); return !!hit; }, [key, v]);
+      await page.evaluate(() => { location.hash = '#norgespris'; }); await page.waitForTimeout(1500);
+      const nt = await deep();
+      ok(/Spart med Norgespris · denne måneden/.test(nt) && /539/.test(nt) && !/Mangler forbruk eller spotpris/.test(nt), 'Strøm → Norgespris: spart denne måneden fra Homey-tillegg (spot − Norgespris)', nt.match(/.{0,30}Norgespris · .{0,120}/));
+      if (process.env.STROM_SHOTS) await page.screenshot({ path: join(root, 'docs', 'homey-strom-norgespris.png') });
+      await page.evaluate(() => { location.hash = '#stromregning'; }); await page.waitForTimeout(1500);
+      const seg = await page.evaluate(() => { const o = []; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.getAttribute && e.getAttribute('data-seg-key')) o.push(e.getAttribute('data-seg-key') + '=' + e.getAttribute('data-v')); if (e.shadowRoot) w(e.shadowRoot); }); w(document); return o; });
+      const bk = seg.find((x) => /=Dag$/.test(x));
+      ok(bk && await segK(bk.split('=')[0], 'Dag'), 'Strømregning → Dag kan velges', seg); await page.waitForTimeout(900);
+      const rt = await deep();
+      ok(/Strømregning · i dag/.test(rt) && /67/.test(rt) && /Så langt i dag/.test(rt) && !/estimat/.test(rt.match(/Strømregning · i dag.{0,40}/)[0]), 'Strømregning → Dag: dagens regning fra Homey-tillegg, fordelt på strøm/nettleie/avgifter', rt.match(/Strømregning · i dag.{0,200}/));
+      if (process.env.STROM_SHOTS) await page.screenshot({ path: join(root, 'docs', 'homey-strom-regning.png') });
+      await page.evaluate(() => { location.hash = '#klima'; }); await page.waitForTimeout(1500);
+      const md = await page.evaluate(() => { const o = []; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.classList && e.classList.contains('mode')) o.push(e.textContent.trim()); if (e.shadowRoot) w(e.shadowRoot); }); w(document); return o; });
+      ok(['Borte', 'Alle borte', 'Hjemkomst', 'Ferie'].every((x) => md.includes(x)), 'Klima: modusknappene Borte, Alle borte, Hjemkomst og Ferie fra KI Energi', md);
+      if (process.env.STROM_SHOTS) await page.screenshot({ path: join(root, 'docs', 'homey-klima-modus.png') });
       await page.evaluate(() => { history.replaceState(null, '', location.pathname); window.dispatchEvent(new HashChangeEvent('hashchange')); }); await page.waitForTimeout(600);
     }
     await page.evaluate(() => { location.hash = '#kalender'; }); await page.waitForTimeout(1500);
@@ -766,8 +807,20 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
       return { sc: sc.map((id) => [id, (H.entities[id] || {}).area_id, S[id].attributes.icon]), vac: v && v.entity_id, rooms: v && v.attributes.rooms, on: on && on.state, off: off && off.state };
     });
     ok(r.sc.length === 2 && r.sc.every(([, a]) => a === 'stue') && r.sc.some(([, , i]) => i === 'mdi:television'), 'Homey Moods → scene.* i rommet (romscener med ikon etter navn)', r.sc);
-    ok(Array.isArray(r.rooms) && r.rooms.length === 3 && r.rooms[0].name === 'trappegang', 'støvsugeren får rommene fra appens rengjør rom-kort', r.rooms);
+    ok(Array.isArray(r.rooms) && r.rooms.length === 3 && r.rooms[0].name === 'Trappegang' && r.rooms[1].name === 'Cybele soverom', 'støvsugeren får rommene fra appens rengjør rom-kort (stor forbokstav)', r.rooms);
     ok(r.on && !isNaN(Date.parse(r.on)) && r.off && !isNaN(Date.parse(r.off)), 'Utelys: neste tenning/slukking fra appens prognose (GET /status)', r);
+    // Fiks 70.66: tømmedager legges inn i appen og lagres i Homey-tillegg
+    puts.length = 0;
+    const sd = await page.evaluate(async () => {
+      const K = window.kiHomeySoppel; if (!K) return null;
+      const ov = window.MSH.soppelDager(); const txt = ov && ov.root ? ov.root.textContent : '';
+      await K.lagre([{ navn: 'Restavfall', dato: '2026-12-21', hver: 7 }]);
+      if (ov) ov.close();
+      return { har: K.har(), liste: K.liste(), tittel: /Tilpass søppeltømming|Customize bin collection/.test(txt), felt: !!(ov && ov.root.querySelector('#sdt')) };
+    });
+    await page.waitForTimeout(200);
+    ok(sd && sd.har && Array.isArray(sd.liste) && sd.tittel && sd.felt, 'Søppel: arket for tømmedager åpnes (navn, hentedag, intervall)', sd);
+    ok(puts.some((x) => /no\.kristo\.nattmodus\/config/.test(x.p) && JSON.stringify(x.b || x.body || '').includes('Restavfall')), 'Søppel: tømmedagene lagres i Homey-tillegg (POST /config { soppel })', puts.map((x) => x.p));
     puts.length = 0;
     await page.evaluate((vac) => window.__H.callService('vacuum', 'send_command', { entity_id: vac, command: 'app_segment_clean', params: ['17', '18'] }), r.vac);
     await page.evaluate((id) => window.__H.callService('scene', 'turn_on', { entity_id: id }), r.sc[0][0]);
