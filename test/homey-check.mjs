@@ -632,6 +632,35 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   }
   { const v = await page.evaluate(() => { const a = window.MSH.vanAuto(window.__H, {}); return { zones: a.zones, ctrl: a.os_controller }; });
     ok(v.zones.filter((z) => /_station_status$/.test(z)).length === 2 && !v.zones.some((z) => /opensprinkler/.test(z)) && /_controller_enabled$/.test(v.ctrl || ''), 'Vanning: sonene fra OpenSprinkler-appen, kontrolleren som kontroller', v); }
+  // Fiks 70.62: Klima på Homey – innstillingene, sonenes W/temperatur, siste 12 timer, forventet effekt, sparing, tilstedeværelse
+  {
+    const kcard = (fn, arg) => page.evaluate(([src, arg]) => { let c = null; const w = (r) => r.querySelectorAll('*').forEach((e) => { if (e.localName === 'msh-klima-card') c = e; if (e.shadowRoot) w(e.shadowRoot); }); w(document); return c ? (new Function('c', 'arg', src))(c, arg) : null; }, [fn, arg]);
+    const ktxt = () => kcard('return c.shadowRoot.textContent.replace(/\\s+/g, " ")');
+    await page.evaluate(() => { location.hash = '#klima'; }); await page.waitForTimeout(1500);
+    const S = await page.evaluate(() => window.__H.states);
+    const la = S['sensor.ki_laster'].attributes.laster;
+    ok(la[0].entiteter.includes('climate.varmekabel') && la[0].entiteter.includes('sensor.kaffetrakter_power') && la[1].entiteter.some((e) => e.startsWith('climate.')), 'sonene har entitetene sine (termostat, effektmåler)', la.map((l) => l.entiteter));
+    ok(S['sensor.ki_uregulert_effekt'].state === '1200' && S['sensor.ki_styrt_effekt'].state === '640' && S['sensor.ki_prognose'].attributes.om_15_min_kw === 2.54 && S['sensor.ki_prognose'].attributes.om_60_min_kw === 2.8, 'uregulert/styrt effekt (W) og forventet effekt', S['sensor.ki_prognose'] && S['sensor.ki_prognose'].attributes);
+    ok(S['sensor.ki_sparing'].attributes.total_kr_maned === 84.5 && S['sensor.ki_besparelse'].attributes.trinn_diff_kr === 165 && S['sensor.ki_prognoselaering'].state === 'aktiv', 'sparing, neste trinn og prognoselæring');
+    ok(S['sensor.ki_tilstedevaerelse'].state === 'hjemme' && S['sensor.ki_energi_status'].attributes.gardiner === false, 'tilstedeværelse fra husmotoren, gardiner av');
+    const hk = S['sensor.ki_hanklevarmer'].attributes;
+    ok(hk.effekt_nominell_w === 100 && hk.spart_kr_ar === Math.round(0.1 * 19 * 365 * 1.9) && hk.spart_kr_maned > 0, 'håndklevarmer: spart mot hele døgnet, priset med totalprisen', hk);
+    for (let i = 0; i < 40 && !(await page.evaluate(() => window.__H.states['sensor.ki_nettleie'])); i++) await page.waitForTimeout(250);
+    const t12 = await page.evaluate(() => (window.__H.states['sensor.ki_nettleie'] || { attributes: {} }).attributes.timer_siste_12);
+    ok(Array.isArray(t12) && t12.length >= 6 && t12.every((x) => x.kvalitet === 'malt' && x.kwh >= 0), 'siste 12 timer: kWh per time fra strømmålerens Insights', t12 && t12.length);
+    const OUT = {};
+    for (const tab of ['oversikt', 'soner', 'energi', 'vann', 'avansert']) { await kcard('c._selectTab ? c._selectTab(arg) : c.selectTab(arg)', tab); await page.waitForTimeout(900); OUT[tab] = await ktxt(); if (process.env.KLIMA_SHOTS) await page.screenshot({ path: join(root, 'docs', 'homey-klima-' + tab + '.png'), fullPage: false }); }
+    ok(!/finnes ikke/.test(Object.values(OUT).join(' ')), 'Klima: ingen «finnes ikke»-rader', (Object.values(OUT).join(' ').match(/.{0,60}finnes ikke.{0,40}/) || [])[0]);
+    ok(/Absolutt timegrense|timegrense/i.test(OUT.avansert + OUT.oversikt + OUT.energi), 'Klima: grensene (innstillingene) vises', OUT.avansert.slice(0, 300));
+    ok(/84|85/.test(OUT.energi) && /165/.test(OUT.energi) && !/unngåtte topper/.test(OUT.energi), 'Energi: sparing og neste trinn, ingen tomme tellere', (OUT.energi.match(/.{0,80}Månedens.{0,200}/) || [])[0]);
+    ok(/2,5/.test(OUT.oversikt) && /2,8/.test(OUT.oversikt), 'Oversikt: forventet effekt', (OUT.oversikt.match(/.{0,40}Forventet effekt.{0,160}/) || [])[0]);
+    await kcard('c._selectTab ? c._selectTab(arg) : c.selectTab(arg)', 'soner'); await page.waitForTimeout(500);
+    await kcard('const b = c.shadowRoot.querySelector(\'[data-act="k-zone"][data-key="bad"]\'); if (b) b.click(); return !!b'); await page.waitForTimeout(900);
+    const zt = await ktxt();
+    ok(/\d,\d°\s*rom/.test(zt) && /24,0°\s*settpunkt/.test(zt) && /\d\s*W nå/.test(zt), 'Soner → Bad: W nå, rom og settpunkt', (zt.match(/.{0,30}W nå.{0,80}/) || [])[0]);
+    if (process.env.KLIMA_SHOTS) { await page.screenshot({ path: join(root, 'docs', 'homey-klima-sone.png') }); console.log(JSON.stringify(OUT, null, 1).slice(0, 6000)); }
+    await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search); window.dispatchEvent(new Event('location-changed')); }); await page.waitForTimeout(600);
+  }
   // Fiks 70.61: «Vann og sprinkler» – Forbruk-fanen viser hvor vannet gikk (fra Homey-tillegg)
   {
     const deep = () => page.evaluate(() => { let t = ''; const walk = (r) => { r.querySelectorAll('*').forEach((e) => { if (e.shadowRoot) walk(e.shadowRoot); }); t += ' ' + (r.textContent || ''); }; walk(document); return t; });
