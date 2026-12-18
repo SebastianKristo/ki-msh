@@ -201,6 +201,8 @@ export const API = {
   },
   // Fiks 70.69 · Homey-tillegg 1.7.0: UniFi Protect-hendelser, miniatyrbilder og klipp
   'app/no.kristo.nattmodus/protect/hendelser': () => ({ kamera: { id: 'pc1', navn: 'Veranda' }, hendelser: [
+    { id: 'evface001', type: 'person', ansikt: true, navn: ['Ada & Bo', '<Kim>'], start: Date.now() - 60000, miniatyr: true },
+    { id: 'evface002', type: 'person', ansikt: true, navn: [], start: Date.now() - 120000, miniatyr: true },
     { id: 'evperson01', kamera: 'pc1', type: 'person', typer: ['person'], start: Date.now() - 20 * 60000, slutt: Date.now() - 20 * 60000 + 14000, score: 91, miniatyr: true },
     { id: 'evmotion02', kamera: 'pc1', type: 'motion', typer: [], start: Date.now() - 95 * 60000, slutt: Date.now() - 95 * 60000 + 8000, score: 55, miniatyr: true }] }),
   'app/no.kristo.nattmodus/protect/miniatyr': () => ({ id: 'x', bilde: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' }),

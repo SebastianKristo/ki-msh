@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.32 · Kamera i fullskjerm og navn fra UniFi Protect
+
+- Kameravisningen har flytende kontroller og viser hendelsene ved siden av bildet på iPad og under bildet på stående iPhone.
+- Med Hustillegg 1.7.2 vises navn som UniFi Protect sender med hendelsen. Ansikter uten navn vises som «Ukjent ansikt». Vanlig persondeteksjon vises fortsatt som «Person».
+
 ## 1.13.31 · Klipp og miniatyrbilder fra UniFi Protect, Norgespris rettet
 
 - **UniFi Protect (Homey):** kamera i fullskjerm viser hendelsene rett fra Protect – type (person, bil, dyr, pakke, ringeklokke, bevegelse), varighet, treffprosent og miniatyrbilde. Trykk på en hendelse spiller klippet; «Direkte» går tilbake til kameraet. Krever Homey-tillegg 1.7.0 og en lokal Protect-bruker lagt inn i innstillingene der (passordet blir på Homey). Virker også borte fra hjemmet (Fiks 70.69).
