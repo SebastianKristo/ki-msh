@@ -2,7 +2,7 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
-## Neste
+## 1.13.25 · Fjerntilgang hvor som helst
 - **Homey · fjerntilgang hvor som helst:** adressen velges ikke lenger bare ved oppstart. Går du hjemmefra med appen åpen, byttes det til skyen (`https://<homeyId>.connect.athom.com`) ved første nettverksfeil – handlingen (f.eks. armering av alarmen) gjentas der – og også når sanntidskoblingen faller, appen kommer fram igjen eller nettet bytter (wifi ↔ mobil). Hjemme igjen → tilbake til den lokale adressen. Sanntidskoblingen og bilde-URL-ene følger med.
 
 ## 1.13.24 · Ajax Security som alarm
