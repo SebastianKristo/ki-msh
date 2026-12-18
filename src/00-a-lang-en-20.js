@@ -109,4 +109,13 @@ window.MSH && window.MSH.i18n && window.MSH.i18n.add({
   'Hver 4. uke': 'Every 4 weeks',
   'Legg inn tømmedager': 'Enter collection days',
   'Velg en dag søppelet hentes (f.eks. neste hentedag) og hvor ofte. Appen regner ut resten.': 'Pick a day the bins are collected (e.g. the next one) and how often. The app works out the rest.',
+  'Dra opp for å låse opp': 'Drag up to unlock',
+  'Dra ned eller trykk for å låse': 'Drag down or tap to lock',
+  'Ett kamera': 'One camera',
+  '2 kolonner': '2 columns',
+  '3 kolonner': '3 columns',
+  'Alle kameraer': 'All cameras',
+  'Hendelser siste døgn': 'Events in the last 24 hours',
+  'Henter hendelser …': 'Loading events …',
+  'Direkte · opptak': 'Live · recording',
 });

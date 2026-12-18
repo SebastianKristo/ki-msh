@@ -197,6 +197,8 @@
     return ord;
   };
   const autoLight = (hass, id) => sameDevice(hass, id, 'light')[0] || sameDevice(hass, id, 'switch').find((x) => /flood|light|lys|spot|lamp/i.test(x)) || null;
+  // Status-LED på kameraet (UniFi Protect: switch.<kamera>_status_light_on / light.<kamera>_led) – Fiks 70.68
+  const autoLed = (hass, id) => [...sameDevice(hass, id, 'switch'), ...sameDevice(hass, id, 'light')].find((x) => /status_light|statuslys|indicator|indikator|(^|_)led(_|$)/i.test(x)) || null;
   const autoSiren = (hass, id) => sameDevice(hass, id, 'siren')[0] || sameDevice(hass, id, 'switch').find((x) => /siren|sirene|alarm/i.test(x)) || null;
   const EVK = [[/person|people/, 'person', 'Person'], [/vehicle|car|bil\b|kjoretoy|kjøretøy/, 'directions_car', 'Bil'], [/animal|pet|dog|cat|dyr|hund|katt/, 'pets', 'Dyr'], [/package|pakke/, 'package_2', 'Pakke'], [/doorbell|ring/, 'notifications', 'Ringeklokke'], [/motion|occupancy|bevegelse/, 'directions_walk', 'Bevegelse'], [/sound|audio|lyd/, 'graphic_eq', 'Lyd']];
   const evKind = (id, s) => {
@@ -597,47 +599,165 @@
         if (k !== layoutOf(this.config)) this._save({ layout: k }); // visningsvalget er config
       });
     }
-    // Fullskjerm/utvidet visning: portalert, ha-camera-stream når tilgjengelig, ellers stillbilde hvert 2. s.
-    _full(id) {
-      const h = this.hass, cfg = this.config, s = h.states[id];
-      if (!s) return;
-      const html = `<div class="fh"><span class="fn ell">${esc(camName(h, cfg, id))}</span><span class="fm">${esc(camModel(h, id))}</span><button class="x" data-x="close" title="Lukk">${M.icon('close', 22)}</button></div>
-        <div class="fv" data-ki-island><span class="fph">${M.icon(camIcon(h, cfg, id), 40)}</span></div>
-        <div class="fa"><button data-x="snap">${M.icon('photo_camera', 20)}Bilde</button><button data-x="more">${M.icon('open_in_new', 20)}Mer info</button></div>`;
-      const css = `.sh{padding:14px!important;background:var(--ki-bg, var(--gray000,#232323))!important}
-        .fh{display:flex;align-items:center;gap:10px;padding:0 2px 12px}
-        .fn{flex:1;min-width:0;font-size:18px;font-weight:600} .fm{font-size:12px;color:var(--ki-text-mid, var(--gray700,#979797))}
-        .x{width:44px;height:44px;border-radius:22px;background:var(--ki-surface-2, var(--gray300,#404040));display:grid;place-items:center;flex:none}
-        .fv{position:relative;width:100%;aspect-ratio:16/9;border-radius:22px;overflow:hidden;background:var(--gray200,#3a3a3a);color:#fafafa;display:grid;place-items:center} /* ki-hex-ok: kamerabilde/plassholder (mørk øy) */
-        .fv img,.fv ha-camera-stream{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
-        .fph{color:var(--gray600,#7f7f7f)} /* ki-hex-ok: kamerabilde/plassholder (mørk øy) */
-        .fa{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:12px}
-        .fa button{height:52px;border-radius:26px;background:var(--ki-surface, var(--gray200,#3a3a3a));display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500}`;
+    // Fiks 70.68 · Fullskjerm: portalert visning over hele dashbordflaten. Ett kamera (sveip/velg kamera) eller rutenett
+    // (2 / 3 kolonner / liste), handlinger (bilde, privat, LED, lys, sirene, snakk) og hendelsene siste døgn for kameraet
+    // (binærsensorene på enheten + historikken deres, hentet bare mens visningen er åpen og mellomlagret i 5 min).
+    _full(id0) {
+      const cfg = this.config;
+      if (!this.hass.states[id0]) return;
+      const lsG = () => { try { return localStorage.getItem('ki-kam-fs') || 'one'; } catch (e) { return 'one'; } };
+      const GR = [['one', 'mdi:rectangle-outline', 'Ett kamera'], ['g2', 'mdi:view-grid-outline', '2 kolonner'], ['g3', 'mdi:view-module-outline', '3 kolonner'], ['g1', 'mdi:view-agenda-outline', 'Liste']];
+      const st = { cur: id0, grid: 'one', tick: Date.now() };
+      const ids = () => { const L = [...(this._cams ? this._cams.keys() : [])].filter((x) => this.hass.states[x]); if (!L.includes(st.cur)) L.unshift(st.cur); return L; };
+      const camOf = (id) => (this._cams && this._cams.get(id)) || { id };
+      const isPriv = (id) => { const c = camOf(id), s = this.hass.states[id]; return !!((c.privacy && M.isOn(this.hass.states[c.privacy])) || (s && s.attributes.privat)); };
+      const src = (id) => camImg(this.hass, id, st.tick);
+      const view = (id, big) => {
+        const h = this.hass, s = h.states[id], off = !s || M.unavailable(s), pv = isPriv(id), u = !off && !pv ? src(id) : '';
+        return `<div class="fxv ${big ? 'big' : ''}" data-cam="${esc(id)}" data-key="v-${esc(id)}" ${big ? '' : 'data-x="pick"'}>
+          <span class="fxp">${M.icon(pv ? 'mdi:eye-off' : off ? 'mdi:video-off' : camIcon(h, cfg, id), big ? 44 : 30)}${pv ? '<b>Privat</b>' : off ? '<b>Utilgjengelig</b>' : ''}</span>
+          ${u ? `<img class="fxi" data-key="i-${esc(id)}" src="${esc(u)}" alt="" draggable="false">` : ''}
+          ${big ? '' : `<span class="fxl ell" data-noi18n>${esc(camName(h, cfg, id))}</span>`}
+          ${!off && !pv && s.state === 'recording' ? '<span class="fxr"><i></i>Opptak</span>' : ''}</div>`;
+      };
+      const evOf = (id) => {
+        const base = this._events(camOf(id)), hi = (this._fsHist && this._fsHist[id] && this._fsHist[id].list) || [];
+        const out = base.slice();
+        // Homey (UniFi Protect-appen): siste bevegelse / smartdeteksjon som tidsstempel på kameraet
+        const ca = (this.hass.states[id] || {}).attributes || {}, since = Date.now() - 86400000;
+        [[ca.siste_smartdeteksjon, 'mdi:account-search', kiT('Smartdeteksjon', 'Smart detection'), ca.smart_score], [ca.siste_bevegelse, 'directions_walk', kiT('Bevegelse', 'Motion'), ca.bevegelse_score], [ca.siste_ringing, 'notifications', kiT('Ringeklokke', 'Doorbell'), null]].forEach(([v, icon, label, sc]) => {
+          const ts = typeof v === 'number' ? v : v ? Date.parse(v) : NaN;
+          if (ts && ts >= since && !out.some((o) => Math.abs(o.ts - ts) < 45000)) out.push({ icon, label: label + (sc ? ` · ${Math.round(sc)} %` : ''), id: id + ':' + icon, cam: id, ts, now: false });
+        });
+        hi.forEach((e) => { if (!out.some((o) => o.label === e.label && Math.abs(o.ts - e.ts) < 45000)) out.push(e); });
+        return out.sort((a, b) => b.ts - a.ts).slice(0, 60);
+      };
+      const dayTxt = (ts) => { const d = new Date(ts), n = new Date(); return d.toDateString() === n.toDateString() ? '' : kiT('i går', 'yesterday') + ' '; };
+      const html = () => {
+        const h = this.hass, L = ids(), id = st.cur, s = h.states[id], one = st.grid === 'one', cc = ccfg(cfg, id), cam = camOf(id);
+        const light = cc.light || autoLight(h, id), siren = cc.siren || autoSiren(h, id), talk = cc.talk || null, priv = cam.privacy || null, led = cc.led || autoLed(h, id);
+        const on = (e) => !!(e && M.isOn(h.states[e]));
+        const acts = [['snap', 'mdi:camera', 'Bilde', !M.unavailable(s) && !isPriv(id) ? id : null, null]];
+        if (priv) acts.push(['privacy', on(priv) ? 'mdi:eye-off' : 'mdi:eye', 'Privat', priv, on(priv) ? C.pink : null]);
+        if (led) acts.push(['led', on(led) ? 'mdi:led-on' : 'mdi:led-off', 'LED', led, on(led) ? C.blue : null]);
+        if (light) acts.push(['light', 'mdi:flashlight', 'Lys', light, on(light) ? C.yellow : null]);
+        if (siren) acts.push(['siren', 'mdi:bullhorn', 'Sirene', siren, on(siren) ? C.red : null]);
+        if (talk) acts.push(['talk', 'mdi:microphone', 'Snakk', talk, null]);
+        const ev = one ? evOf(id) : [];
+        const hl = this._fsHist && this._fsHist[id];
+        return `<div class="fx ${one ? 'one' : 'grid'}" data-ki-island>
+          <div class="fxt"><button class="fxb" data-x="close" title="Lukk" aria-label="Lukk">${M.icon('mdi:close', 22)}</button>
+            <span class="fxn"><b class="ell" ${one ? 'data-noi18n' : ''}>${one ? esc(camName(h, cfg, id)) : 'Alle kameraer'}</b><i class="ell">${one ? `${isPriv(id) ? 'Privat' : M.unavailable(s) ? 'Utilgjengelig' : s.state === 'recording' ? 'Direkte · opptak' : 'Direkte'}${camModel(h, id) ? ' · <span data-noi18n>' + esc(camModel(h, id)) + '</span>' : ''}` : `${L.length} ${L.length === 1 ? 'kamera' : 'kameraer'}`}</i></span>
+            <div class="fxg">${GR.map(([k, ic, t]) => `<button class="${st.grid === k ? 'on' : ''}" data-x="grid" data-v="${k}" title="${t}" aria-label="${t}">${M.icon(ic, 20)}</button>`).join('')}</div></div>
+          <div class="fxm">
+            <div class="fxs ${st.grid}" data-stage>${one ? view(id, true) : L.map((x) => view(x, false)).join('')}
+              ${one && L.length > 1 ? `<button class="fxa l" data-x="prev" aria-label="Forrige">${M.icon('mdi:chevron-left', 26)}</button><button class="fxa r" data-x="next" aria-label="Neste">${M.icon('mdi:chevron-right', 26)}</button>` : ''}</div>
+            ${one && L.length > 1 ? `<div class="fxc">${L.map((x) => `<button class="${x === id ? 'on' : ''}" data-x="cam" data-v="${esc(x)}" data-key="c-${esc(x)}" data-noi18n>${esc(camName(h, cfg, x))}</button>`).join('')}</div>` : ''}
+            ${one ? `<div class="fxk" style="grid-template-columns:repeat(${acts.length},minmax(0,1fr))">${acts.map(([k, ic, l, ent, col]) => `<button class="press" data-x="act" data-k="${k}" data-v="${esc(ent || '')}" ${ent ? '' : 'disabled'}>${M.icon(ic, 24, col ? 'color:' + col : '')}<span>${l}</span></button>`).join('')}</div>` : ''}
+          </div>
+          ${one ? `<div class="fxe"><span class="fxh">Hendelser siste døgn</span>
+            ${ev.length ? ev.map((e) => `<div class="fxer" data-key="e-${esc(e.id)}-${e.ts}"><span class="fxei">${M.icon(e.icon, 20)}</span><span class="fxel ell">${esc(e.label)}</span><span class="fxet">${e.now ? 'nå' : dayTxt(e.ts) + hhmm(e.ts)}</span></div>`).join('') : `<div class="fxno">${hl && hl.busy ? 'Henter hendelser …' : 'Ingen hendelser siste døgn'}</div>`}</div>` : ''}
+        </div>`;
+      };
+      const css = `.bg{background:#0b0b0b!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok: kameravisning (mørk øy) */
+        .sh{left:var(--ki-rail-x,0px)!important;right:0!important;top:0!important;bottom:0!important;width:auto!important;max-width:none!important;max-height:none!important;height:auto!important;margin:0!important;padding:0!important;border-radius:0!important;background:#0b0b0b!important;box-shadow:none!important;transform:none!important;overflow:hidden!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important} /* ki-hex-ok */
+        .body{height:100%;display:block!important}
+        .fx{height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;color:#fafafa;padding:calc(env(safe-area-inset-top, 0px) + 10px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px)} /* ki-hex-ok */
+        .fxt{display:flex;align-items:center;gap:10px;flex:none}
+        .fxb{width:44px;height:44px;border-radius:22px;border:0;background:rgb(255 255 255/.12);color:inherit;display:grid;place-items:center;flex:none;cursor:pointer}
+        .fxn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+        .fxn b{font-size:17px;font-weight:600} .fxn i{font-style:normal;font-size:12px;color:rgb(255 255 255/.6)}
+        .ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .fxg{display:flex;gap:2px;padding:3px;border-radius:22px;background:rgb(255 255 255/.1);flex:none}
+        .fxg button{width:38px;height:38px;border-radius:19px;border:0;background:none;color:rgb(255 255 255/.6);display:grid;place-items:center;cursor:pointer}
+        .fxg button.on{background:linear-gradient(145deg, ${PINK} -10%, rgb(245 205 198) 100%);color:#2a1720} /* ki-hex-ok: tekst på aksent */
+        .fxm{display:flex;flex-direction:column;gap:10px;min-height:0;flex:none}
+        .fx.grid .fxm{flex:1}
+        .fxs{position:relative;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+        .fxs.g2,.fxs.g3,.fxs.g1{display:grid;gap:6px;align-content:start;overflow-y:auto;overscroll-behavior:contain;flex:1;min-height:0;touch-action:auto}
+        .fxs.g2{grid-template-columns:repeat(2,minmax(0,1fr))} .fxs.g3{grid-template-columns:repeat(3,minmax(0,1fr))} .fxs.g1{grid-template-columns:minmax(0,1fr)}
+        .fxv{position:relative;height:0;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#1c1c1c;cursor:pointer} /* ki-hex-ok: kamerabilde/plassholder */
+        .fxv.big{border-radius:20px;cursor:default}
+        .fxp{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:rgb(255 255 255/.4)} .fxp b{font-size:13px;font-weight:500}
+        .fxi{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+        .fxv.big .fxi{object-fit:contain;background:#000} /* ki-hex-ok */
+        .fxl{position:absolute;left:8px;right:8px;bottom:6px;font-size:12px;font-weight:600;text-shadow:0 1px 4px rgb(0 0 0/.8)}
+        .fxr{position:absolute;left:10px;top:10px;height:22px;padding:0 9px;border-radius:11px;background:rgb(0 0 0/.55);display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+        .fxr i{width:7px;height:7px;border-radius:50%;background:var(--red, #f28073)}
+        .fxa{position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;border-radius:20px;border:0;background:rgb(0 0 0/.45);color:#fafafa;display:grid;place-items:center;cursor:pointer} /* ki-hex-ok */
+        .fxa.l{left:8px} .fxa.r{right:8px}
+        .fxc{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none} .fxc::-webkit-scrollbar{display:none}
+        .fxc button{height:36px;padding:0 14px;border-radius:18px;border:0;background:rgb(255 255 255/.1);color:rgb(255 255 255/.75);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;flex:none;cursor:pointer}
+        .fxc button.on{background:#fafafa;color:#1c1c1c} /* ki-hex-ok */
+        .fxk{display:grid;gap:8px;flex:none}
+        .fxk button{height:68px;border-radius:22px;border:0;background:rgb(255 255 255/.1);color:#fafafa;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:inherit;font-size:12px;font-weight:500;cursor:pointer;transition:transform .12s} /* ki-hex-ok */
+        .fxk button:active{transform:scale(.95)} .fxk button:disabled{color:rgb(255 255 255/.3);cursor:default}
+        .fxe{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-radius:20px;background:rgb(255 255 255/.06);padding:6px 14px}
+        .fxh{display:block;font-size:13px;font-weight:600;color:rgb(255 255 255/.6);padding:10px 0 6px}
+        .fxer{display:flex;align-items:center;gap:12px;min-height:46px;box-shadow:inset 0 1px 0 rgb(255 255 255/.07)}
+        .fxh + .fxer{box-shadow:none}
+        .fxei{width:32px;height:32px;border-radius:16px;background:rgb(255 255 255/.1);display:grid;place-items:center;flex:none}
+        .fxel{flex:1;min-width:0;font-size:14px;font-weight:500} .fxet{font-size:12px;color:rgb(255 255 255/.6);font-variant-numeric:tabular-nums;flex:none}
+        .fxno{font-size:13px;color:rgb(255 255 255/.5);padding:8px 0 14px}
+        @media (orientation:landscape) and (min-width:760px){
+          .fx.one{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr);column-gap:12px}
+          .fx.one .fxt{grid-column:1/-1} .fx.one .fxm{min-height:0;overflow-y:auto} .fx.one .fxe{min-height:0}
+          .fxs.g2{grid-template-columns:repeat(3,minmax(0,1fr))} .fxs.g3{grid-template-columns:repeat(4,minmax(0,1fr))} .fxs.g1{grid-template-columns:repeat(2,minmax(0,1fr))}
+        }`;
+      st.grid = GR.some((g) => g[0] === lsG()) && ids().length > 1 ? lsG() : 'one';
+      if (st.grid !== 'one' && id0) st.grid = 'one'; // åpnet fra ett kamera → vis det; rutenettet velges i toppen
       let t = null;
-      const ov = M.overlay({ html, css, center: true, maxWidth: 1100, onClose: () => clearInterval(t) });
-      const fv = ov.body.querySelector('.fv');
-      if (customElements.get('ha-camera-stream')) {
-        const st = document.createElement('ha-camera-stream');
-        st.hass = h; st.stateObj = s; st.muted = true; st.controls = true; st.allowExoPlayer = true;
-        fv.appendChild(st);
-      } else {
-        const img = document.createElement('img');
-        img.alt = '';
-        const load = () => { const u = this._img(id).replace(/_t=\d+/, '_t=' + Date.now()); if (u) img.src = u; };
-        img.addEventListener('error', () => { img.style.opacity = '0'; });
-        img.addEventListener('load', () => { img.style.opacity = '1'; });
-        load();
-        fv.appendChild(img);
-        t = setInterval(() => { if (!document.hidden) load(); }, 2000);
-      }
+      const ov = M.overlay({ html: html(), css, sheet: false, maxWidth: 4000, bgHaptic: false, onClose: () => { clearInterval(t); this._fs = null; } });
+      const draw = () => { if (!ov.host.isConnected) return; M.morph(ov.body, html()); };
+      this._fs = { draw };
+      const hist = (id) => {
+        this._fsHist = this._fsHist || {};
+        const c = this._fsHist[id];
+        if (c && (c.busy || Date.now() - c.t < 300000)) return;
+        const h = this.hass, dev = devOf(h, id), cam = camOf(id);
+        const eids = [...new Set([...arr(cam.motion), ...(dev ? Object.keys(h.entities || {}).filter((x) => h.entities[x].device_id === dev && /^binary_sensor\./.test(x) && h.states[x] && evKind(x, h.states[x])) : [])])];
+        if (!eids.length || !h.callWS) { this._fsHist[id] = { t: Date.now(), list: [] }; return; }
+        this._fsHist[id] = { t: Date.now(), list: (c && c.list) || [], busy: true };
+        h.callWS({ type: 'history/history_during_period', start_time: new Date(Date.now() - 86400000).toISOString(), end_time: new Date().toISOString(), entity_ids: eids, minimal_response: true, no_attributes: true })
+          .then((r) => {
+            const list = [];
+            eids.forEach((x) => { const k = evKind(x, h.states[x]); if (!k) return; let prev = null; (r && r[x] || []).forEach((p) => { const v = p.s != null ? p.s : p.state, ts = p.lu != null ? p.lu * 1000 : Date.parse(p.last_changed || p.last_updated); if (v === 'on' && prev !== 'on' && ts) list.push({ ...k, id: x, cam: id, ts, now: false }); prev = v; }); });
+            this._fsHist[id] = { t: Date.now(), list };
+          })
+          .catch(() => { this._fsHist[id] = { t: Date.now(), list: (c && c.list) || [] }; })
+          .then(draw);
+      };
+      hist(st.cur);
+      t = setInterval(() => { if (document.hidden) return; st.tick = Date.now(); draw(); }, 2500);
+      const go = (d) => { const L = ids(), i = L.indexOf(st.cur); st.cur = L[(i + d + L.length) % L.length]; st.tick = Date.now(); M.haptic('selection'); hist(st.cur); draw(); };
       ov.root.addEventListener('click', (e) => {
         const b = e.target.closest && e.target.closest('[data-x]');
         if (!b) return;
-        M.haptic('light');
-        if (b.dataset.x === 'close') ov.close();
-        else if (b.dataset.x === 'snap') this._snap(id);
-        else if (b.dataset.x === 'more') { ov.close(); M.moreInfo(this, id); }
+        const x = b.dataset.x;
+        if (x === 'close') { M.haptic('light'); return ov.close(); }
+        if (x === 'prev') return go(-1);
+        if (x === 'next') return go(1);
+        if (x === 'grid') { st.grid = b.dataset.v; try { localStorage.setItem('ki-kam-fs', st.grid); } catch (er) { /* */ } M.haptic('selection'); return draw(); }
+        if (x === 'cam' || x === 'pick') { st.cur = b.dataset.v || b.dataset.cam; st.grid = 'one'; st.tick = Date.now(); M.haptic('selection'); hist(st.cur); return draw(); }
+        if (x === 'act') {
+          if (!b.dataset.v) return;
+          M.haptic('light');
+          const k = b.dataset.k, ent = b.dataset.v, h = this.hass;
+          if (k === 'snap') return this._snap(ent);
+          if (k === 'talk') { const dm = ent.split('.')[0]; return M.call(h, dm, dm === 'script' ? 'turn_on' : 'press', { entity_id: ent }); }
+          const lab = k === 'light' ? 'Lys' : k === 'privacy' ? 'Personvern' : k === 'led' ? 'LED' : 'Sirene';
+          const was = M.isOn(h.states[ent]);
+          return M.toggle(h, ent).then(() => { if (this.toasts) M.toast(`${lab} ${was ? 'av' : 'på'}`); setTimeout(draw, 600); });
+        }
       });
+      ov.root.addEventListener('error', (e) => { const im = e.target; if (im && im.classList && im.classList.contains('fxi')) im.style.visibility = 'hidden'; }, true);
+      ov.root.addEventListener('load', (e) => { const im = e.target; if (im && im.classList && im.classList.contains('fxi')) im.style.visibility = ''; }, true);
+      // Sveip sideveis på bildet bytter kamera (bare i ett-kamera-visningen)
+      let sw = null;
+      ov.root.addEventListener('pointerdown', (e) => { const sEl = e.target.closest && e.target.closest('[data-stage]'); if (!sEl || st.grid !== 'one' || (e.target.closest && e.target.closest('button'))) return; sw = { x: e.clientX, y: e.clientY }; });
+      ov.root.addEventListener('pointerup', (e) => { if (!sw) return; const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && ids().length > 1) go(dx < 0 ? 1 : -1); });
+      ov.root.addEventListener('pointercancel', () => { sw = null; });
+      return ov;
     }
     afterRender() {
       const root = this.shadowRoot, dash = this.profile === 'dashboard';
