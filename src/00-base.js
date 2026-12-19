@@ -1502,7 +1502,7 @@
       .bg{${MSH.scrimStyle(true)}}
       .sh{${MSH.sheetStyle(true)}${center ? 'border-radius:32px;' : ''}}
       .sh.tp{border-radius:38px 38px 0 0}
-      ${MSH.glassFallback('.sh', 'sheet')}${MSH.perf && MSH.perf.android ? AND_SHEET : ''}</style><style>${css}</style><div class="bg${cen ? ' c' : ''}"></div><div class="sh${footer ? ' ft' : ''}${tp ? ' tp' : ''}${cen ? ' c' : ''}" part="sheet">${sheet && !center ? '<div class="gz"><div class="grab"></div></div>' : ''}<div class="body">${html}</div></div>`;
+      ${MSH.glassFallback('.sh', 'sheet')}${MSH.perf && MSH.perf.android ? AND_SHEET : ''}</style><style>${css}${MSH.orbitControls || ''}</style><div class="bg${cen ? ' c' : ''}"></div><div class="sh${footer ? ' ft' : ''}${tp ? ' tp' : ''}${cen ? ' c' : ''}" part="sheet">${sheet && !center ? '<div class="gz"><div class="grab"></div></div>' : ''}<div class="body">${html}</div></div>`;
     const stop = (e) => e.stopPropagation();
     ['pointerdown', 'touchstart', 'touchmove', 'wheel'].forEach((t) => sr.querySelector('.sh').addEventListener(t, stop, { passive: true }));
     // Bubble Card lukker popupen ved klikk utenfor (lytter på window) – overlegget er ikke «utenfor».
@@ -2579,7 +2579,7 @@
       const gap = this._config.gap != null ? Number(this._config.gap) : null;
       const heroTag = MSH.HEROES[this.localName];
       const slot = heroTag ? '<div class="msh-hero-slot" data-nomorph></div>' : '';
-      const html = `<style>${MSH.BASE_CSS}.msh-hero-slot{display:block;margin-bottom:var(--msh-gap, 8px)}.msh-hero-slot:empty{display:none}.msh-fail{color:var(--ki-red-text, var(--red,#f28073));text-align:left;align-items:flex-start}${css}</style><ha-card>${slot}${body}</ha-card>`;
+      const html = `<style>${MSH.BASE_CSS}.msh-hero-slot{display:block;margin-bottom:var(--msh-gap, 8px)}.msh-hero-slot:empty{display:none}.msh-fail{color:var(--ki-red-text, var(--red,#f28073));text-align:left;align-items:flex-start}${css}${MSH.orbitControls || ''}</style><ha-card>${slot}${body}</ha-card>`;
       try {
         this.shadowRoot.querySelectorAll('ha-card > .msh-fail[data-post]').forEach((x) => x.remove()); // feilkort fra forrige runde
         if (!this._firstRender) { this.shadowRoot.innerHTML = html; this._firstRender = true; if (MSH.bindSteppers) MSH.bindSteppers(this.shadowRoot, this); } else MSH.morph(this.shadowRoot, html);

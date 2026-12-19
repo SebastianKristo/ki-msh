@@ -78,7 +78,14 @@ label{font-size:13px;color:var(--text-3);padding:0 10px;margin-top:4px}
 .sec{font-size:13px;font-weight:600;color:var(--text-3);padding:6px 10px 0}
 .or{display:flex;align-items:center;gap:10px;color:var(--text-lo);font-size:12px;margin:4px 0}.or::before,.or::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.08)}
 .pw{position:relative}.pw button{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;border-radius:22px;background:none;color:var(--text-2);font-size:22px}
+html.orbit{--bg:#101010;--surface:#1d1d1d;--surface-2:#2b2b2d;--text:#fafafa;--pink:#3d5afe;--on-accent:white}
+@media(prefers-color-scheme:light){html.orbit{--bg:#eeeef0;--surface:#fafafa;--surface-2:#e8e8ed;--text:#111;--text-2:#414149;--text-3:#62626c;--text-lo:#656570}}
+html.orbit body,html.orbit input,html.orbit button{font-family:Roboto,-apple-system,system-ui,sans-serif}
+html.orbit .primary:not(:disabled){background:var(--pink);color:white}
+html.orbit :is(.list,.note,.pv,.icg,.cog,input,.chip){border-radius:18px;box-shadow:0 2px 6px rgb(0 0 0/.08)}
+html.orbit .big{letter-spacing:-.04em}
 </style>
+<script>try{if(localStorage.getItem('ki-launch-design')==='orbit')document.documentElement.classList.add('orbit')}catch(e){}</script>
 </head>
 <body>
 <div id="app"></div>

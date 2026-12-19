@@ -144,6 +144,12 @@
     const html = document.documentElement, orbit = c.design === 'orbit';
     const switched = orbit !== (html.dataset.kiDesign === 'orbit');
     if (switched) {
+      M.orbitTab = 'rooms';
+      // Oppkoblingssiden vises før Homey-lageret er tilgjengelig.
+      try {
+        if (orbit) localStorage.setItem('ki-launch-design', 'orbit');
+        else localStorage.removeItem('ki-launch-design');
+      } catch (_) { /* privat nettleser */ }
       if (orbit) html.dataset.kiDesign = 'orbit';
       else delete html.dataset.kiDesign;
     }

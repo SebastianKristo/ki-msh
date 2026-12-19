@@ -2,6 +2,12 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.37 · Orbit med egen navigasjon
+
+- Orbit åpner nå et eget dashbord med rom, scener og vær. Velg Enheter for å filtrere etter type, Oversikt for ditt personlige dashbord og Mer for snarveiene dine.
+- Trykk på en enhet for å styre den i et eget ark på telefonen eller ved siden av rommet på brede nettbrett. Lys med fargestyring har egen fargevelger.
+- Rom, innstillinger, menyer, lys, media og popupvinduer følger Orbit i lys og mørk modus. Klassisk er fortsatt standard.
+
 ## 1.13.36 · Orbit
 
 - Velg mellom Klassisk og Orbit i oppsettet eller under Design og tema. Klassisk er fortsatt standard og beholder fargevalgene dine.
