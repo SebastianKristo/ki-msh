@@ -59,6 +59,7 @@
       const S = steder(), list = S ? S.liste() : [], cur = S ? S.aktiv() : '';
       const TPC = { home: C.blue, navbar: C.orange, header: C.green };
       const tp = [
+        ...(M.tps ? [ui.row({ a: 'tp', v: 'tema', icon: 'mdi:palette-outline', iconBg: C.blue, title: T('Design og tema', 'Design and theme'), sub: document.documentElement.dataset.kiDesign === 'orbit' ? 'Orbit' : T('Klassisk', 'Classic'), chev: true })] : []),
         ...(M.tps ? [ui.row({ a: 'tp', v: 'center', icon: 'mdi:tune', iconBg: C.pink, title: T('Tilpass', 'Customize'), sub: T('Tema, Hjem, navbar, rom og mer', 'Theme, Home, navbar, rooms and more'), chev: true })] : []),
         ...(M.tp && M.tp.entries ? M.tp.entries(Object.keys(TPC)) : []).map(([k, icon, title, sub]) => ui.row({ a: 'tp', v: k, icon, iconBg: TPC[k], title, sub, chev: true })),
         ...(M.openTilpassAlt ? [ui.row({ a: 'tp', v: 'alt', icon: 'mdi:auto-fix', iconBg: C.purple, title: T('Tilpass alt', 'Customize everything'), sub: T('Veiviseren fra første oppstart', 'The first-run wizard'), chev: true })] : []),
@@ -83,6 +84,7 @@
       if (a === 'tp') {
         c.close();
         setTimeout(() => {
+          if (v === 'tema' && M.tps) return M.tps.open('tema');
           if (v === 'center' && M.tps) return M.tps.open();
           window.dispatchEvent(new CustomEvent('ki-open-editor', { detail: { editor: v === 'alt' ? 'tilpass-alt' : v } }));
         }, 320);
@@ -228,9 +230,11 @@
       const lang = window.kiLang ? window.kiLang() : 'no';
       return `${obDots(0)}<div class="fh" style="padding:4px 6px 12px;line-height:1.5;font-size:14px">${esc(T('Dashbordet bygges automatisk fra sonene, enhetene og appene i Homey. Noen få steg, så er du i gang – alt kan endres senere i Innstillinger.', 'The dashboard is built automatically from the zones, devices and apps in Homey. A few steps and you are ready – everything can be changed later in Settings.'))}</div>
         ${ui.sec(T('Språk', 'Language'))}<div style="display:flex;gap:8px;padding:4px">${ui.chip('Norsk', lang !== 'en', 'ob-lang', 'no')}${ui.chip('English', lang === 'en', 'ob-lang', 'en')}</div>
+        ${M.tps?.designPicker ? `<div style="padding:14px 4px;display:grid;gap:12px">${M.tps.designPicker()}</div>` : ''}
         ${obNav(1, { skip: true })}`;
     },
     act(c, a, el) {
+      if (a === 'design') { M.tps.setDesign(el.dataset.v); c.render(); return; }
       if (a === 'ob-lang') { M.haptic('selection'); if (window.kiSetLang) window.kiSetLang(el.dataset.v); c.render(); return undefined; }
       obAct(c, a, el); return undefined;
     },

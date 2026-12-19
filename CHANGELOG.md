@@ -2,6 +2,11 @@
 
 Én seksjon per fiks-prompt (nyeste først). Detaljer står i kommentarene i `src/` («Fiks NN.x») og i `docs/avvik.md`.
 
+## 1.13.36 · Orbit
+
+- Velg mellom Klassisk og Orbit i oppsettet eller under Design og tema. Klassisk er fortsatt standard og beholder fargevalgene dine.
+- Orbit følger lys og mørk modus. På Hjem kan du velge rom, starte scener og styre temperatur, lys, vifter og media fra egne kort. På brede nettbrett vises kontrollene ved siden av de vanlige kortene.
+
 ## 1.13.35 · Personstatus i Homey
 
 - Hjemme/Borte og Våken/Sover bruker nå riktig Homey-adresse. Appen sjekker statusen etter lagring og henter endringer fra Homey når appen blir aktiv igjen. Ved manglende tilgang vises en feilmelding.

@@ -141,14 +141,24 @@
     const c = tp(), st = document.documentElement.style, A = ACC[c.theme] || ACC.rosa, B = BGS[c.bg] || BGS.grafitt;
     const dark = !(M.theme && M.theme.mode && M.theme.mode() === 'light');
     const setv = (k, v) => { if (v == null) { if (st.getPropertyValue(k)) st.removeProperty(k); } else if (st.getPropertyValue(k) !== v) st.setProperty(k, v); };
-    const accent = c.theme && c.theme !== 'rosa';
+    const html = document.documentElement, orbit = c.design === 'orbit';
+    const switched = orbit !== (html.dataset.kiDesign === 'orbit');
+    if (switched) {
+      if (orbit) html.dataset.kiDesign = 'orbit';
+      else delete html.dataset.kiDesign;
+    }
+    const accent = !orbit && c.theme && c.theme !== 'rosa';
     setv('--ki-accent', accent ? A[1] : null);
     setv('--ki-grad', accent ? `linear-gradient(145deg, ${A[1]} -10%, ${A[2]} 100%)` : null);
     setv('--pink', accent ? A[1] : null); // kortene bruker var(--pink, …) som aksent
-    const bg = dark && c.bg && c.bg !== 'grafitt';
+    const bg = !orbit && dark && c.bg && c.bg !== 'grafitt';
     setv('--ki-bg', bg ? B[1] : null); setv('--ki-popup', bg ? B[1] : null); setv('--ki-surface', bg ? B[2] : null); setv('--ki-surface-2', bg ? B[3] : null);
     setv('--ki-gap', c.density === 'kompakt' ? '8px' : null);
     setv('--ki-radius', c.corner === 'myk' ? '14px' : null);
+    if (switched) {
+      window.dispatchEvent(new Event('ki-design-change'));
+      M.theme?.applyThemeColor?.();
+    }
   };
   if (M.store && M.store.subscribe) M.store.subscribe((d, path) => { if (!path || /^tilpass(\.|$)/.test(path)) TPS.applyTheme(); if (live.size && !TPS.saving) rerender(); });
   window.addEventListener('ki-theme-change', () => TPS.applyTheme());
@@ -274,7 +284,7 @@
     const TT = h && M.hjemAllTabs ? M.hjemAllTabs(h, fan()) : [], hb = homeBlocks();
     const bar = NV.list.filter((x) => x.on).slice(0, NMAX(NV.c));
     return {
-      tema: `${A[0]} · ${B[0]} · ${c.density === 'kompakt' ? 'Kompakt' : 'Luftig'}`,
+      tema: c.design === 'orbit' ? 'Orbit' : `${A[0]} · ${B[0]} · ${c.density === 'kompakt' ? 'Kompakt' : 'Luftig'}`,
       sprak: `${lang === 'en' ? 'English' : 'Bokmål'} · ${c.clean !== false ? T('Ryddige navn', 'Tidy names') : T('Originale navn', 'Original names')}`,
       header: `«${greetPreview(hc)}»${chips.length ? ' · ' + chips.map((k) => (CHIPS.find((x) => x[0] === k) || [])[2]).join(', ') : ''}`,
       kort: `${TT.filter((t) => !t.hidden).map((t) => t.label).join(', ')} · ${hb.filter((x) => x.on).length} ${T('av', 'of')} ${hb.length} ${T('kort', 'cards')}`,
@@ -307,6 +317,21 @@
   const A_ = 'var(--ki-accent, rgb(242 133 201))', GRAD_ = 'var(--ki-grad, linear-gradient(145deg, rgb(242 133 201) -10%, rgb(245 205 198) 100%))';
   const BG_ = 'var(--ki-bg, #232323)', CARD_ = 'var(--ki-surface, #2e2e2e)', ROW_ = 'var(--ki-surface-2, #3a3a3a)';
   const SOFT_ = `color-mix(in srgb, ${A_} 18%, transparent)`;
+  const designCSS = `
+    .designs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .designs button{padding:6px;border-radius:20px;box-shadow:inset 0 0 0 1px var(--ki-line,rgb(255 255 255/.14));background:${CARD_};color:inherit}
+    .designs button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--orbit-ink,${A_})}
+    .designs b{display:flex;align-items:center;justify-content:space-between;font-size:14px;padding:8px 6px 3px}
+    .designs .mock{background:rgb(35 35 35);color:white;display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:10px;border-radius:15px}
+    .mock i{display:flex;align-items:center;gap:5px;border-radius:16px;background:rgb(62 62 62);height:40px;padding:6px}
+    .mock i:first-child{grid-column:span 2;height:19px;background:none;padding:0}
+    .mock i:first-child:before{content:'';background:currentColor;opacity:.75;height:5px;border-radius:3px;flex:1}
+    .mock em{display:block;width:15px;height:15px;border-radius:50%;background:rgb(242 133 201)}
+    .mock i:last-child em{background:rgb(102 209 158)}
+    .designs .orbit{background:rgb(236 236 239);color:rgb(17 17 17)}
+    .orbit i{background:white;border-radius:9px}.orbit i:last-child,.orbit em{background:rgb(61 90 254)}.orbit i:last-child em{background:white}
+    .designs button{font:inherit;text-align:left;border:none;cursor:pointer}
+  `;
   const CSS = `
     :host{font-family:${M.FONT};color:var(--ki-text, #fafafa)}
     .sh.tp{background:${BG_}!important}
@@ -366,6 +391,7 @@
     .ib ha-icon{--mdc-icon-size:22px}
     .tg{width:58px;height:58px;flex:none;display:grid;place-items:center;background:none;border:0;cursor:pointer}
     .star{color:var(--ki-text-3, #6a6a6a)}.star.on{color:${A_}}
+${designCSS}
     .pv{background:${BG_};border-radius:28px;padding:16px;display:flex;flex-direction:column;gap:12px;box-shadow:0 0 0 1px ${M.theme ? M.theme.whiteA(0.1) : 'rgb(255 255 255/.1)'} inset}
     .sw5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
     .swb{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
@@ -473,6 +499,14 @@
     return `<div class="col"><span class="gl">${esc(T('Enheter og system', 'Devices and system'))}</span><div class="card">${it.map(([k, i, t, sub]) => `<button class="it" data-a="sys" data-v="${k}"><span class="ii">${ic(i, 22)}</span><span class="tx"><b>${esc(t)}</b><i>${esc(sub)}</i></span><span class="chev">${ic('mdi:chevron-right', 22)}</span></button>`).join('')}</div></div>`;
   }
   // Tema-forhåndsvisning (hilsen, to romkort, navbar) – samme i siden og i veiviseren
+  function designPicker() {
+    const current = tp().design === 'orbit' ? 'orbit' : 'classic';
+    const items = [['classic', T('Klassisk', 'Classic')], ['orbit', 'Orbit']];
+    return `<div class="col"><span class="gl">Design</span><div class="designs">${items.map(([id, label]) =>
+      `<button data-a="design" data-v="${id}" aria-pressed="${id === current}"><span class="mock ${id}" aria-hidden="true"><i><em></em><em></em></i><i><em></em></i><i><em></em></i></span><b>${label}${ic(current === id ? 'mdi:check-circle' : 'mdi:circle-outline', 18)}</b></button>`).join('')}</div></div>`;
+  }
+  TPS.designPicker = () => `<style>${designCSS}</style>${designPicker()}`;
+  TPS.setDesign = (v, msg) => TPS.commit(() => M.store.set('tilpass.design', v === 'orbit' ? 'orbit' : undefined, { immediate: true }), msg);
   function themePreview(h) {
     const R = roomsModel(h), fav = R.filter((r) => r.on && r.fav), sh = (fav.length ? fav : R.filter((r) => r.on)).slice(0, 2), NV = navModel().list.filter((x) => x.on).slice(0, NMAX());
     return `<div class="pv"><div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:20px;font-weight:600" data-noi18n>${esc(greetPreview(hdr()))}</span></div>
@@ -482,12 +516,12 @@
   function themeControls() {
     const c = tp(), th = c.theme || 'rosa', bg = c.bg || 'grafitt';
     return `<div class="col"><span class="gl">${esc(T('Hjem-visning', 'Home view'))}</span>${seg('homeview', [['standard', 'Standard'], ['fliser', 'Fliser']], home().view === 'fliser' ? 'fliser' : 'standard')}</div>
-      <div class="col"><span class="gl">${esc(T('Farge', 'Colour'))}</span><div class="sw5">${Object.entries(ACC).map(([k, [n, a, b]]) => `<button class="swb${th === k ? ' on' : ''}" data-a="theme" data-v="${k}"><span class="dot" style="background:linear-gradient(145deg, ${a} -10%, ${b} 100%);${th === k ? `box-shadow:0 0 0 3px ${BG_}, 0 0 0 5px ${a}` : ''}"></span><span>${esc(n)}</span></button>`).join('')}</div></div>
-      <div class="col"><span class="gl">${esc(T('Bakgrunn', 'Background'))}</span><div class="bg3">${Object.entries(BGS).map(([k, [n, b1, b2, b3]]) => `<button class="bgt${bg === k ? ' on' : ''}" data-a="bg" data-v="${k}"><span class="bx" style="background:${b1};box-shadow:${bg === k ? `0 0 0 2px ${A_}` : `0 0 0 1px ${M.theme ? M.theme.whiteA(0.14) : 'rgb(255 255 255/.14)'}`}"><span class="bc" style="background:${b2}"></span><span class="br" style="background:${b3}"></span></span><span>${esc(n)}</span></button>`).join('')}</div></div>
+      ${c.design === 'orbit' ? `<div class="mut">${T('Orbit følger lys og mørk modus. Fargene dine for Klassisk er lagret.', 'Orbit follows light and dark mode. Your Classic colours are saved.')}</div>` : `<div class="col"><span class="gl">${esc(T('Farge', 'Colour'))}</span><div class="sw5">${Object.entries(ACC).map(([k, [n, a, b]]) => `<button class="swb${th === k ? ' on' : ''}" data-a="theme" data-v="${k}"><span class="dot" style="background:linear-gradient(145deg, ${a} -10%, ${b} 100%);${th === k ? `box-shadow:0 0 0 3px ${BG_}, 0 0 0 5px ${a}` : ''}"></span><span>${esc(n)}</span></button>`).join('')}</div></div>
+      <div class="col"><span class="gl">${esc(T('Bakgrunn', 'Background'))}</span><div class="bg3">${Object.entries(BGS).map(([k, [n, b1, b2, b3]]) => `<button class="bgt${bg === k ? ' on' : ''}" data-a="bg" data-v="${k}"><span class="bx" style="background:${b1};box-shadow:${bg === k ? `0 0 0 2px ${A_}` : `0 0 0 1px ${M.theme ? M.theme.whiteA(0.14) : 'rgb(255 255 255/.14)'}`}"><span class="bc" style="background:${b2}"></span><span class="br" style="background:${b3}"></span></span><span>${esc(n)}</span></button>`).join('')}</div></div>`}
       <div class="col"><span class="gl">${esc(T('Tetthet', 'Density'))}</span>${seg('density', [['luftig', 'Luftig'], ['kompakt', 'Kompakt']], c.density || 'luftig')}</div>
       <div class="col"><span class="gl">${esc(T('Hjørner', 'Corners'))}</span>${seg('corner', [['rund', 'Runde'], ['myk', 'Mindre runde']], c.corner || 'rund')}</div>`;
   }
-  PAGES.tema = (st, h) => detTop('tema') + themePreview(h) + themeControls();
+  PAGES.tema = (st, h) => detTop('tema') + designPicker() + themePreview(h) + themeControls();
   PAGES.sprak = (st, h) => {
     const c = tp(), lang = window.kiLang ? window.kiLang() : 'no', pro = proOn();
     const ents = h ? Object.keys(h.states).filter((id) => /^(light|switch|sensor|climate|media_player|fan|cover)\./.test(id) && TECH.test(String((h.states[id].attributes || {}).friendly_name || ''))).slice(0, 5) : [];
@@ -670,6 +704,7 @@
   function act(st, a, v, el) {
     const h = hassNow();
     switch (a) {
+      case 'design': return TPS.setDesign(v, T('Design oppdatert', 'Design updated'));
       case 'homeview': return TPS.commit(() => homeSet({ view: v === 'fliser' ? 'fliser' : undefined }), `${T('Hjem-visning', 'Home view')}: ${v === 'fliser' ? T('Fliser', 'Tiles') : 'Standard'}`);
       case 'theme': return TPS.commit(() => tpSet('theme', v === 'rosa' ? undefined : v), `${T('Farge', 'Colour')}: ${ACC[v][0]}`);
       case 'bg': return TPS.commit(() => tpSet('bg', v === 'grafitt' ? undefined : v), `${T('Bakgrunn', 'Background')}: ${BGS[v][0]}`);
@@ -835,10 +870,10 @@
           <div class="mk"><span class="gl" style="padding:6px 0">${esc(T('Dette lager vi for deg', 'This is what we make for you'))}</span>${makes.map(([i, t]) => `<div>${ic(i, 20)}<span data-noi18n>${esc(t)}</span></div>`).join('')}</div></div>`;
       } else if (k === 1) body = head(T('Hvilke rom vil du se?', 'Which rooms do you want to see?'), `${T('Vi fant', 'We found')} ${R.length} ${T('rom fordelt på etasjene. Dra for å endre rekkefølgen, og trykk på stjernen for rom som skal vises på Hjem-fanen.', 'rooms across the floors. Drag to change the order, and tap the star for rooms that should be on the Home tab.')}`) + roomRows(h, true);
       else if (k === 2) body = head(T('Hvem bor her?', 'Who lives here?'), T('Vi bruker telefonene til å vise hvem som er hjemme. Slå av dem som ikke skal vises.', 'We use the phones to show who is home. Turn off those who should not be shown.')) + personRows(h);
-      else if (k === 3) body = head(T('Velg et uttrykk', 'Choose a look'), T('Du ser endringen med en gang.', 'You see the change right away.')) + themePreview(h) + themeControls();
+      else if (k === 3) body = head(T('Velg et uttrykk', 'Choose a look'), T('Du ser endringen med en gang.', 'You see the change right away.')) + designPicker() + themePreview(h) + themeControls();
       else {
         const on = R.filter((r) => r.on), onP = P.filter((p) => p.on);
-        const rows = [[T('Rom', 'Rooms'), `${on.length} ${T('av', 'of')} ${R.length} ${T('vises', 'shown')}`, 1], [T('Personer', 'People'), onP.map((p) => p.name).join(', ') || T('Ingen', 'None'), 2], [T('Tema', 'Theme'), `${A[0]} ${T('på', 'on')} ${B[0].toLowerCase()}`, 3]];
+        const rows = [[T('Rom', 'Rooms'), `${on.length} ${T('av', 'of')} ${R.length} ${T('vises', 'shown')}`, 1], [T('Personer', 'People'), onP.map((p) => p.name).join(', ') || T('Ingen', 'None'), 2], [T('Tema', 'Theme'), c.design === 'orbit' ? 'Orbit' : `${A[0]} ${T('på', 'on')} ${B[0].toLowerCase()}`, 3]];
         body = `<div class="big"><span class="bigi gi" style="border-radius:36px">${ic('mdi:check', 40)}</span><div class="bigt"><b style="font-size:34px">${esc(T('Dashbordet er klart', 'The dashboard is ready'))}</b><span>${esc(T('Du finner alt igjen under Tilpass. Hold inne et kort på Hjem for å endre det direkte.', 'You will find everything again under Customize. Press and hold a card on Home to change it directly.'))}</span></div>
           <div class="card">${rows.map(([l, v, s2]) => `<div class="dn"><span class="tx"><i>${esc(l)}</i><b data-noi18n style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(v)}</b></span><button class="eb" data-a="wgo" data-v="${s2}">${esc(T('Endre', 'Change'))}</button></div>`).join('')}</div></div>`;
       }

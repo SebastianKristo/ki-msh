@@ -371,7 +371,7 @@
         :host{display:block;width:100%}
         .w{display:flex;flex-direction:column;gap:16px}
         .g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-        .t{position:relative;min-width:0;min-height:168px;box-sizing:border-box;padding:16px;border-radius:28px;background:${S1};color:${TX};box-shadow:var(--ki-card-sh, ${C.edge});display:flex;flex-direction:column;gap:6px;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .2s var(--ki-spring-snappy, ease)}
+        .t{position:relative;min-width:0;min-height:168px;box-sizing:border-box;padding:16px;border-radius:var(--orbit-radius,28px);background:${S1};color:${TX};box-shadow:var(--ki-card-sh, ${C.edge});display:flex;flex-direction:column;gap:6px;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .2s var(--ki-spring-snappy, ease)}
         .t:active{transform:scale(.97)}
         .wide{grid-column:1/-1}
         .empty.wide{min-height:auto}

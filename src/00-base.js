@@ -53,7 +53,7 @@
     st.textContent = 'html{-webkit-tap-highlight-color:transparent}';
     (document.head || document.documentElement).appendChild(st);
   }
-  MSH.FONT = "'Space Grotesk', var(--ha-font-family-body, system-ui), sans-serif";
+  MSH.FONT = "var(--ki-design-font, 'Space Grotesk', var(--ha-font-family-body, system-ui), sans-serif)";
 
   /* ------------------------------------------------------------ farger */
   const THEME = [['red', '#f28073', 'Rød'], ['orange', '#f2b573', 'Oransje'], ['yellow', '#f2d26f', 'Gul'], ['lime', '#b8e674', 'Lime'], ['green', '#66d19e', 'Grønn'], ['blue', '#73b9f2', 'Blå'], ['light-blue', '#c8ddfa', 'Lyseblå'], ['purple', '#ad99e6', 'Lilla'], ['pink', '#f285c9', 'Rosa'], ['brown', '#8c794d', 'Brun'],
@@ -65,7 +65,7 @@
   const C = {};
   THEME.forEach(([k, hex]) => { C[k.replace(/-(\w)/g, (_, c) => c.toUpperCase())] = `var(--${k}, ${hex})`; });
   C.pink = 'var(--pink, #f285c9)';
-  C.accent = 'linear-gradient(145deg, rgb(242 133 201) -10%, rgb(245 205 198) 100%)';
+  C.accent = 'var(--orbit-fill, linear-gradient(145deg, rgb(242 133 201) -10%, rgb(245 205 198) 100%))';
   // Fiks 34: nivåene følger temaet (tokens fra 00-a-theme.js; mørk = fallback = samme som før)
   C.dash = 'var(--ki-bg, var(--gray000, #232323))';
   C.popup = 'var(--ki-popup, #282828)';
@@ -2365,6 +2365,15 @@
     input,textarea{cursor:text;outline:none}
     input::placeholder{color:var(--ki-text-lo, var(--gray500,#696969))}
     .num{font-variant-numeric:tabular-nums}
+    @container style(--ki-design: orbit){
+      ha-card :is(.lr,.rk,.trow,.hts-chips,.tabs,.acc,.card,.art,.ctl .cb,.fxt,.al-card){border-radius:var(--ki-radius)}
+      ha-card :is(.lr,.rk,.card){box-shadow:var(--ki-card-sh)}
+      ha-card .lr .lr-sl{border-radius:12px;overflow:hidden}
+      ha-card .lr .lr-sw.on{background:var(--ki-accent)}
+      ha-card .tabs .ind{background:var(--ki-pill-bg)}
+      ha-card .tabs .tab.on{color:var(--ki-pill-fg)}
+      ha-card .pz .chip{background:var(--ki-surface);color:var(--ki-text);box-shadow:var(--ki-card-sh)}
+    }
     .press{transition:transform .15s cubic-bezier(.34,1.5,.64,1)}
     .press:active{transform:scale(.96)}
     /* Runde 2: «Reduser bevegelse» gjelder alle kort – overganger og animasjoner blir øyeblikkelige (transitionend/animationend

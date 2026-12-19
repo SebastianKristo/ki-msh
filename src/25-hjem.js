@@ -108,6 +108,7 @@
       const first = !this._hass;
       this._hass = h;
       Object.values(this._kids).forEach((k) => { k.hass = h; });
+      if (this._orbit?.isConnected) this._orbit.hass = h;
       if (this._pcEl) this._pcEl.hass = h; // Fiks 64: PC-dashbordet
       if (M.ringTick) M.ringTick(h); // 19.18: ringeklokke (50-ringeklokke.js)
       if (M.kioskTick) M.kioskTick(h); // 22.9: kiosk per nettleser (Browser Mod-ID, 53-kiosk.js)
@@ -120,6 +121,8 @@
     get hass() { return this._hass; }
     connectedCallback() {
       super.connectedCallback();
+      this._onDesign ||= () => this.update();
+      window.addEventListener('ki-design-change', this._onDesign);
       if (!this._ro && window.ResizeObserver) {
         this._ro = new ResizeObserver(() => this._measure());
         this._ro.observe(this);
@@ -134,6 +137,7 @@
     }
     disconnectedCallback() {
       super.disconnectedCallback();
+      window.removeEventListener('ki-design-change', this._onDesign);
       if (this._ro) { this._ro.disconnect(); this._ro = null; }
       if (this._onRs) { window.removeEventListener('resize', this._onRs); this._onRs = null; }
       if (this._onPc) { window.removeEventListener('ki-pc-change', this._onPc); this._onPc = null; }
@@ -230,9 +234,12 @@
       const slot = (k) => `<div class="s s-${k}" data-key="s-${k}" data-slot="${k}" data-nomorph></div>`;
       // 19.18: ringe-kortet – i fanekortets slot under fanelinjen; egen slot øverst bare når fanekortet er skjult
       const inner = (M.ringShowCard && M.ringShowCard() && !vis.includes('faner') ? slot('ring') : '') + vis.map(slot).join('');
+      const orbit = document.documentElement.dataset.kiDesign === 'orbit';
+      const anchor = vis.find((k) => k === 'faner' || k === 'fliser');
+      const body = orbit && anchor ? inner.replace(slot(anchor), slot('orbit') + slot(anchor)) : inner;
       const gs = G.fold ? `padding-left:${G.pad}px` : '';
       return `<div class="out" style="margin:${-G.offT}px ${-G.offR}px 0 ${-G.offL}px">
-        <div class="g mob ${G.fold ? 'fold' : ''}" style="${gs}">${inner}</div>
+        <div class="g mob ${orbit && anchor ? 'orbit' : ''} ${G.fold ? 'fold' : ''}" style="${gs}">${body}</div>
       </div>`;
     }
     afterRender() {
@@ -244,6 +251,15 @@
         if (this._hass) this._pcEl.hass = this._hass;
         if (w && this._pcEl.parentNode !== w) w.appendChild(this._pcEl);
         return;
+      }
+      const orbitSlot = this.shadowRoot.querySelector('[data-slot="orbit"]');
+      if (orbitSlot && customElements.get('ki-orbit')) {
+        if (!this._orbit) {
+          this._orbit = document.createElement('ki-orbit');
+          this._orbit.setConfig({ embedded: true, card_id: 'ki-orbit' });
+        }
+        this._orbit.hass = this.hass;
+        if (this._orbit.parentNode !== orbitSlot) orbitSlot.appendChild(this._orbit);
       }
       const G = this._geo || {};
       (this._vis || []).forEach((k) => {
@@ -277,6 +293,13 @@
         .g.mob{width:100%;margin:0;padding:20px 18px calc(120px + var(--ki-nav-bottom, 8px) + var(--ki-nav-safe, env(safe-area-inset-bottom, 0px)) - 8px);display:flex;flex-direction:column;gap:22px}
         .s{display:block;min-width:0}
         .s>*{display:block;width:100%}
+        .g.mob.orbit{gap:16px;container-type:inline-size}
+        .orbit .s-prosa{margin-top:0!important;--msh-prosa-max:18px}
+        .orbit .s-orbit{min-width:0}
+        .orbit.fold{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+        .orbit.fold .s{grid-column:1}
+        .orbit.fold .s-orbit{grid-column:2;grid-row:1/span 10}
+        @media(max-width:739px){.orbit.fold{display:flex;align-items:stretch}}
         .g.fold{padding-bottom:calc(40px + var(--ki-mini-h, 0px));--msh-prosa-max:28px}
       `;
     }

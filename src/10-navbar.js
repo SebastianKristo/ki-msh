@@ -479,6 +479,12 @@
     nav.nb.glass .ind{background:var(--ki-glass-ind, rgba(18,18,20,0.62));box-shadow:inset 0 2px 6px rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.45*var(--ki-ka-k,1)))),inset 0 -1px 0 rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.06*var(--ki-wa-k,1)),var(--ki-wa-max,1))),inset 0 0 0 0.5px rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.05*var(--ki-wa-k,1)),var(--ki-wa-max,1)))}
     nav.nb.white .ind{display:none}
     nav.nb .it{position:relative;z-index:1;min-width:0;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .35s cubic-bezier(.34,1.8,.64,1),color .25s}
+    @container style(--ki-design: orbit){
+      nav.nb.white,nav.nb.glass{background:var(--ki-surface);color:var(--ki-text);box-shadow:0 6px 26px rgb(0 0 0/.14);border-radius:26px}
+      nav.nb .it.open{background:var(--ki-pill-bg);color:var(--ki-pill-fg)!important}
+      nav.nb .it.open .od,nav.nb .ind{display:none}
+      .mini{border-radius:20px;box-shadow:var(--ki-card-sh)}
+    }
     nav.nb .it:active{transform:scale(.84)}
     nav.nb .it{-webkit-touch-callout:none}
     nav.nb.reord .it{transition:transform .2s cubic-bezier(.2,.8,.2,1)}
