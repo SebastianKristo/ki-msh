@@ -249,7 +249,7 @@
   };
 
   M.romkortCSS = `
-    .rk{position:relative;cursor:pointer;box-sizing:border-box;border-radius:28px;background:var(--ki-surface, var(--gray100,#2f2f2f));box-shadow:var(--ki-card-sh, inset 0 0 0 1px rgba(255,255,255,0.04));color:var(--ki-text, var(--white,#fafafa));user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+    .rk{position:relative;cursor:pointer;box-sizing:border-box;border-radius:var(--orbit-radius,28px);background:var(--ki-surface, var(--gray100,#2f2f2f));box-shadow:var(--ki-card-sh, inset 0 0 0 1px rgba(255,255,255,0.04));color:var(--ki-text, var(--white,#fafafa));user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
     .rk-car{flex:none;width:100%;height:220px;border-radius:36px}
     .rk-car,.rk-big{container-type:inline-size}
     @container (max-width: 250px){.kl .rk-tv{flex-direction:column;align-items:flex-start;gap:4px}.rk-t{font-size:44px}}

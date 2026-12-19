@@ -608,6 +608,31 @@ if (!existsSync(join(www, 'demo', 'ki', 'runtime.html'))) {
   await page.waitForURL(/runtime\.html\?homey/, { timeout: 15000 }).catch(async (e) => { console.log('URL', page.url(), await page.textContent('body')); throw e; });
   await page.waitForFunction(() => window.__H && window.__H.homey && document.querySelector('msh-hjem-card'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
+  {
+    const panel = page.locator('ki-orbit').first();
+    ok(!await panel.count(), 'Klassisk er standard');
+    await page.locator('[data-a="design"][data-v="orbit"]').click();
+    await page.locator('[data-a="ob-skip"]').click();
+    await page.waitForTimeout(600);
+    await page.reload();
+    await panel.locator('select').waitFor({ timeout: 8000 });
+    ok(await page.evaluate(() => document.documentElement.dataset.kiDesign === 'orbit'), 'Orbit huskes etter omstart');
+    await panel.locator('select').selectOption('stue');
+    const target = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/d3/capability/target_temperature'));
+    await panel.locator('[data-act="up"]').click();
+    ok((await target).postDataJSON().value > 21, 'Orbit øker måltemperaturen i valgt rom');
+    const dim = page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/d1/capability/dim'));
+    await panel.locator('input[data-id="light.taklampe"]').fill('40');
+    ok((await dim).postDataJSON().value === 0.4, 'Orbit dimmer taklampen i Homey');
+    await page.evaluate(() => window.MSH.tps.open('tema'));
+    await page.locator('[data-a="design"][data-v="classic"]:visible').last().click();
+    await panel.waitFor({ state: 'detached' });
+    await page.waitForTimeout(600);
+    await page.reload();
+    await page.waitForFunction(() => window.__H?.homey && document.querySelector('msh-hjem-card'));
+    await page.waitForTimeout(1500);
+    ok(!await panel.count(), 'Klassisk gjenopprettes');
+  }
   const info = await page.evaluate(() => ({ areas: Object.keys(window.__H.areas), light: window.__H.states['light.taklampe'] && window.__H.states['light.taklampe'].state, pops: window.__kiPops || [] }));
   ok(info.areas.includes('stue') && info.light === 'on', 'dashbordet kjører på Homey-data', info);
   console.log('    popups:', info.pops.join(' '));

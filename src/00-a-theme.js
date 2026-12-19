@@ -166,11 +166,27 @@ ${ISLAND_CSS}
 `;
   // Dokumentnivå: tokens i lys modus + Bubble-bakteppe (rgba(0,0,0,.5) → .2) + eksplisitte øyer i light DOM.
 
+  // Orbit arver brukerens lys/mørk-valg. Paletten fjernes i sin helhet ved bytte tilbake.
+  const orbitDark = { ...DARK, bg: '#101010', popup: '#151515', surface: '#1d1d1d', 'surface-2': '#2b2b2d', 'surface-3': '#242425', ctrl: '#39393d',
+    'text-2': '#c1c1c8', 'text-mid': '#aaaab4', 'text-3': '#a0a0aa', 'on-accent': '#fff', glass: 'rgba(27,27,29,.94)' };
+  const orbitLight = { ...LIGHT, bg: '#eeeef0', popup: '#f3f3f5', surface: '#fafafa', 'surface-2': '#e8e8ed', 'surface-3': '#e2e3e8', ctrl: '#d1d2da',
+    text: '#111111', 'text-mid': '#62626c', 'on-accent': '#fff', glass: 'rgba(250,250,250,.94)' };
   const DOC_CSS = `
 :root[data-ki-theme=light]{${decl(LIGHT)};${decl(LIGHT_EXTRA, '')};${ACC_LIGHT};--bubble-backdrop-background-color:rgba(0,0,0,0.2)}
 /* Fiks 57 A: lys modus – <html>/<body> har dashbordets bakgrunn bak alt (ingen annen flate som viser seg under/bak lag) */
 :root[data-ki-theme=light],:root[data-ki-theme=light]>body{background-color:var(--ki-bg)}
 :root[data-ki-theme=light][data-ki-gray=flip]{--ki-bg:var(--gray000,#e6e6e6);--ki-surface-2:var(--gray300,#ebebeb);--ki-surface-3:var(--gray100,#dedede);--ki-ctrl:var(--gray400,#cfcfcf)}
+ :root[data-ki-design=orbit][data-ki-theme=dark]{${decl(orbitDark)};--orbit-tint:rgba(61,90,254,.22);--orbit-ink:#a6b3ff;--ki-card-sh:0 2px 4px rgba(0,0,0,.18)}
+:root[data-ki-design=orbit][data-ki-theme=light]{${decl(orbitLight)};--orbit-tint:rgba(61,90,254,.10);--orbit-ink:#304cdc;--ki-card-sh:0 2px 4px rgba(22,25,48,.08)}
+:root[data-ki-design=orbit]{
+  --ki-design-font:Roboto,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --ki-accent:#3d5afe;--ki-grad:linear-gradient(135deg,#3d5afe,#405aff);--orbit-fill:var(--ki-grad);
+  --pink:var(--orbit-ink);--blue:var(--orbit-ink);--orbit-radius:18px;--ki-radius:18px;--ki-gap:10px;
+  --ki-pill-sh:var(--ki-card-sh);--ki-step-bg:var(--ki-surface-2);--ki-step-sh:none;
+  --primary-background-color:var(--ki-bg);--primary-text-color:var(--ki-text);--card-background-color:var(--ki-surface);
+  --ki-design:orbit;
+}
+:root[data-ki-design=orbit],:root[data-ki-design=orbit]>body{background:var(--ki-bg);color:var(--ki-text)}
 ${ISLAND_CSS}
 `;
   function injectDoc() {
