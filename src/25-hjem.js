@@ -122,6 +122,13 @@
     connectedCallback() {
       super.connectedCallback();
       this._onDesign ||= () => this.update();
+      this._onOrbit ||= () => {
+        this.update();
+        const dash = findDash();
+        if (dash) dash.scrollTop = 0;
+        else window.scrollTo(0, 0);
+      };
+      window.addEventListener('ki-orbit-tab', this._onOrbit);
       window.addEventListener('ki-design-change', this._onDesign);
       if (!this._ro && window.ResizeObserver) {
         this._ro = new ResizeObserver(() => this._measure());
@@ -137,6 +144,7 @@
     }
     disconnectedCallback() {
       super.disconnectedCallback();
+      window.removeEventListener('ki-orbit-tab', this._onOrbit);
       window.removeEventListener('ki-design-change', this._onDesign);
       if (this._ro) { this._ro.disconnect(); this._ro = null; }
       if (this._onRs) { window.removeEventListener('resize', this._onRs); this._onRs = null; }
@@ -235,11 +243,12 @@
       // 19.18: ringe-kortet – i fanekortets slot under fanelinjen; egen slot øverst bare når fanekortet er skjult
       const inner = (M.ringShowCard && M.ringShowCard() && !vis.includes('faner') ? slot('ring') : '') + vis.map(slot).join('');
       const orbit = document.documentElement.dataset.kiDesign === 'orbit';
-      const anchor = vis.find((k) => k === 'faner' || k === 'fliser');
-      const body = orbit && anchor ? inner.replace(slot(anchor), slot('orbit') + slot(anchor)) : inner;
+      const shell = orbit && M.orbitTab !== 'overview';
+      const body = shell ? (M.ringShowCard?.() ? slot('ring') : '') + slot('orbit') : inner;
+      if (shell) this._vis = [];
       const gs = G.fold ? `padding-left:${G.pad}px` : '';
       return `<div class="out" style="margin:${-G.offT}px ${-G.offR}px 0 ${-G.offL}px">
-        <div class="g mob ${orbit && anchor ? 'orbit' : ''} ${G.fold ? 'fold' : ''}" style="${gs}">${body}</div>
+        <div class="g mob ${shell ? 'orbit' : ''} ${G.fold ? 'fold' : ''}" style="${gs}">${body}</div>
       </div>`;
     }
     afterRender() {
@@ -293,13 +302,8 @@
         .g.mob{width:100%;margin:0;padding:20px 18px calc(120px + var(--ki-nav-bottom, 8px) + var(--ki-nav-safe, env(safe-area-inset-bottom, 0px)) - 8px);display:flex;flex-direction:column;gap:22px}
         .s{display:block;min-width:0}
         .s>*{display:block;width:100%}
-        .g.mob.orbit{gap:16px;container-type:inline-size}
-        .orbit .s-prosa{margin-top:0!important;--msh-prosa-max:18px}
-        .orbit .s-orbit{min-width:0}
-        .orbit.fold{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-        .orbit.fold .s{grid-column:1}
-        .orbit.fold .s-orbit{grid-column:2;grid-row:1/span 10}
-        @media(max-width:739px){.orbit.fold{display:flex;align-items:stretch}}
+        .g.mob.orbit{gap:12px;padding-top:12px;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+        .orbit.fold .s-orbit{margin-left:14px}
         .g.fold{padding-bottom:calc(40px + var(--ki-mini-h, 0px));--msh-prosa-max:28px}
       `;
     }

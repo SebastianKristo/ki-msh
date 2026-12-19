@@ -139,6 +139,55 @@
   // Bubble-popup-header og -bakgrunn i lys modus (Del A «Bubble-popup-header», regel 6). Legges i popupens shadow root
   // (der .bubble-pop-up ligger). Selektorene har høyere spesifisitet enn popupens egne styles (malene i 02-popups.js), så
   // de vinner bare i lys modus – mørk modus bruker popupens styles urørt (identisk med i dag).
+  // Styles shared by cards and editor sheets, including already mounted shadow roots.
+  MSH.orbitControls = `
+    @container style(--ki-design: orbit){
+      :is(.mtb,.ki-seg,.seg,.tabs,.chips.sg) :is(.mtb-t,.ki-seg-b,.chip,.tab,button){border-radius:24px;font-weight:550;letter-spacing:-.015em}
+      :is(.mtb,.ki-seg,.seg,.tabs,.chips.sg) :is(.mtb-t,.ki-seg-b,.chip,.tab,button).on,
+      .sh button.ch.on,.sh button.bt.pri,.sh button.bt.primary,.sh button.sw.on,.sh button.hd,.sh button.done:not(:disabled){background:var(--ki-accent)!important;color:white!important}
+      .ki-seg,.mtb-tabs,.seg{border-radius:26px;background:var(--ki-surface-2)}
+      .mtb .mtb-g,.mtb .gear,.sh .rb,.sh .hb{background:var(--ki-surface);color:var(--orbit-ink);box-shadow:var(--ki-card-sh);border-radius:50%}
+      .sh:has(>.body),.sh.tp{background:var(--ki-bg)!important;color:var(--ki-text);border-radius:26px 26px 0 0;--ki-page:var(--ki-bg)}
+      .sh .gz,.sh .hh,.sh .top:has(.hrow){background:var(--ki-bg)}
+      .sh .pg .hg,.sh .card,.sh .grp,.sh .pv,.sh .sr,.sh .in,.sh .fsec>.sec{border-radius:17px;box-shadow:var(--ki-card-sh)}
+      .sh .pg .hg,.sh .card,.sh .pv,.sh .sr{background:var(--ki-surface)}
+      .sh .hr,.sh .card>.it{min-height:55px;gap:11px;padding:9px 13px;border-color:var(--ki-surface-2)}
+      .sh .hr .hi,.sh .card .ii{width:34px;height:34px;border-radius:50%;background:var(--orbit-tint)!important;color:var(--orbit-ink)!important}
+      .sh .hr.danger .hi{color:var(--ki-red-text,var(--red))!important}
+      .sh .hr .hi ha-icon,.sh .card .ii ha-icon{--mdc-icon-size:18px!important}
+      .sh .hs,.sh .gl{font-size:15px;letter-spacing:-.025em;font-weight:600;text-transform:none;color:var(--ki-text)}
+      .sh .dt .dtt,.sh .hh .tt b,.sh .hrow .ht{font-size:22px;letter-spacing:-.04em;font-weight:650}
+      .sh .ht b,.sh .it .tx b{font-size:14px;font-weight:550}
+      .sh .bt,.sh .ch,.sh .btn,.sh button.hd,.sh button.done{border-radius:24px}
+      .sh .bt:not(.pri,.warn,.primary),.sh .ch:not(.on){color:var(--orbit-ink);background:var(--orbit-tint)}
+      .sh .sw.on:after{background:white}
+      ha-card .u:not(.u-small,.d-row),ha-card :is(.box,.cvbox,.card,.grp,.kh,.bud,.panel,.hero,.block,.section,.ml-card,.mpl,.tile,.sec,.rk,.mvk,.fsec,.al-card,.art){border-radius:var(--ki-radius)}
+      ha-card :is(.box,.kh,.bud,.cvbox,.mpl,.al-card,.grp,.rk){box-shadow:var(--ki-card-sh)}
+      ha-card :is(.rom .box,.rom .cvbox,.kh,.bud,.mpl){background:var(--ki-surface)}
+      ha-card .u .u-i{border-radius:50%}
+      ha-card .lr{padding:12px;border-radius:16px;background:var(--ki-surface);box-shadow:var(--ki-card-sh)}
+      ha-card .lr .lr-h{gap:8px}.lr .lr-n{font-weight:550}
+      ha-card .lr .lr-h ha-icon{background:var(--orbit-tint);color:var(--orbit-ink)!important;padding:6px;border-radius:50%;box-sizing:content-box}
+      ha-card .lr .lr-sl{gap:0;overflow:hidden;border-radius:12px;background:var(--ki-surface-2)}
+      ha-card .lr .lr-f,ha-card .lr .lr-t{border-radius:0;height:100%;box-shadow:none}
+      ha-card .lr .lr-f{background:var(--ki-accent)!important}
+      ha-card .lr .lr-t{background:transparent}
+      ha-card .lr:has(.lr-sl[aria-valuenow]:not([aria-valuenow="0"]),.lr-sw.on){background:var(--ki-accent);color:white;--ki-lr-p:white}
+      ha-card .lr:has(.lr-sl:not([aria-valuenow="0"])) .lr-f{background:white!important}
+      ha-card .lr:has(.lr-sl:not([aria-valuenow="0"])) :is(.lr-sl,.lr-cv,.lr-h ha-icon){color:white!important;background:rgb(255 255 255/.22)}
+      ha-card .lr .lr-sw.on{background:white;color:var(--ki-accent)}
+      ha-card .lr .lr-sw.on .lr-swf{background:var(--ki-accent)}
+      ha-card .lr .lr-k{background:var(--orbit-ink);width:3px;box-shadow:none}
+      ha-card .lr:has(.lr-sl:not([aria-valuenow="0"])) .lr-k{background:white}
+      ha-card .lr .lr-sw.on .lr-swf ha-icon{color:white}
+      ha-card .pc.mus:not(.al){height:auto;min-height:var(--mh)}
+      ha-card .pc.mus .mid:has(>.art){flex-direction:column;text-align:center;align-items:center;gap:16px;padding:14px}
+      ha-card .pc.mus .mid>.art{width:min(52%,210px);height:auto;aspect-ratio:1;border-radius:20px;box-shadow:0 10px 24px rgb(0 0 0/.18)}
+      ha-card .pc.mus .mid>.tt{max-width:100%;text-align:center}
+      ha-card .ctl .cb{border-radius:50%;color:var(--ki-text);background:var(--ki-surface-2)}
+      ha-card .ctl .cb.pp{background:var(--ki-text);color:var(--ki-bg)}
+    }
+  `;
   const POP_CSS = `
 .bubble-pop-up[data-ki-theme=light]{--bubble-pop-up-background-color:color-mix(in srgb,var(--ki-popup) var(--ki-pop-op,98%),transparent)!important;--bubble-pop-up-fade-color:rgba(240,240,240,0)!important;--bubble-pop-up-main-background-color:color-mix(in srgb,var(--ki-popup) var(--ki-pop-op,98%),transparent)!important;color:var(--ki-text)}
 .bubble-pop-up[data-ki-theme=light] .bubble-header-container{box-shadow:none!important;border:0!important}
@@ -171,6 +220,16 @@ ${ISLAND_CSS}
     'text-2': '#c1c1c8', 'text-mid': '#aaaab4', 'text-3': '#a0a0aa', 'on-accent': '#fff', glass: 'rgba(27,27,29,.94)' };
   const orbitLight = { ...LIGHT, bg: '#eeeef0', popup: '#f3f3f5', surface: '#fafafa', 'surface-2': '#e8e8ed', 'surface-3': '#e2e3e8', ctrl: '#d1d2da',
     text: '#111111', 'text-mid': '#62626c', 'on-accent': '#fff', glass: 'rgba(250,250,250,.94)' };
+  const ORBIT_POP = `
+    @container style(--ki-design: orbit){
+      .bubble-pop-up[data-ki-theme]{--bubble-pop-up-background-color:var(--ki-bg)!important;border-radius:26px 26px 0 0!important;--bubble-pop-up-main-background-color:var(--ki-bg)!important;font-family:var(--ki-design-font)}
+      .bubble-pop-up[data-ki-theme] .bubble-header-container{background:transparent!important;box-shadow:none!important}
+      .bubble-pop-up[data-ki-theme] .bubble-header .bubble-button-card-container{background:transparent!important;box-shadow:none!important}
+      .bubble-pop-up[data-ki-theme] .bubble-header .bubble-name{font:650 21px var(--ki-design-font)!important;letter-spacing:-.04em;color:var(--ki-text)!important}
+      .bubble-pop-up[data-ki-theme] .bubble-header .bubble-icon-container,.bubble-pop-up[data-ki-theme] .bubble-close-button{background:var(--ki-surface)!important;box-shadow:var(--ki-card-sh)!important}
+      .bubble-pop-up[data-ki-theme] .bubble-header .bubble-icon-container ha-icon{color:var(--orbit-ink)!important}
+    }
+  `;
   const DOC_CSS = `
 :root[data-ki-theme=light]{${decl(LIGHT)};${decl(LIGHT_EXTRA, '')};${ACC_LIGHT};--bubble-backdrop-background-color:rgba(0,0,0,0.2)}
 /* Fiks 57 A: lys modus – <html>/<body> har dashbordets bakgrunn bak alt (ingen annen flate som viser seg under/bak lag) */
@@ -184,7 +243,9 @@ ${ISLAND_CSS}
   --pink:var(--orbit-ink);--blue:var(--orbit-ink);--orbit-radius:18px;--ki-radius:18px;--ki-gap:10px;
   --ki-pill-sh:var(--ki-card-sh);--ki-step-bg:var(--ki-surface-2);--ki-step-sh:none;
   --primary-background-color:var(--ki-bg);--primary-text-color:var(--ki-text);--card-background-color:var(--ki-surface);
-  --ki-design:orbit;
+  --ki-design:orbit;--ki-page:var(--ki-bg);--ki-pink-text:var(--orbit-ink);--ki-blue-text:var(--orbit-ink);
+  --ki-track:var(--ki-surface-2);--ki-panel:var(--ki-surface);--ki-line:color-mix(in srgb,var(--ki-text) 9%,transparent);
+  --ki-on-accent:white;--ki-pill-bg:var(--ki-text);--ki-pill-fg:var(--ki-bg);--msh-gap:12px;
 }
 :root[data-ki-design=orbit],:root[data-ki-design=orbit]>body{background:var(--ki-bg);color:var(--ki-text)}
 ${ISLAND_CSS}
@@ -420,7 +481,7 @@ ${ISLAND_CSS}
     if (rn && rn !== document && rn.getElementById && !rn.getElementById('ki-theme-pop')) {
       const st = document.createElement('style');
       st.id = 'ki-theme-pop';
-      st.textContent = POP_CSS;
+      st.textContent = POP_CSS + ORBIT_POP;
       rn.appendChild(st);
     }
     if (MSH.perf && MSH.perf.adoptPop) MSH.perf.adoptPop(pop); // ytelsesmodus (00-b-perf.js): bg_blur → 0 på Android

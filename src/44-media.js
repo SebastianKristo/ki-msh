@@ -1648,6 +1648,14 @@
         .live{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:11px;background:${M.alpha(C.red, 0.16)};color:${C.red};font-size:11px;font-weight:600;letter-spacing:.06em;flex:none}
         .live i{width:6px;height:6px;border-radius:3px;background:currentColor;animation:mhlive 1.6s ease-in-out infinite}
         /* Fiks 20.21 · Album-kortet */
+        @container style(--ki-design: orbit){
+          .wrap .sw,.sw .pc.al{border-radius:18px}
+          .sw .pc.al.mus{display:flex;flex-direction:column-reverse;align-items:center;padding:20px;gap:14px}
+          .pc.al.mus .al-r{width:100%}.pc.al.mus .al-art{width:min(55%,190px);height:auto;aspect-ratio:1;border-radius:20px;box-shadow:0 10px 24px rgb(0 0 0/.18)}
+          .pc.al.mus .al-l{width:100%;text-align:center}.pc.al.mus .al-top,.pc.al.mus .al-bot{justify-content:center}
+          .pc.al.mus .al-ti{font-weight:600;letter-spacing:-.03em}
+          .sw .pc.al .al-b.pri{background:var(--ki-accent);color:white}
+        }
         .pc.al{height:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;padding:16px 16px 16px 18px;background-color:var(--ki-surface, var(--gray200,#3a3a3a));transition:background-color .4s;color:var(--ki-text, #fafafa)}
         .pc.al.on{background-image:radial-gradient(120% 90% at 100% 0%, rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.16*var(--ki-wa-k,1)),var(--ki-wa-max,1))), transparent 55%), linear-gradient(160deg, rgb(var(--ki-wa-c,255 255 255)/clamp(var(--ki-wa-min,0),calc(0.03*var(--ki-wa-k,1)),var(--ki-wa-max,1))), rgb(0 0 0/max(var(--ki-ka-min,0),calc(0.2*var(--ki-ka-k,1)))))}
         .al-l{display:flex;flex-direction:column;min-width:0}

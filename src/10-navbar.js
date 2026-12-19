@@ -484,6 +484,20 @@
       nav.nb .it.open{background:var(--ki-pill-bg);color:var(--ki-pill-fg)!important}
       nav.nb .it.open .od,nav.nb .ind{display:none}
       .mini{border-radius:20px;box-shadow:var(--ki-card-sh)}
+      nav.nb.row{padding:5px!important;height:60px!important;border-radius:32px!important}
+      nav.nb.rail{padding:6px!important;border-radius:32px!important}
+      nav.nb .it{height:50px!important;color:var(--ki-text)!important;border-radius:26px!important;gap:3px!important}
+      nav.nb .it.open{background:var(--ki-text)!important;color:var(--ki-bg)!important}
+      nav.nb .it .nm{font:550 10px var(--ki-design-font)!important}
+      nav.nb .it ha-icon{--mdc-icon-size:20px!important}
+      nav.nb .gl1,nav.nb .gl2,nav.nb .sheen{display:none}
+      .mbox.mbox{background:var(--ki-popup)!important;border-radius:24px!important;color:var(--ki-text)!important}
+      .mbox .mi.mi{background:var(--ki-surface);border-radius:14px;color:var(--ki-text)!important;margin:3px 0}
+      .mbox .mi.mi .mic{border-radius:50%!important;background:var(--orbit-tint)!important}
+      .mbox .mi .mic,.mbox .mi .mic ha-icon{color:var(--orbit-ink)!important}
+      .mbox.mbox .mi.mi .ml.ml{color:var(--ki-text)!important}
+      .mbox .mh{color:var(--ki-text)!important}
+
     }
     nav.nb .it:active{transform:scale(.84)}
     nav.nb .it{-webkit-touch-callout:none}
@@ -568,7 +582,7 @@
     .mbox.exp .mi .ml{flex:none;text-align:center;line-height:1.15}
     .mbox.exp .mi .mic{width:48px;height:48px;border-radius:16px;background:var(--mc, #f285c9)}
     /* Fargede fliser: hel farge bak ikonet, mørkt ikon (som rom-ikonene), navnet i flisens farge blandet med tekstfargen */
-    .mbox.exp .mi:not(.tool) .mic,.mbox.exp .mi:not(.tool) .mic ha-icon{color:#232323!important} /* ki-hex-ok: mørkt ikon på aksentflaten (vinner over .mi .mic ha-icon = --mc, som ga usynlig ikon) */
+    .mbox.exp .mi:not(.tool) .mic,.mbox.exp .mi:not(.tool) .mic ha-icon{color:var(--orbit-ink,#232323)!important} /* ki-hex-ok: mørkt ikon på aksentflaten (vinner over .mi .mic ha-icon = --mc, som ga usynlig ikon) */
     .mbox.exp .mi:not(.tool) .ml{color:color-mix(in srgb, var(--mc, #f285c9) 32%, var(--nc))!important;font-weight:600}
     .mbox.exp .mh,.mbox.exp .mh b{color:var(--nc)!important}
     .mbox.exp .mi:hover{background:color-mix(in srgb,var(--nc) 6%,transparent)}
@@ -646,6 +660,12 @@
   M.navHideListOf = hideListOf;
 
   /* ------------------------------------------------------------ kortet */
+  const orbitOn = () => document.documentElement.dataset.kiDesign === 'orbit';
+  M.orbitTab = 'rooms';
+  M.orbitGo = (tab) => {
+    M.orbitTab = tab;
+    window.dispatchEvent(new Event('ki-orbit-tab'));
+  };
   class Navbar extends M.Card {
     static get cardName() { return 'Navbar'; }
     static get editorTitle() { return 'Tilpass navbar'; }
@@ -682,6 +702,9 @@
 
     connectedCallback() {
       super.connectedCallback();
+      this._designUpdate ||= () => this.update();
+      window.addEventListener('ki-design-change', this._designUpdate);
+      window.addEventListener('ki-orbit-tab', this._designUpdate);
       // Fiks 52: hash-bytte (popup åpnes/lukkes) oppdaterer bare navbarens egen lille tilstand – aktiv knapp/prikk,
       // indikatoren og skjul-attributtene (#vaer/#ringeklokke/#kart) – aldri hele tegningen (_render) midt i Bubbles
       // åpne-animasjon. Unntak: mini-spilleren skal skjules/vises (Media-popupen / «Skjul når en popup er åpen»).
@@ -736,6 +759,8 @@
     }
     disconnectedCallback() {
       super.disconnectedCallback();
+      window.removeEventListener('ki-design-change', this._designUpdate);
+      window.removeEventListener('ki-orbit-tab', this._designUpdate);
       M.setNavVars(0);
       if (this._mTick) { clearInterval(this._mTick); this._mTick = null; } // 22.8
       window.removeEventListener('hashchange', this._onHashNav);
@@ -892,12 +917,18 @@
     _navHtml(N, geo, inline) {
       const c = this.config, glass = c.style === 'glass', rail = geo.rail;
       const barIds = N.bar.filter((id) => !N.hidden.has(id));
-      const moreIds = N.more.filter((id) => !N.hidden.has(id));
+      const moreIds = (orbitOn() ? [...new Set([...N.bar, ...N.more])] : N.more).filter((id) => !N.hidden.has(id));
       const items = barIds.map((id) => { const [icon, label] = catOf(N, id); return { id, icon, label, hash: hashOf(N, id), badge: this._badge(N, id) }; });
+      const orbit = !inline && orbitOn();
+      if (orbit) {
+        const labels = [['rooms', 'mdi:home-variant', 'Rom', 'Rooms'], ['devices', 'mdi:view-grid', 'Enheter', 'Devices'], ['overview', 'mdi:view-dashboard-outline', 'Oversikt', 'Overview']];
+        items.splice(0, items.length, ...labels.map(([key, icon, no, en]) => ({ id: '__orbit_' + key, icon, label: window.kiT ? window.kiT(no, en) : no })));
+      }
       items.push({ id: '__more', icon: 'more_horiz', label: 'Mer', hash: '', badge: null });
       const h = location.hash;
       let act = h ? items.findIndex((it) => it.hash && it.hash === h) : -1;
       if (act < 0 && h && moreIds.some((id) => hashOf(N, id) === h)) act = items.length - 1;
+      if (orbit) act = this.ui.menu || h ? items.length - 1 : items.findIndex(it => it.id === '__orbit_' + M.orbitTab);
       const open = act; // knappen hvis popup er åpen (prikk under ikonet)
       if (act < 0 && this.ui.menu) act = items.length - 1;
       // strekk-animasjon når aktiv flytter seg
@@ -909,7 +940,7 @@
       const W = c.width || 'std', SZ = rail ? 60 : W === 'kompakt' ? 44 : W === 'full' ? 56 : 50, GAP = W === 'full' ? 14 : W === 'kompakt' ? 4 : 10, PAD = 10;
       // Liquid glass på bunnen (Fiks 3 · 7a): 64 px høy (padding 4, fane 56), ikon 22, navn 11/600, kapsel 56 × én fane
       const gRow = glass && !rail;
-      const names = !!c.show_names || glass, itemH = gRow ? 56 : names ? SZ + (glass ? 16 : 10) : SZ, N_ = items.length;
+      const names = orbit || !!c.show_names || glass, itemH = gRow ? 56 : names ? SZ + (glass ? 16 : 10) : SZ, N_ = items.length;
       const compact = false; // Fiks 70.4: ingen krymping ved scrolling
       let style;
       if (inline) style = rail ? `gap:${GAP}px` : '';
@@ -1021,7 +1052,7 @@
 
     _menuHtml(N, geo) {
       const c = this.config, ic = c.menu_names === false, at = this.ui.menuAt || {};
-      const moreIds = N.more.filter((id) => !N.hidden.has(id));
+      const moreIds = (orbitOn() ? [...new Set([...N.bar, ...N.more])] : N.more).filter((id) => !N.hidden.has(id));
       const MC = ['var(--blue,#73b9f2)', 'var(--green,#66d19e)', 'var(--yellow,#f2d26f)', 'var(--purple,#ad99e6)', 'var(--orange,#f2b573)', 'var(--pink,#f285c9)', 'var(--teal,#5fc4c4)', 'var(--red,#f28073)'];
       let n = 0;
       const item = (id, icon, label, color, act, badge, sub) => { const k = n++; const tool = act === 'mtool'; return `<button class="mi ${tool ? 'tool' : ''}" data-act="${act}" data-id="${esc(id)}" title="${esc(label)}" style="--mc:${tool ? '#2a1720' : MC[k % MC.length]};animation-delay:${40 + k * 28}ms"><span class="mic">${M.icon(icon, 21)}</span>${ic ? '' : `<span class="ml">${esc(label)}${tool && sub ? `<small>${esc(sub)}</small>` : ''}</span>`}${badge ? '<span class="mdot"></span>' : ''}${!ic && tool ? `<span class="mchev">${M.icon('mdi:chevron-right', 20)}</span>` : ''}</button>`; };
@@ -1123,7 +1154,7 @@
       this._portal.toggleAttribute('data-sheet', !!(M.sheetOpen && M.sheetOpen())); // 26.16
       this._portal.toggleAttribute('data-kart', location.hash === '#kart'); // 20.22: mini-spilleren skjules, navbaren vises over kartet
       this._tcUsed = false; // settes av _tCol når mini-spilleren plasseres over fliskolonnen
-      const mc = miniCfg(this.config), mini = mc.on !== false ? this._miniHtml(geo, mc) : ''; // Fiks 17.26
+      const mc = miniCfg(this.config), mini = mc.on !== false && (!orbitOn() || M.orbitTab === 'overview') ? this._miniHtml(geo, mc) : ''; // Fiks 17.26
       if (!mini) this._mShow = false;
       // Fiks 54 A2: navbaren, mini-spilleren og «Mer»-menyen er tre søsken-seksjoner (display: contents) som tegnes HVER
       // FOR SEG, og bare når deres egen HTML er endret. En hass-oppdatering for media, miniIdx/sveip eller tidtakeren i
@@ -1301,7 +1332,7 @@
         } else { this._schedule(true); if (hAct && M.tap) M.tap.run(this, hAct); }
       };
       nav.addEventListener('pointerdown', (e) => {
-        if (e.button || st || this._inline) return;
+        if (e.button || st || this._inline || orbitOn()) return;
         const el = e.composedPath().find((n) => n.classList && n.classList.contains('it'));
         if (!el || !el.dataset.id || el.dataset.id === '__more') return;
         st = { el, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
@@ -1374,7 +1405,7 @@
       };
       mb.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
-        if (e.button || st || this._inline) return;
+        if (e.button || st || this._inline || orbitOn()) return;
         const el = e.composedPath().find((n) => n.classList && n.classList.contains('mi'));
         if (!el || el.dataset.act !== 'go' || !el.dataset.id) return;
         st = { el, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
@@ -2153,6 +2184,12 @@
       const N = norm(this.config);
       if (name === 'go') {
         const id = el.dataset.id;
+        if (orbitOn() && id?.startsWith('__orbit_')) {
+          this._closeMenu(true);
+          if (location.hash) M.closePopup();
+          M.orbitGo(id.slice(8));
+          return;
+        }
         if (id === '__more') {
           if (this._inline) return;
           if (this.ui.menu) return this._closeMenu();
